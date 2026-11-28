@@ -104,3 +104,12 @@ it.each(scannedPaths)(
     expect(linesMatching(path, TAIMEI_AUTH_INTERNAL_TERMS)).toEqual([]);
   },
 );
+
+it.each(scannedPaths)(
+  "%s は、service key の値を書かず、断片が読まなくなった TAIMEI_AUTH_SERVICE_KEY も渡さない (手元と e2e の key は SDK の testing/service-key.env だけが持つ)",
+  (path) => {
+    expect(linesMatching(path, /SERVICE_KEY=|TAIMEI_AUTH_SERVICE_KEY/)).toEqual(
+      [],
+    );
+  },
+);
