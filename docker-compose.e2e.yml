@@ -32,6 +32,7 @@ services:
     command: >
       sh -c 'DATABASE_URL=$$MIGRATION_DATABASE_URL bunx drizzle-kit migrate && bun run start'
     user: vscode
+    env_file: ./node_modules/@taimei-code/auth-client/testing/service-key.env
     environment:
       - MIGRATION_DATABASE_URL=postgres://postgres:password@e2e-postgres:5433/postgres
       - DATABASE_URL=postgres://taimei_app:taimei_app@e2e-postgres:5433/postgres
@@ -39,7 +40,6 @@ services:
       - LOCAL_UPSTREAM=app.taimei-code.localhost:3001
       - AUTH_URL=http://auth.taimei-code.localhost:3100
       - AUTH_SERVICE_URL=http://auth.taimei-code.localhost:3100
-      - AUTH_SERVICE_KEY=test-service-key-for-local-testing
     develop:
       watch:
         - action: sync
