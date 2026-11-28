@@ -1,0 +1,9 @@
+services:
+  application:
+    env_file:
+      - ./node_modules/@taimei-code/auth-client/testing/development-environment.env
+    environment: !override
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/postgres
+      - PORT=3001
+      - LOCAL_UPSTREAM=app.taimei-code.localhost:3001
+      - AUTH_URL=http://auth.taimei-code.localhost:3100

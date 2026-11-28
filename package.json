@@ -7,6 +7,7 @@
     "build": "vite build --config web/vite.config.ts && bun web/prerender.ts",
     "dev": "vite --config web/vite.config.ts",
     "start": "bash scripts/wrangler-dev.sh",
+    "up:auth-dev": "docker compose -f docker-compose.yml -f ./node_modules/@taimei-code/auth-client/testing/compose.development.yml -f docker-compose.auth-dev.yml up --build --watch",
     "test": "vitest",
     "test:db": "docker compose up -d test_db --wait && vitest run; EXIT_CODE=$?; docker compose stop test_db; exit $EXIT_CODE",
     "check": "bun run typecheck && bun run lint && bun run test:db",
