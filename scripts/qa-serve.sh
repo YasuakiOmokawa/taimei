@@ -65,7 +65,7 @@ serve() {
   wait_for "$APP_URL/"
 
   cat <<NEXT
-ログイン: $APP_URL/dev-home を開き、開発用アカウントを押してから「アプリケーションに戻る」を押す (role は README.md の「開発環境」)
+ログイン: $APP_URL/dev-home を開き、開発用アカウントを押してから「アプリケーションに戻る」を押す (role は開発者ホームに出る)
 定期処理: bun run qa:cron
 log: $STATE/app.log
 止める: bun run qa:down (taimei と taimei-auth の DB も消す)
