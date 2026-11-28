@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { parse } from "dotenv";
 import { describe, expect, it } from "vitest";
 
 const linesMatching = (path: string, terms: RegExp) =>
@@ -51,6 +52,40 @@ const scannedPaths = execFileSync(
       existsSync(path) &&
       path !== "src/__tests__/taimei-auth-knowledge.test.ts",
   );
+
+const SDK_SERVICE_KEY_FILE =
+  "node_modules/@taimei-code/auth-client/testing/service-key.env";
+
+const resolvedServiceKeys = (composeFile: string, appService: string) => {
+  const { services } = JSON.parse(
+    execFileSync(
+      "docker",
+      ["compose", "-f", composeFile, "config", "--format", "json"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    ),
+  ) as {
+    services: Record<string, { environment?: Record<string, string> }>;
+  };
+  return {
+    app: services[appService]?.environment?.AUTH_SERVICE_KEY,
+    auth: services["taimei-auth"]?.environment?.AUTH_SERVICE_KEY,
+  };
+};
+
+it.each([
+  ["docker-compose.yml", "application"],
+  ["docker-compose.e2e.yml", "e2e-application"],
+])(
+  "%s の %s と taimei-auth は、SDK に同梱された testing/service-key.env の service key を使う (SDK の版上げで auth の key が変わっても、app の key が食い違って RPC が 401 にならない)",
+  (composeFile, appService) => {
+    const sdkKey = parse(readFileSync(SDK_SERVICE_KEY_FILE)).AUTH_SERVICE_KEY;
+    expect(sdkKey).toBeTruthy();
+    expect(resolvedServiceKeys(composeFile, appService)).toEqual({
+      app: sdkKey,
+      auth: sdkKey,
+    });
+  },
+);
 
 it.each(["docker-compose.taimei-auth-port.yml", "scripts/qa-serve.sh"])(
   "%s は、断片の taimei-auth を host の loopback だけに開く (試験用の server は OWNER の session を作れるので LAN に開かない)",
