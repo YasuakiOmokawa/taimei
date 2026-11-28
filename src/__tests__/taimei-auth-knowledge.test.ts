@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { parse } from "dotenv";
+import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 
 const linesMatching = (path: string, terms: RegExp) =>
@@ -56,16 +56,36 @@ const scannedPaths = execFileSync(
 const SDK_SERVICE_KEY_FILE =
   "node_modules/@taimei-code/auth-client/testing/service-key.env";
 
-const resolvedServiceKeys = (composeFile: string, appService: string) => {
-  const { services } = JSON.parse(
+type ResolvedService = {
+  environment?: Record<string, string | null>;
+  networks?: Record<string, { aliases?: string[] } | null>;
+  ports?: { published: string; target: number }[];
+};
+
+const resolvedCompose = <Service = ResolvedService>(
+  files: readonly string[],
+  ...flags: string[]
+) =>
+  JSON.parse(
     execFileSync(
       "docker",
-      ["compose", "-f", composeFile, "config", "--format", "json"],
+      [
+        "compose",
+        ...files.flatMap((file) => ["-f", file]),
+        "config",
+        "--format",
+        "json",
+        ...flags,
+      ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     ),
   ) as {
-    services: Record<string, { environment?: Record<string, string> }>;
+    services: Record<string, Service>;
+    networks?: Record<string, { external?: boolean }>;
   };
+
+const resolvedServiceKeys = (composeFile: string, appService: string) => {
+  const { services } = resolvedCompose([composeFile]);
   return {
     app: services[appService]?.environment?.AUTH_SERVICE_KEY,
     auth: services["taimei-auth"]?.environment?.AUTH_SERVICE_KEY,
@@ -78,7 +98,9 @@ it.each([
 ])(
   "%s の %s と taimei-auth は、SDK に同梱された testing/service-key.env の service key を使う (SDK の版上げで auth の key が変わっても、app の key が食い違って RPC が 401 にならない)",
   (composeFile, appService) => {
-    const sdkKey = parse(readFileSync(SDK_SERVICE_KEY_FILE)).AUTH_SERVICE_KEY;
+    const sdkKey = parseEnv(
+      readFileSync(SDK_SERVICE_KEY_FILE, "utf8"),
+    ).AUTH_SERVICE_KEY;
     expect(sdkKey).toBeTruthy();
     expect(resolvedServiceKeys(composeFile, appService)).toEqual({
       app: sdkKey,
