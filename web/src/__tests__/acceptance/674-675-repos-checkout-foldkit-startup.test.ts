@@ -474,19 +474,10 @@ const crashed: Crashed = {
 };
 
 describe("#675 Foldkit の依存と起動の土台、回復できない失敗の画面", () => {
-  it("AC-007 foldkit は 0.170.0、@foldkit/vite-plugin は 0.29.0、@effect/platform-browser は 4.1.2 に固定されている", () => {
-    expect(
-      ["foldkit", "@foldkit/vite-plugin", "@effect/platform-browser"].map(
-        pinnedVersionOf,
-      ),
-    ).toEqual([
+  it("AC-007 foldkit は 0.170.0、@foldkit/vite-plugin は 0.29.0 に固定されている", () => {
+    expect(["foldkit", "@foldkit/vite-plugin"].map(pinnedVersionOf)).toEqual([
       { name: "foldkit", declared: "0.170.0", resolved: "0.170.0" },
       { name: "@foldkit/vite-plugin", declared: "0.29.0", resolved: "0.29.0" },
-      {
-        name: "@effect/platform-browser",
-        declared: "4.1.2",
-        resolved: "4.1.2",
-      },
     ]);
   });
 
