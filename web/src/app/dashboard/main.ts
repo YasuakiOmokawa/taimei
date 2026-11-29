@@ -1,13 +1,4 @@
-import {
-  Array,
-  Effect,
-  Equal,
-  HashMap,
-  Match,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+import { Array, Effect, Equal, HashMap, Option, Result, Schema } from "effect";
 import { AsyncData, Command, Update } from "foldkit";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
@@ -32,6 +23,7 @@ import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import { cn } from "../../shared/ui/class-names";
 import * as DocumentNavigation from "../document-navigation";
 import { privacyRouter } from "../public/route";
+import * as Cache from "./cache-slot";
 import {
   DashboardRoute,
   membersRouter,
@@ -40,36 +32,12 @@ import {
   urlToDashboardRoute,
 } from "./route";
 
-const OnNextEntry = Schema.Literals(["Revalidate", "UseAsIs", "Wait"]);
-type OnNextEntry = typeof OnNextEntry.Type;
-
-type Loaded<Value> = AsyncData.AsyncData<Value, string>;
-
-type Cached<Value> = Readonly<{
-  data: Loaded<Value>;
-  request: number;
-  onNextEntry: OnNextEntry;
-}>;
-
-const cachedOf = <Value, Encoded>(value: Schema.Codec<Value, Encoded>) =>
-  Schema.Struct({
-    data: AsyncData.Schema(value, Schema.String).schema,
-    request: Schema.Int,
-    onNextEntry: OnNextEntry,
-  });
-
-const neverLoaded = <Value>(): Cached<Value> => ({
-  data: AsyncData.Idle(),
-  request: 0,
-  onNextEntry: "Revalidate",
-});
-
 export const Model = Schema.Struct({
   route: DashboardRoute,
-  me: cachedOf(Me),
-  teams: cachedOf(TeamList),
-  teamById: Schema.HashMap(Schema.String, cachedOf(TeamPage)),
-  members: cachedOf(MemberList),
+  me: Cache.schemaOf(Me),
+  teams: Cache.schemaOf(TeamList),
+  teamById: Schema.HashMap(Schema.String, Cache.schemaOf(TeamPage)),
+  members: Cache.schemaOf(MemberList),
   teamsPage: Teams.Model,
   teamPages: Schema.HashMap(Schema.String, Team.Model),
 });
@@ -189,8 +157,8 @@ export const LoadMembers = Command.define("LoadMembers", {
 });
 
 type Slot<Value> = Readonly<{
-  read: (model: Model) => Cached<Value>;
-  write: (model: Model, next: Cached<Value>) => Model;
+  read: (model: Model) => Cache.CacheSlot<Value>;
+  write: (model: Model, next: Cache.CacheSlot<Value>) => Model;
   load: (request: number) => Command.Command<Message, never, SpaHttpClient>;
 }>;
 
@@ -209,7 +177,7 @@ const teamsSlot: Slot<TeamList> = {
 const teamSlot = (teamId: string): Slot<TeamPage> => ({
   read: (model) =>
     Option.getOrElse(HashMap.get(model.teamById, teamId), () =>
-      neverLoaded<TeamPage>(),
+      Cache.empty<TeamPage>(),
     ),
   write: (model, next) =>
     modifyFields(model, { teamById: HashMap.set(teamId, next) }),
@@ -222,100 +190,41 @@ const membersSlot: Slot<MemberList> = {
   load: (request) => LoadMembers({ request }),
 };
 
-const modifySlot = <Value>(
-  slot: Slot<Value>,
-  model: Model,
-  modify: (cached: Cached<Value>) => Cached<Value>,
-) => slot.write(model, modify(slot.read(model)));
-
-const requestWith = <Value>(
-  slot: Slot<Value>,
-  model: Model,
-  data: Loaded<Value>,
-  onNextEntry: OnNextEntry,
-): UpdateReturn => {
-  const request = slot.read(model).request + 1;
-  return {
-    model: slot.write(model, { data, request, onNextEntry }),
-    commands: [slot.load(request)],
-  };
-};
-
-const dataOnEntry = <Value>(cached: Cached<Value>) =>
-  Match.value(cached.onNextEntry).pipe(
-    Match.withReturnType<Option.Option<Loaded<Value>>>(),
-    Match.when("Revalidate", () => AsyncData.revalidateOrLoad(cached.data)),
-    Match.when("UseAsIs", () => AsyncData.loadIfMissing(cached.data)),
-    Match.when("Wait", () => Option.some(AsyncData.Loading())),
-    Match.exhaustive,
-  );
-
-const enterSlot =
-  <Value>(slot: Slot<Value>): Step =>
-  (model) =>
-    Option.match(dataOnEntry(slot.read(model)), {
-      onNone: () => ({
-        model: modifySlot(slot, model, (cached) =>
-          modifyFields(cached, { onNextEntry: () => "Revalidate" }),
-        ),
-      }),
-      onSome: (data) => requestWith(slot, model, data, "Revalidate"),
-    });
-
-const prefetchSlot =
-  <Value>(slot: Slot<Value>): Step =>
-  (model) =>
-    Option.match(AsyncData.loadIfMissing(slot.read(model).data), {
-      onNone: () => ({ model }),
-      onSome: (data) => requestWith(slot, model, data, "UseAsIs"),
-    });
-
-const settleSlot =
+const stepSlot =
   <Value>(
     slot: Slot<Value>,
-    request: number,
-    result: Result.Result<Value, string>,
+    transition: (cached: Cache.CacheSlot<Value>) => Cache.Transition<Value>,
   ): Step =>
-  (model) =>
-    slot.read(model).request === request
-      ? {
-          model: modifySlot(slot, model, (cached) =>
-            modifyFields(cached, { data: AsyncData.settle(result) }),
-          ),
-        }
-      : { model };
-
-const outdateSlot =
-  <Value>(slot: Slot<Value>): Step =>
-  (model) => ({
-    model: modifySlot(slot, model, (cached) =>
-      modifyFields(cached, { onNextEntry: () => "Wait" }),
-    ),
-  });
-
-const refetchSlot =
-  <Value>(slot: Slot<Value>): Step =>
-  (model) => {
-    const shown = slot.read(model).data;
-    return requestWith(
-      slot,
-      model,
-      Option.getOrElse(AsyncData.revalidateOrLoad(shown), () => shown),
-      "Revalidate",
-    );
-  };
-
-const rewriteSlot =
-  <Value>(slot: Slot<Value>, rewrite: (value: Value) => Value): Step =>
   (model) => {
     const cached = slot.read(model);
-    const data = AsyncData.map(cached.data, rewrite);
-    return AsyncData.isPending(cached.data)
-      ? requestWith(slot, model, data, cached.onNextEntry)
+    const { slot: next, load } = transition(cached);
+    return next === cached
+      ? { model }
       : {
-          model: slot.write(model, modifyFields(cached, { data: () => data })),
+          model: slot.write(model, next),
+          commands: Array.map(Array.fromOption(load), slot.load),
         };
   };
+
+const enterSlot = <Value>(slot: Slot<Value>) => stepSlot(slot, Cache.enter);
+
+const prefetchSlot = <Value>(slot: Slot<Value>) =>
+  stepSlot(slot, Cache.prefetch);
+
+const settleSlot = <Value>(
+  slot: Slot<Value>,
+  request: number,
+  result: Result.Result<Value, string>,
+) => stepSlot(slot, (cached) => Cache.settle(cached, request, result));
+
+const outdateSlot = <Value>(slot: Slot<Value>) => stepSlot(slot, Cache.outdate);
+
+const refetchSlot = <Value>(slot: Slot<Value>) => stepSlot(slot, Cache.refetch);
+
+const rewriteSlot = <Value>(
+  slot: Slot<Value>,
+  rewrite: (value: Value) => Value,
+) => stepSlot(slot, (cached) => Cache.rewrite(cached, rewrite));
 
 const unchanged: Step = (model) => ({ model });
 
@@ -485,13 +394,22 @@ const changeRoute =
 const isOwnRoute = (url: Url) =>
   !DashboardRoute.guards.NotFound(urlToDashboardRoute(url));
 
+const followLink =
+  (request: UrlRequest): Step =>
+  (model) => ({
+    model,
+    commands: [
+      navigate(DocumentNavigation.commandForLink(request, isOwnRoute)),
+    ],
+  });
+
 export const init = (url: Url): UpdateReturn =>
   enterRoute({
     route: urlToDashboardRoute(url),
-    me: neverLoaded(),
-    teams: neverLoaded(),
+    me: Cache.empty(),
+    teams: Cache.empty(),
     teamById: HashMap.empty(),
-    members: neverLoaded(),
+    members: Cache.empty(),
     teamsPage: Teams.init(),
     teamPages: HashMap.empty(),
   });
@@ -499,12 +417,7 @@ export const init = (url: Url): UpdateReturn =>
 export const update = (model: Model, message: Message) =>
   Message.match<UpdateReturn>(message, {
     GotDocumentNavigationMessage: () => ({ model }),
-    ClickedLink: ({ request }) => ({
-      model,
-      commands: [
-        navigate(DocumentNavigation.commandForLink(request, isOwnRoute)),
-      ],
-    }),
+    ClickedLink: ({ request }) => followLink(request)(model),
     ChangedUrl: ({ url }) => changeRoute(urlToDashboardRoute(url))(model),
     HoveredLink: ({ route }) => prefetchRoute(route)(model),
     GotTeamsPageMessage: ({ message: pageMessage }) =>
