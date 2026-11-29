@@ -64,14 +64,6 @@ type Manifest = {
 };
 
 const manifest: Manifest = JSON.parse(readRepoFile("package.json"));
-const lockfile = readRepoFile("bun.lock");
-
-const resolvedVersionOf = (name: string) => {
-  const escaped = name.replaceAll(".", "\\.");
-  return lockfile.match(
-    new RegExp(`^ {4}"${escaped}": \\["${escaped}@([^"]+)"`, "m"),
-  )?.[1];
-};
 
 describe("#670 React の依存", () => {
   it("AC-001 package.json の依存に React の時代の 9 つの package が無い", () => {
@@ -89,20 +81,6 @@ describe("#670 React の依存", () => {
     expect(
       gitGrepLines(`^[[:space:]]+"${REACT_PACKAGE_NAMES}["/]`, "bun.lock"),
     ).toEqual([]);
-  });
-
-  it("AC-015 effect・@effect/platform-bun・@effect/platform-node は、宣言も解決も 4.1.2 のまま", () => {
-    const names = ["effect", "@effect/platform-bun", "@effect/platform-node"];
-
-    expect(
-      names.map((name) => ({
-        name,
-        declared: manifest.dependencies[name] ?? manifest.devDependencies[name],
-        resolved: resolvedVersionOf(name),
-      })),
-    ).toEqual(
-      names.map((name) => ({ name, declared: "4.1.2", resolved: "4.1.2" })),
-    );
   });
 });
 

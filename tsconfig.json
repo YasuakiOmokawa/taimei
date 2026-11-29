@@ -19,6 +19,7 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "ignoreEffectSuggestionsInTscExitCode": false,
         "allowedUnstableApis": [
           "effect/http-api",
           "effect/http",
