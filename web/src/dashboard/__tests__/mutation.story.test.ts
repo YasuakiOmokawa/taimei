@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SkillId } from "../../../../db/ids";
 import { SESSION_HEADER } from "../../../../src/spa-contract";
 import { SpaHttpClient } from "../../shared/spa-http-client";
-import { Submission } from "../../shared/submission";
 import { ChangedByMutation } from "../changed-by-mutation";
 import * as Mutation from "../mutation";
 
@@ -70,20 +69,17 @@ const removeSkill = (skillId: string = SKILL_ID) =>
     teamId: TEAM_ID,
     skillId,
     confirmation: CONFIRMATION,
-    restoredOnCancel: Submission.Idle(),
   });
 const unassign = (teamId = TEAM_ID, userId = "u_3") =>
   Mutation.UnassignMember({
     teamId,
     userId,
     confirmation: CONFIRMATION,
-    restoredOnCancel: Submission.Idle(),
   });
 const deleteTeam = (teamId = TEAM_ID) =>
   Mutation.DeleteTeam({
     teamId,
     confirmation: CONFIRMATION,
-    restoredOnCancel: Submission.Idle(),
   });
 
 const teamChanged = Mutation.Message.SucceededMutation({
@@ -271,13 +267,13 @@ describe("チームの管理の Command", () => {
     ["外すこと", () => unassign()],
     ["チームの削除", () => deleteTeam()],
   ])(
-    "%s は確認を取り消すと、要求を送らず、送信の前の状態に戻すことを返す",
+    "%s は確認を取り消すと、要求を送らず、取り消したことを返す",
     async (_, command) => {
       answerConfirmation(false);
       const fetch = replyWith({});
 
       await expect(run(command())).resolves.toEqual(
-        Mutation.Message.CanceledMutation({ restored: Submission.Idle() }),
+        Mutation.Message.CanceledMutation(),
       );
       expect(fetch).not.toHaveBeenCalled();
     },

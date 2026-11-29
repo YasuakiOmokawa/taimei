@@ -54,7 +54,6 @@ describe("自分のレベルの記入", () => {
     expect(init()).toEqual({
       levelDrafts: HashMap.empty(),
       wantsToLearnDrafts: HashMap.empty(),
-      pendingEntries: [],
       saving: Submission.Idle(),
     });
   });
@@ -77,7 +76,9 @@ describe("自分のレベルの保存", () => {
       message(submitted),
       model((next) => {
         expect(isSaving(next)).toBe(true);
-        expect(next.pendingEntries).toEqual(ENTRIES);
+        expect(Mutation.sentLevelsOf(next.saving)).toEqual(
+          Option.some(ENTRIES),
+        );
       }),
       Command.expectHas(Mutation.SaveMyLevels(SAVE)),
       Command.resolve(Mutation.SaveMyLevels, saved),

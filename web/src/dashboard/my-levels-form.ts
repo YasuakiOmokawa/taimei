@@ -3,9 +3,7 @@ import { Submodel, Update } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
 import { modifyFields } from "foldkit/struct";
-import { SkillLevel } from "../../../src/spa-contract";
 import type { SpaHttpClient } from "../shared/spa-http-client";
-import { Submission } from "../shared/submission";
 import { rejectionAlertView } from "../shared/ui/alert-text-view";
 import { buttonView } from "../shared/ui/button-view";
 import { checkboxView } from "../shared/ui/input-view";
@@ -28,7 +26,6 @@ import {
 export const Model = Schema.Struct({
   levelDrafts: Schema.HashMap(Schema.String, Schema.String),
   wantsToLearnDrafts: Schema.HashMap(Schema.String, Schema.Boolean),
-  pendingEntries: Schema.Array(SkillLevel),
   saving: Mutation.Model,
 });
 export type Model = typeof Model.Type;
@@ -73,19 +70,21 @@ const levelOptionsOf = (cell: Cell) =>
 export const init = (): Model => ({
   levelDrafts: HashMap.empty(),
   wantsToLearnDrafts: HashMap.empty(),
-  pendingEntries: [],
   saving: Mutation.init(),
 });
 
 export const isSaving = (model: Model) =>
-  Submission.guards.Submitting(model.saving);
+  Mutation.Model.guards.Submitting(model.saving);
 
 export const teamWithPendingLevels = (
   model: Model,
   team: TeamDetail,
   myUserId: string,
 ): TeamDetail =>
-  isSaving(model) ? withMyLevels(team, myUserId, model.pendingEntries) : team;
+  Option.match(Mutation.sentLevelsOf(model.saving), {
+    onNone: () => team,
+    onSome: (entries) => withMyLevels(team, myUserId, entries),
+  });
 
 type Step = Update.Step<Model, Message>;
 
@@ -131,13 +130,7 @@ export const update = (model: Model, message: Message) =>
       }),
     }),
     SubmittedMyLevelsForm: ({ teamId, myUserId, entries }) =>
-      isSaving(model)
-        ? { model }
-        : foldSave(modifyFields(model, { pendingEntries: () => entries }), {
-            teamId,
-            myUserId,
-            entries,
-          }),
+      foldSave(model, { teamId, myUserId, entries }),
     GotMutationMessage: ({ message: mutationMessage }) =>
       foldSettled(model, mutationMessage),
   });

@@ -5,7 +5,6 @@ import { defineMessageUnion } from "foldkit/message";
 import { modifyFields } from "foldkit/struct";
 import type { Team } from "../../../../src/spa-contract";
 import type { SpaHttpClient } from "../../shared/spa-http-client";
-import { Submission } from "../../shared/submission";
 import {
   cardLoadingView,
   cardMessageView,
@@ -58,7 +57,7 @@ export const init = (): Model => ({
 export const resetUnlessSubmitting = (
   model: Model,
 ): Update.Return<Model, Message> => ({
-  model: Submission.guards.Submitting(model.creation) ? model : init(),
+  model: Mutation.Model.guards.Submitting(model.creation) ? model : init(),
 });
 
 const creationChild = {

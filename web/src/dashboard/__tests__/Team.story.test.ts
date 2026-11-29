@@ -135,7 +135,6 @@ describe("チームの管理", () => {
       Message.ClickedRemoveSkill(REMOVE_SKILL),
       Mutation.RemoveSkill({
         ...REMOVE_SKILL,
-        restoredOnCancel: Submission.Idle(),
       }),
       "removingSkill",
     ],
@@ -150,7 +149,6 @@ describe("チームの管理", () => {
         teamId: TEAM_ID,
         userId: "u_3",
         confirmation: "外します。",
-        restoredOnCancel: Submission.Idle(),
       }),
       "unassigning",
     ],
@@ -163,7 +161,6 @@ describe("チームの管理", () => {
       Mutation.DeleteTeam({
         teamId: TEAM_ID,
         confirmation: "消します。",
-        restoredOnCancel: Submission.Idle(),
       }),
       "deleting",
     ],
@@ -175,7 +172,7 @@ describe("チームの管理", () => {
         given(drafted),
         message(started),
         model((next) => {
-          expect(next[slotId]).toEqual(Submission.Submitting());
+          expect(Mutation.Model.guards.Submitting(next[slotId])).toBe(true);
           for (const otherSlot of SLOTS.filter((slot) => slot !== slotId)) {
             expect(next[otherSlot]).toEqual(Submission.Idle());
           }
@@ -261,12 +258,10 @@ describe("チームの管理", () => {
       update,
       given(failedBefore),
       message(Message.ClickedRemoveSkill(REMOVE_SKILL)),
-      Command.expectHas(
-        Mutation.RemoveSkill({ ...REMOVE_SKILL, restoredOnCancel: REJECTED }),
-      ),
+      Command.expectHas(Mutation.RemoveSkill(REMOVE_SKILL)),
       Command.resolve(
         Mutation.RemoveSkill,
-        Mutation.Message.CanceledMutation({ restored: REJECTED }),
+        Mutation.Message.CanceledMutation(),
       ),
       model((next) => {
         expect(next.removingSkill).toEqual(REJECTED);
