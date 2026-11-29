@@ -18,7 +18,12 @@ import {
 } from "./level";
 import * as Mutation from "./mutation";
 import { sectionView } from "./section-view";
-import { type Cell, type TeamDetail, withMyLevels } from "./skill-matrix";
+import {
+  type Cell,
+  isRecorded,
+  type TeamDetail,
+  withMyLevels,
+} from "./skill-matrix";
 
 export const Model = Schema.Struct({
   levelDrafts: Schema.HashMap(Schema.String, Schema.String),
@@ -63,7 +68,7 @@ const OPTIONS_OF_UNRECORDED = [
 ];
 
 const levelOptionsOf = (cell: Cell) =>
-  cell.recorded ? LEVEL_OPTIONS : OPTIONS_OF_UNRECORDED;
+  isRecorded(cell) ? LEVEL_OPTIONS : OPTIONS_OF_UNRECORDED;
 
 export const init = (): Model => ({
   levelDrafts: HashMap.empty(),
@@ -143,14 +148,14 @@ const shownLevelOf = (model: Model, cell: Cell) =>
       Array.some(levelOptionsOf(cell), (option) => option.value === draft),
     ),
     Option.getOrElse(() =>
-      cell.recorded ? String(cell.level) : UNRECORDED_LEVEL,
+      isRecorded(cell) ? String(cell.level) : UNRECORDED_LEVEL,
     ),
   );
 
 const shownWantsToLearnOf = (model: Model, cell: Cell) =>
   Option.getOrElse(
     HashMap.get(model.wantsToLearnDrafts, cell.skill.id),
-    () => cell.wantsToLearn,
+    () => isRecorded(cell) && cell.wantsToLearn,
   );
 
 const entriesOf = (model: Model, cells: ReadonlyArray<Cell>) =>

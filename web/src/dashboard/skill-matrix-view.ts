@@ -3,7 +3,13 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import { cardMessageView } from "../shared/ui/card-view";
 import { levels, symbolOrBlank, UNRECORDED_MARK } from "./level";
 import { sectionView } from "./section-view";
-import { BIAS_RULE, type Cell, type Roster } from "./skill-matrix";
+import {
+  BIAS_RULE,
+  type Cell,
+  isRecorded,
+  type RecordedCell,
+  type Roster,
+} from "./skill-matrix";
 
 type ReadyRoster = Extract<Roster, { _tag: "MatrixReady" }>;
 
@@ -20,7 +26,7 @@ const WANTS_TO_LEARN_MARK = "学";
 const BIAS_LABEL = "偏り";
 
 const recordedCellContentView = <Message>(
-  cell: Cell,
+  cell: RecordedCell,
   h: HtmlBuilder<Message>,
 ): ReadonlyArray<Html> => {
   const { symbol, label } = levels[cell.level];
@@ -53,7 +59,7 @@ const recordedCellContentView = <Message>(
 const cellView = <Message>(cell: Cell, h: HtmlBuilder<Message>): Html =>
   h.td(
     [h.Class("px-3 py-3 text-center")],
-    cell.recorded
+    isRecorded(cell)
       ? recordedCellContentView(cell, h)
       : [
           h.span(

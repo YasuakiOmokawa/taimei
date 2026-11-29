@@ -4,12 +4,19 @@ export type TeamDetail = TeamPage["team"];
 export type Member = NonNullable<TeamPage["members"]>[number];
 type Skill = TeamDetail["skills"][number];
 
-export type Cell = {
+export type RecordedCell = {
+  readonly _tag: "Recorded";
   readonly skill: Skill;
   readonly level: Level;
   readonly wantsToLearn: boolean;
-  readonly recorded: boolean;
 };
+
+export type Cell =
+  | { readonly _tag: "Unrecorded"; readonly skill: Skill }
+  | RecordedCell;
+
+export const isRecorded = (cell: Cell): cell is RecordedCell =>
+  cell._tag === "Recorded";
 
 type SkillSummary = {
   readonly skill: Skill;
@@ -39,13 +46,16 @@ export const BIAS_RULE = { atOrAboveLevel: 2, atMostPeople: 1 } as const;
 
 const canDoAlone = (level: Level) => level >= BIAS_RULE.atOrAboveLevel;
 
-const summaryOf = (skill: Skill, column: readonly Cell[]): SkillSummary => ({
-  skill,
-  isBiased:
-    column.filter((cell) => canDoAlone(cell.level)).length <=
-    BIAS_RULE.atMostPeople,
-  wantsToLearnCount: column.filter((cell) => cell.wantsToLearn).length,
-});
+const summaryOf = (skill: Skill, column: readonly Cell[]): SkillSummary => {
+  const recorded = column.filter(isRecorded);
+  return {
+    skill,
+    isBiased:
+      recorded.filter((cell) => canDoAlone(cell.level)).length <=
+      BIAS_RULE.atMostPeople,
+    wantsToLearnCount: recorded.filter((cell) => cell.wantsToLearn).length,
+  };
+};
 
 export const teamSkillMatrix = (
   team: TeamDetail,
@@ -57,12 +67,14 @@ export const teamSkillMatrix = (
   );
   const cellOf = (userId: string, skill: Skill): Cell => {
     const record = recordedLevels.get(`${userId}/${skill.id}`);
-    return {
-      skill,
-      level: record?.level ?? 0,
-      wantsToLearn: record?.wantsToLearn ?? false,
-      recorded: record !== undefined,
-    };
+    return record === undefined
+      ? { _tag: "Unrecorded", skill }
+      : {
+          _tag: "Recorded",
+          skill,
+          level: record.level,
+          wantsToLearn: record.wantsToLearn,
+        };
   };
   const cellsOf = (userId: string) =>
     team.skills.map((skill) => cellOf(userId, skill));

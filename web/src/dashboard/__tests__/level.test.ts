@@ -23,12 +23,12 @@ it("select の値の 0〜3 だけをレベルにする", () => {
   ]);
 });
 
-const cellOf = (n: number, recorded: boolean): Cell => ({
-  skill: { id: `s${n}` as SkillId, name: `スキル${n}` },
-  level: 0,
-  wantsToLearn: false,
-  recorded,
-});
+const cellOf = (n: number, recorded: boolean): Cell => {
+  const skill = { id: `s${n}` as SkillId, name: `スキル${n}` };
+  return recorded
+    ? { _tag: "Recorded", skill, level: 0, wantsToLearn: false }
+    : { _tag: "Unrecorded", skill };
+};
 
 const shown =
   (values: Readonly<Record<string, { level: string; wantsToLearn?: true }>>) =>
