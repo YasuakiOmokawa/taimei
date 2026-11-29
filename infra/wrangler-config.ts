@@ -24,7 +24,7 @@ const WorkerRuntime = Schema.Struct({
 const WranglerConfig = Schema.Struct({
   ...WorkerRuntime.fields,
   name: Schema.String,
-  main: Schema.String,
+  main: Schema.String.pipe(Schema.brand("ProductionEntry")),
   services: Schema.Array(
     Schema.Struct({ binding: Schema.String, service: Schema.String }),
   ),

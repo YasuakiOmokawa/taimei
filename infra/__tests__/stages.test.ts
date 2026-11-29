@@ -55,10 +55,10 @@ describe("本番の表は wrangler.jsonc から導き、値を写さない", () 
   it("Worker の名前・入口・custom domain・auth の Worker の名前・vars は wrangler.jsonc と同じ", () => {
     expect(STAGES.production).toMatchObject({
       workerName: production.name,
-      entry: production.main,
       servedAt: {
-        kind: "customDomain",
+        _tag: "customDomain",
         domain: production.routes[0]?.pattern,
+        entry: production.main,
       },
       authWorkerName: production.services.find(
         ({ binding }) => binding === "AUTH",
@@ -86,7 +86,11 @@ describe("本番の表は wrangler.jsonc から導き、値を写さない", () 
         ...production,
         routes: [{ pattern: "a.example.com", custom_domain: true }],
       }).servedAt,
-    ).toEqual({ kind: "customDomain", domain: "a.example.com" });
+    ).toEqual({
+      _tag: "customDomain",
+      domain: "a.example.com",
+      entry: production.main,
+    });
   });
 });
 
@@ -184,11 +188,10 @@ describe("drift の検出が期待する Worker の設定", () => {
 
   it("secret を渡すかは、全ての secret について stage ごとに決める (Env に secret を足すと、決めるまで型エラーになる)", () => {
     const undecided: StageConfig["secrets"] = {
-      type: "secret_text",
       // @ts-expect-error SENTRY_DSN を渡すかを決めていない
       bound: { AUTH_SERVICE_KEY: true },
     };
-    expect(undecided.type).toBe("secret_text");
+    expect(undecided.bound.AUTH_SERVICE_KEY).toBe(true);
   });
 
   it("Durable Object の binding は wrangler.jsonc のものと同じ (Env と ENV_BINDINGS に足した Durable Object を wrangler.jsonc に足し忘れると、deploy が作らない)", () => {
@@ -228,4 +231,42 @@ describe("IaC の CLI の入力は、表に無い値で止まる", () => {
 
 it("state の置き場の Worker 名は、alchemy beta.84 が name の taimei から作った名前のままにする (変えると既存の state を見失い、全資源を作り直そうとする)", () => {
   expect(STATE_STORE_WORKER_NAME).toBe("alchemy-state-store-taimei");
+});
+
+describe("stage の表は、入口・配信のされ方・secret の置き場を一緒に動く形でだけ書ける", () => {
+  it("custom domain で出す stage に、本番以外の入口と Secrets Store の secret は書けない (staging の入口は Secrets Store の secret の .get() を呼ぶので、Worker の secret の stage では最初の要求で落ちる)", () => {
+    const withStagingEntry: StageConfig = {
+      ...STAGES.production,
+      // @ts-expect-error 入口は配信のされ方の形が持ち、custom domain の入口は wrangler.jsonc の main だけ
+      entry: "testing/staging-worker.ts",
+    };
+    const withSecretsStore: StageConfig = {
+      ...STAGES.production,
+      secrets: {
+        ...STAGES.production.secrets,
+        // @ts-expect-error secret の置き場は配信のされ方から決まる
+        type: "secrets_store_secret",
+      },
+    };
+    expect([withStagingEntry, withSecretsStore]).toHaveLength(2);
+  });
+
+  it("custom domain の入口は、wrangler.jsonc の main から作ったものしか書けない", () => {
+    const servedAt: StageConfig["servedAt"] = {
+      _tag: "customDomain",
+      domain: "a.example.com",
+      // @ts-expect-error 本番の入口は productionStageOf が wrangler.jsonc の main から作る
+      entry: "testing/staging-worker.ts",
+    };
+    expect(servedAt._tag).toBe("customDomain");
+  });
+
+  it("Access の後ろで出す stage は、入口を持たない (本番以外の入口に決まる)", () => {
+    const servedAt: StageConfig["servedAt"] = {
+      _tag: "workersDevBehindAccess",
+      // @ts-expect-error Access の後ろの入口は本番以外の入口に決まる
+      entry: "src/worker.ts",
+    };
+    expect(servedAt._tag).toBe("workersDevBehindAccess");
+  });
 });

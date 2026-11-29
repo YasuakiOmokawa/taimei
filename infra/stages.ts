@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { Match } from "effect";
 import type { Env } from "../src/app";
 import { readWranglerConfig, type WranglerConfig } from "./wrangler-config";
 
@@ -35,12 +36,19 @@ const envBindingsOf = <Kind extends BindingKind>(kind: Kind) =>
     .filter(([, declared]) => declared === kind)
     .map(([name]) => name) as EnvBindingOf<Kind>[];
 
+type ProductionEntry = WranglerConfig["main"];
+
+const NON_PRODUCTION_ENTRY = "testing/staging-worker.ts";
+
 type ServedAt =
-  | { readonly kind: "customDomain"; readonly domain: string }
-  | { readonly kind: "workersDevBehindAccess" };
+  | {
+      readonly _tag: "customDomain";
+      readonly domain: string;
+      readonly entry: ProductionEntry;
+    }
+  | { readonly _tag: "workersDevBehindAccess" };
 
 type StageSecrets = {
-  readonly type: "secrets_store_secret" | "secret_text";
   readonly bound: Readonly<Record<EnvBindingOf<"secret">, boolean>>;
 };
 
@@ -50,11 +58,22 @@ export type StageConfig = {
   readonly workerName: string;
   readonly hyperdriveName: string;
   readonly authWorkerName: string;
-  readonly entry: string;
   readonly servedAt: ServedAt;
   readonly secrets: StageSecrets;
   readonly vars: StageVars;
 };
+
+export const entryOf = ({ servedAt }: StageConfig): string =>
+  Match.valueTags(servedAt, {
+    customDomain: ({ entry }) => entry,
+    workersDevBehindAccess: () => NON_PRODUCTION_ENTRY,
+  });
+
+const secretTypeOf = ({ servedAt }: StageConfig) =>
+  Match.valueTags(servedAt, {
+    customDomain: () => "secret_text" as const,
+    workersDevBehindAccess: () => "secrets_store_secret" as const,
+  });
 
 const WORKERS_DEV_SUBDOMAIN = "taimei-staging";
 
@@ -96,12 +115,12 @@ export const productionStageOf = (config: WranglerConfig): StageConfig => ({
   workerName: config.name,
   hyperdriveName: "taimei",
   authWorkerName: authWorkerNameOf(config),
-  entry: config.main,
-  servedAt: { kind: "customDomain", domain: customDomainOf(config) },
-  secrets: {
-    type: "secret_text",
-    bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: true },
+  servedAt: {
+    _tag: "customDomain",
+    domain: customDomainOf(config),
+    entry: config.main,
   },
+  secrets: { bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: true } },
   vars: stageVarsOf(config),
 });
 
@@ -116,12 +135,8 @@ export const STAGES: Readonly<Record<StageName, StageConfig>> = {
     workerName: "taimei-staging",
     hyperdriveName: "taimei-staging",
     authWorkerName: STAGING_AUTH_WORKER_NAME,
-    entry: "testing/staging-worker.ts",
-    servedAt: { kind: "workersDevBehindAccess" },
-    secrets: {
-      type: "secrets_store_secret",
-      bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: false },
-    },
+    servedAt: { _tag: "workersDevBehindAccess" },
+    secrets: { bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: false } },
     vars: { AUTH_URL: workersDevUrl(STAGING_AUTH_WORKER_NAME) },
   },
   production: productionStageOf(productionWranglerConfig),
@@ -135,9 +150,10 @@ export const WORKER_OBSERVABILITY = {
 } as const;
 
 const urlOf = ({ servedAt, workerName }: StageConfig) =>
-  servedAt.kind === "customDomain"
-    ? `https://${servedAt.domain}`
-    : workersDevUrl(workerName);
+  Match.valueTags(servedAt, {
+    customDomain: ({ domain }) => `https://${domain}`,
+    workersDevBehindAccess: () => workersDevUrl(workerName),
+  });
 
 export const bundleMainOf = (entry: string) =>
   `./bundle/${basename(entry, ".ts")}.js`;
@@ -147,7 +163,7 @@ export const stageOutputs = (stage: StageConfig) =>
     `worker_name=${stage.workerName}`,
     `url=${urlOf(stage)}`,
     `auth_url=${stage.vars.AUTH_URL}`,
-    `entry=${stage.entry}`,
+    `entry=${entryOf(stage)}`,
   ].join("\n");
 
 export type WorkerBinding = { readonly name: string; readonly type: string };
@@ -160,7 +176,10 @@ const expectedBindings = (stage: StageConfig): WorkerBinding[] => [
   ...Object.entries(ENV_BINDINGS)
     .filter(([, kind]) => kind !== "secret" && kind !== "local_only")
     .map(([name, type]) => ({ name, type })),
-  ...boundSecretsOf(stage).map((name) => ({ name, type: stage.secrets.type })),
+  ...boundSecretsOf(stage).map((name) => ({
+    name,
+    type: secretTypeOf(stage),
+  })),
 ];
 
 export type WorkerSettings = {
@@ -171,7 +190,10 @@ export type WorkerSettings = {
 
 export const expectedWorkerSettings = (stage: StageConfig): WorkerSettings => ({
   bindings: expectedBindings(stage),
-  workersDev: stage.servedAt.kind === "workersDevBehindAccess",
+  workersDev: Match.valueTags(stage.servedAt, {
+    customDomain: () => false,
+    workersDevBehindAccess: () => true,
+  }),
   observability: WORKER_OBSERVABILITY.enabled,
 });
 

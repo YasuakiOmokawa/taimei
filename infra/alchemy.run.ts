@@ -1,10 +1,11 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import { Effect } from "effect";
+import { Effect, Match } from "effect";
 import {
   AUTH_SERVICE_BINDING,
   boundSecretsOf,
   bundleMainOf,
+  entryOf,
   parseAccountId,
   STATE_STORE_WORKER_NAME,
   type StageConfig,
@@ -24,35 +25,36 @@ const durableObjects = Object.fromEntries(
   ),
 );
 
-const servedAtProps = ({ workerName, servedAt }: StageConfig) =>
-  servedAt.kind === "customDomain"
-    ? {
-        domain: servedAt.domain,
-        workersDev: { enabled: false, previewsEnabled: false },
-      }
-    : {
-        workersDev: { enabled: true, previewsEnabled: false },
-        access: {
-          name: workerName,
-          previews: false,
-          policies: [
-            {
-              decision: "allow" as const,
-              include: [
-                {
-                  cloudflareAccountMember: parseAccountId(
-                    process.env.CLOUDFLARE_ACCOUNT_ID,
-                  ),
-                },
-              ],
-            },
-            {
-              decision: "non_identity" as const,
-              include: ["anyValidServiceToken" as const],
-            },
-          ],
-        },
-      };
+const servedAtProps = ({ servedAt, workerName }: StageConfig) =>
+  Match.valueTags(servedAt, {
+    customDomain: ({ domain }) => ({
+      domain,
+      workersDev: { enabled: false, previewsEnabled: false },
+    }),
+    workersDevBehindAccess: () => ({
+      workersDev: { enabled: true, previewsEnabled: false },
+      access: {
+        name: workerName,
+        previews: false,
+        policies: [
+          {
+            decision: "allow" as const,
+            include: [
+              {
+                cloudflareAccountMember: parseAccountId(
+                  process.env.CLOUDFLARE_ACCOUNT_ID,
+                ),
+              },
+            ],
+          },
+          {
+            decision: "non_identity" as const,
+            include: ["anyValidServiceToken" as const],
+          },
+        ],
+      },
+    }),
+  });
 
 const App = Cloudflare.Worker(
   "App",
@@ -60,7 +62,7 @@ const App = Cloudflare.Worker(
     const stage = stageOf(yield* Alchemy.Stage);
     return {
       name: stage.workerName,
-      main: bundleMainOf(stage.entry),
+      main: bundleMainOf(entryOf(stage)),
       bundle: false,
       assets: {
         directory: productionWorkerRuntime.assets.directory,
@@ -95,21 +97,25 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const stage = stageOf(yield* Alchemy.Stage);
     const worker = yield* App;
-    if (stage.secrets.type === "secrets_store_secret") {
-      const store = yield* Cloudflare.SecretsStore.Store("Secrets");
-      for (const name of boundSecretsOf(stage)) {
-        yield* worker.bind(name, {
-          bindings: [
-            {
-              type: "secrets_store_secret",
-              name,
-              secretName: name,
-              storeId: store.storeId,
-            },
-          ],
-        });
-      }
-    }
+    yield* Match.valueTags(stage.servedAt, {
+      customDomain: () => Effect.void,
+      workersDevBehindAccess: () =>
+        Effect.gen(function* () {
+          const store = yield* Cloudflare.SecretsStore.Store("Secrets");
+          for (const name of boundSecretsOf(stage)) {
+            yield* worker.bind(name, {
+              bindings: [
+                {
+                  type: "secrets_store_secret",
+                  name,
+                  secretName: name,
+                  storeId: store.storeId,
+                },
+              ],
+            });
+          }
+        }),
+    });
     yield* worker.bind(AUTH_SERVICE_BINDING, {
       bindings: [
         {
