@@ -5,7 +5,6 @@ import { defineMessageUnion } from "foldkit/message";
 import { modifyFields } from "foldkit/struct";
 import { ChevronLeft } from "lucide";
 import type { SpaHttpClient } from "../../shared/spa-http-client";
-import { Submission } from "../../shared/submission";
 import { rejectionAlertView } from "../../shared/ui/alert-text-view";
 import { buttonView } from "../../shared/ui/button-view";
 import {
@@ -117,7 +116,7 @@ export const init = (): Model => ({
 export const isSubmitting = (model: Model) =>
   MyLevelsForm.isSaving(model.myLevelsForm) ||
   Array.some(SUBMISSION_SLOTS, (slotId) =>
-    Submission.guards.Submitting(model[slotId]),
+    Mutation.Model.guards.Submitting(model[slotId]),
   );
 
 type Step = Update.Step<Model, Message>;

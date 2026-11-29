@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { Context, Effect, Result, Schema } from "effect";
 import type { CompanyId } from "@/db/company-id";
+import type { UnscopedDb } from "@/db/scoped";
 import { reportError } from "@/src/lib/report-error";
 import { writeInCompanyScope } from "./company-scope";
 import type { Db } from "./db-service";
@@ -109,9 +110,8 @@ const incrementTeamListVersion = async (
   }
 };
 
-// 一覧を変える書き込みの手順 (docs/adr/0008-company-teams-cache.md)
 export const writeTeamList = async <A, E>(
-  db: Db["Service"],
+  db: UnscopedDb,
   companyId: CompanyId,
   teamListOf: (companyId: CompanyId) => CompanyTeamList["Service"],
   write: (tx: Db["Service"]) => Promise<Result.Result<A, E>>,

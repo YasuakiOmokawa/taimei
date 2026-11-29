@@ -68,15 +68,15 @@ it("行はメンバー一覧の順、セルはスキルの順で自分のスキ�
     {
       member: member("u_2"),
       cells: [
-        { skill: s1, level: 1, wantsToLearn: false, recorded: true },
-        { skill: s2, level: 0, wantsToLearn: false, recorded: false },
+        { _tag: "Recorded", skill: s1, level: 1, wantsToLearn: false },
+        { _tag: "Unrecorded", skill: s2 },
       ],
     },
     {
       member: member("u_1"),
       cells: [
-        { skill: s1, level: 0, wantsToLearn: false, recorded: false },
-        { skill: s2, level: 3, wantsToLearn: true, recorded: true },
+        { _tag: "Unrecorded", skill: s1 },
+        { _tag: "Recorded", skill: s2, level: 3, wantsToLearn: true },
       ],
     },
   ]);
@@ -164,7 +164,10 @@ it("未経験 (0) と記入した人と、まだ記入していない人を区�
     levels: [recorded("u_1", s1, 0)],
   });
 
-  expect(rows.map((row) => row.cells[0].recorded)).toEqual([true, false]);
+  expect(rows.map((row) => row.cells[0]._tag)).toEqual([
+    "Recorded",
+    "Unrecorded",
+  ]);
 });
 
 it("メンバー一覧の順で割り当てたメンバーと候補に分け、一覧にいない割り当ては受け取った割り当ての並びのまま事業所にいない人として分ける", () => {

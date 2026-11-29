@@ -2,7 +2,7 @@ import { and, inArray, lte, sql } from "drizzle-orm";
 import { Match, Result } from "effect";
 import { CompanyId } from "@/db/company-id";
 import { teamAssignments, teams } from "@/db/drizzle/schema";
-import { companyFilter, withCompanyScope } from "@/db/scoped";
+import { companyFilter, type UnscopedDb, withCompanyScope } from "@/db/scoped";
 import {
   type CompanyTeamList,
   writeTeamList,
@@ -23,7 +23,7 @@ export const purgeDeparted = async ({
   teamListOf,
   startedAt,
 }: {
-  db: Db["Service"];
+  db: UnscopedDb;
   checkMemberships: CheckMemberships;
   teamListOf: (companyId: CompanyId) => CompanyTeamList["Service"];
   startedAt: Date;

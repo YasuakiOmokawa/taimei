@@ -69,8 +69,9 @@ services:
       - APP_BASE_URL=http://app.taimei-code.localhost:3001
       - AUTH_BASE_URL=http://auth.taimei-code.localhost:3100
       - APP_DATABASE_URL=postgres://postgres:password@e2e-postgres:5433/postgres
+      - E2E_SERVICE_COMMAND=${E2E_SERVICE_COMMAND:-}
     command: >
-      sh -c "${E2E_SERVICE_COMMAND}"
+      sh -c '[ -n "$$E2E_SERVICE_COMMAND" ] || { echo "E2E_SERVICE_COMMAND が無い。scripts/e2e.sh を通して起動する" >&2; exit 1; }; exec sh -c "$$E2E_SERVICE_COMMAND"'
     volumes:
       - ./e2e/playwright-report:/app/playwright-report
       - ./e2e/test-results:/app/test-results

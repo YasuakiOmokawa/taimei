@@ -3,7 +3,6 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 
 export const TEST_DATABASE_URL =
-  process.env.DATABASE_URL ||
   "postgresql://postgres:password@localhost:5434/taimei_test";
 
 const projectRoot = resolve(__dirname, "../../../../");

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Match, Schema } from "effect";
 import { TeamId } from "@/db/ids";
 
 export type SqlStorage = {
@@ -28,6 +28,13 @@ export const LIFETIME_MS = 3_600_000;
 
 const decodeSnapshot = Schema.decodeUnknownSync(TeamListSnapshot);
 
+type PlacedVersion = Readonly<{ version: number; workerVersion: string }>;
+
+type PlacedTeamList =
+  | { readonly _tag: "Empty" }
+  | (PlacedVersion & { readonly _tag: "Fresh" })
+  | (PlacedVersion & { readonly _tag: "Expired" });
+
 export class TeamListStore {
   constructor(private readonly sql: SqlStorage) {
     sql.exec(
@@ -38,22 +45,24 @@ export class TeamListStore {
     );
   }
 
-  #storedMeta() {
+  #placed(): PlacedTeamList {
     const [meta] = this.sql
       .exec("SELECT version, worker_version, stored_at FROM team_list_meta")
       .toArray();
-    return meta === undefined
-      ? undefined
-      : {
-          version: Number(meta.version),
-          workerVersion: String(meta.worker_version),
-          fresh: Number(meta.stored_at) > Date.now() - LIFETIME_MS,
-        };
+    if (meta === undefined) return { _tag: "Empty" };
+    const placed = {
+      version: Number(meta.version),
+      workerVersion: String(meta.worker_version),
+    };
+    return Number(meta.stored_at) > Date.now() - LIFETIME_MS
+      ? { _tag: "Fresh", ...placed }
+      : { _tag: "Expired", ...placed };
   }
 
   read(workerVersion: string): TeamListSnapshot | undefined {
-    const meta = this.#storedMeta();
-    if (!meta?.fresh || meta.workerVersion !== workerVersion) return undefined;
+    const placed = this.#placed();
+    if (placed._tag !== "Fresh" || placed.workerVersion !== workerVersion)
+      return undefined;
     try {
       const teams = this.sql
         .exec(
@@ -65,22 +74,36 @@ export class TeamListStore {
           name: row.name,
           assignedUserIds: JSON.parse(String(row.assigned_user_ids)),
         }));
-      return decodeSnapshot({ version: meta.version, teams });
+      return decodeSnapshot({ version: placed.version, teams });
     } catch {
       this.clear();
       return undefined;
     }
   }
 
-  replace(workerVersion: string, { version, teams }: TeamListSnapshot) {
-    const meta = this.#storedMeta();
-    const sameList =
-      meta?.version === version && meta.workerVersion === workerVersion;
-    if (meta?.fresh && (version < meta.version || sameList)) return;
-    if (sameList) {
-      this.sql.exec("UPDATE team_list_meta SET stored_at = ?", Date.now());
-      return;
-    }
+  replace(workerVersion: string, snapshot: TeamListSnapshot) {
+    const isSameList = (placed: PlacedVersion) =>
+      placed.version === snapshot.version &&
+      placed.workerVersion === workerVersion;
+    const rewrite = () => this.#rewrite(workerVersion, snapshot);
+    Match.valueTags(this.#placed(), {
+      Empty: rewrite,
+      Fresh: (placed) => {
+        if (snapshot.version >= placed.version && !isSameList(placed)) {
+          rewrite();
+        }
+      },
+      Expired: (placed) => {
+        if (isSameList(placed)) {
+          this.sql.exec("UPDATE team_list_meta SET stored_at = ?", Date.now());
+        } else {
+          rewrite();
+        }
+      },
+    });
+  }
+
+  #rewrite(workerVersion: string, { version, teams }: TeamListSnapshot) {
     this.clear();
     teams.forEach((team, position) =>
       this.sql.exec(

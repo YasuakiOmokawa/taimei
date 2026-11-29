@@ -22,7 +22,6 @@ import {
 } from "foldkit/scene";
 import { describe, it } from "vitest";
 import { SkillId, TeamId } from "../../../../db/ids";
-import { Submission } from "../../shared/submission";
 import { ChangedByMutation } from "../changed-by-mutation";
 import * as Mutation from "../mutation";
 import * as MyLevelsForm from "../my-levels-form";
@@ -414,14 +413,10 @@ describe("チームの管理", () => {
         Mutation.DeleteTeam({
           teamId: TEAM_ID,
           confirmation: `「${TEAM.name}」を削除します。スキル・割り当て・記入したレベルも消え、元に戻せません。`,
-          restoredOnCancel: Submission.Idle(),
         }),
       ),
       expect(deleteTeamButton).toBeDisabled(),
-      Command.resolve(
-        Mutation.DeleteTeam,
-        Mutation.Message.CanceledMutation({ restored: Submission.Idle() }),
-      ),
+      Command.resolve(Mutation.DeleteTeam, Mutation.Message.CanceledMutation()),
       expect(deleteTeamButton).not.toBeDisabled(),
     );
   });

@@ -48,7 +48,9 @@ describe("チームの一覧の page の名前の form", () => {
   it("送信すると送信中になり、入力した名前の作成を出す", () => {
     const formSubmit = update(named("開発"), Message.SubmittedCreateTeamForm());
 
-    expect(formSubmit.model.creation).toEqual(Submission.Submitting());
+    expect(Mutation.Model.guards.Submitting(formSubmit.model.creation)).toBe(
+      true,
+    );
     expect(formSubmit.commands).toMatchObject([
       { name: Mutation.CreateTeam.name, args: { name: "開発" } },
     ]);
@@ -139,7 +141,7 @@ describe("チームの一覧の page の名前の form", () => {
         message(Message.SubmittedCreateTeamForm()),
         Command.resolve(Mutation.CreateTeam, settled),
         model((next) => {
-          expect(next.creation).toEqual(Submission.Submitting());
+          expect(Mutation.Model.guards.Submitting(next.creation)).toBe(true);
         }),
         expectOutMessage(OutMessage.FinishedMutation({ outcome })),
       );

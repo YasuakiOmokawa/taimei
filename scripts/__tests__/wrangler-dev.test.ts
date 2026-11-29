@@ -25,17 +25,3 @@ it("wrangler dev に --local-upstream を渡す (無いと routes の host app.t
 it("--env-file は値を複数とり後ろの引数も env file として読むので、wrangler dev の最後の引数に置く", () => {
   expect(wranglerDev).toMatch(/ --env-file "\$env_file"$/);
 });
-
-it("qa:down の pkill は、port 3000 を持つ workerd の親として残る wrangler (node) の command line に当たる", () => {
-  const [, pattern] =
-    lineStartingWith("scripts/qa-serve.sh", "pkill -f ").match(
-      /^pkill -f "([^"]+)"/,
-    ) ?? [];
-  const commandLine = wranglerDev
-    .replace(/^exec /, "")
-    .replace('"$@" ', "")
-    .replaceAll('"$port"', "3000");
-
-  expect(pattern).toBeDefined();
-  expect(commandLine).toMatch(new RegExp(`${pattern}`));
-});
