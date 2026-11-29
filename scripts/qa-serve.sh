@@ -33,6 +33,38 @@ services:
 YAML
 }
 
+APP_PID=$STATE/app.pid
+pg_started=
+auth_pid=
+
+started_at_of() {
+  ps -o lstart= -p "$1" 2>/dev/null | awk '{ $1 = $1; print }'
+}
+
+stop_app() {
+  local pid started_at
+  read -r pid started_at <"$APP_PID"
+  if [ -n "$started_at" ] && [ "$(started_at_of "$pid")" = "$started_at" ]; then
+    kill -- -"$pid" 2>/dev/null || true
+    for _ in $(seq 1 30); do
+      kill -0 -- -"$pid" 2>/dev/null || break
+      sleep 1
+    done
+  fi
+  rm -f "$APP_PID"
+}
+
+stop_started_unless_served() {
+  [ $? -eq 0 ] && return
+  [ -f "$APP_PID" ] && stop_app
+  if [ -n "$auth_pid" ]; then
+    wait "$auth_pid" 2>/dev/null || true
+    auth_compose down -v >>"$STATE/auth-compose.log" 2>&1 || true
+  fi
+  [ -n "$pg_started" ] && docker rm -f "$PG" >/dev/null 2>&1
+  return 0
+}
+
 serve() {
   if [ ! -f "$SDK_TESTING/compose.yml" ] || [ ! -f "$SDK_TESTING/service-key.env" ]; then
     echo "taimei-auth の compose の断片か service key の file が無い。root で bun install する (e2e/README.md の前提)" >&2
@@ -45,10 +77,12 @@ serve() {
     fi
   done
   mkdir -p "$STATE"
+  trap stop_started_unless_served EXIT
 
   docker run -d --name "$PG" -e POSTGRES_PASSWORD=password -p 5446:5432 postgres:16.8-alpine3.21 >/dev/null
+  pg_started=1
   auth_compose up -d --wait >"$STATE/auth-compose.log" 2>&1 &
-  local auth_pid=$!
+  auth_pid=$!
   until docker exec "$PG" pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
   docker exec "$PG" psql -qU postgres -c 'CREATE DATABASE taimei'
   DATABASE_URL=$PG_URL/taimei bunx drizzle-kit migrate >"$STATE/migrate.log" 2>&1
@@ -60,9 +94,13 @@ serve() {
   . "$SDK_TESTING/service-key.env"
   set +a
   : "${AUTH_SERVICE_KEY:?$SDK_TESTING/service-key.env に AUTH_SERVICE_KEY が無い}"
+  set -m
   PORT=3000 AUTH_URL=$AUTH_ORIGIN AUTH_SERVICE_URL=$AUTH_ORIGIN DATABASE_URL=postgres://taimei_app:taimei_app@localhost:5446/taimei \
     nohup bun run start >>"$STATE/app.log" 2>&1 &
+  echo "$! $(started_at_of $!)" >"$APP_PID"
+  set +m
   wait_for "$APP_URL/"
+  trap - EXIT
 
   cat <<NEXT
 ログイン: $APP_URL/dev-home を開き、開発用アカウントを押してから「アプリケーションに戻る」を押す (role は開発者ホームに出る)
@@ -81,8 +119,11 @@ cron() {
 }
 
 down() {
-  lsof -tiTCP:3000 -sTCP:LISTEN | xargs kill 2>/dev/null || true
-  pkill -f "wrangler.js dev testing/worker.ts --ip 0.0.0.0 --port 3000" || true
+  if [ -f "$APP_PID" ]; then
+    stop_app
+  elif lsof -iTCP:3000 -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "port 3000 を qa:serve が起こしていない process が使っている。止めずに残す" >&2
+  fi
   local out
   out=$(auth_compose down -v 2>&1) || { printf '%s\n' "$out" >&2; exit 1; }
   docker rm -f "$PG" >/dev/null 2>&1 || true
