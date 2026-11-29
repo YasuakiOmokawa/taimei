@@ -17,7 +17,7 @@ import {
   seedTeam,
 } from "./db/seed";
 import {
-  type AppRoleDb,
+  type AppRoleReadDb,
   asAppRole,
   functionValue,
   provideAppReadDb,
@@ -46,7 +46,7 @@ type ReadUse<A, E> = (
 
 const readWithDb =
   (
-    app: AppRoleDb,
+    app: AppRoleReadDb,
     actor: Actor,
     teamList: TeamListStubSpy = teamListStubOf(),
   ) =>
@@ -288,7 +288,7 @@ describe("listTeams", () => {
 describe("関数の値を読めないとき", () => {
   const teamList = teamListStubOf();
   const readWith = (execute: () => Promise<unknown>) =>
-    readWithDb({ execute } as unknown as AppRoleDb, ADMIN, teamList);
+    readWithDb({ execute } as unknown as AppRoleReadDb, ADMIN, teamList);
 
   it("schema に合わない値は、どちらの読み取りも DB の失敗にし、一覧を DO に置かない", async () => {
     const read = readWith(async () => ({

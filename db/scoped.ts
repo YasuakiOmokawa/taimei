@@ -18,16 +18,30 @@ export const companyFilter = <T extends ScopedTable>(
   companyId: CompanyId,
 ) => eq(table.companyId, companyId);
 
-type ScopedDb = PgDatabase<NodePgQueryResultHKT, typeof schema>;
+type AnyDb = PgDatabase<NodePgQueryResultHKT, typeof schema>;
+
+declare const companyScoped: unique symbol;
+export type CompanyScopedDb = AnyDb & { readonly [companyScoped]: true };
+
+export type UnscopedDb = Pick<AnyDb, "transaction" | "execute"> & {
+  readonly [companyScoped]?: never;
+};
+
+const scoped = (tx: AnyDb) => tx as CompanyScopedDb;
 
 export const withCompanyScope = <T>(
-  db: ScopedDb,
+  db: UnscopedDb,
   companyId: CompanyId,
-  fn: (tx: ScopedDb) => Promise<T>,
+  fn: (tx: CompanyScopedDb) => Promise<T>,
 ) =>
   db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config(${COMPANY_ID_SETTING}, ${companyId}, true)`,
     );
-    return fn(tx);
+    return fn(scoped(tx));
   });
+
+export const inSavepoint = <T>(
+  db: CompanyScopedDb,
+  fn: (tx: CompanyScopedDb) => Promise<T>,
+) => db.transaction((tx) => fn(scoped(tx)));

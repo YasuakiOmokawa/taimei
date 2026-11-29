@@ -86,7 +86,9 @@ export const asAppRoleInCompany = <T>(
 
 export const provideAppDb = (app: AppRoleDb) => Effect.provideService(Db, app);
 
-export const provideAppReadDb = (app: AppRoleDb) =>
+export type AppRoleReadDb = ReadDb["Service"] & AsAppRole;
+
+export const provideAppReadDb = (app: AppRoleReadDb) =>
   Effect.provideService(ReadDb, app);
 
 const inCurrentRollbackAsApp = <T>(fn: (app: TestDb) => Promise<T>) => {

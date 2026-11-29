@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import type { CompanyScopedDb } from "@/db/scoped";
 import { writeInCompanyScope } from "../company-scope";
 import { fixtureCompanyId } from "./db/seed";
 import { withRollback } from "./db/test-db";
@@ -7,6 +8,15 @@ import { withRollback } from "./db/test-db";
 const COMPANY_SCOPE = fixtureCompanyId("scope");
 
 describe("writeInCompanyScope", () => {
+  it("事業所の scope の中の接続は渡せない (中で開くと、外の transaction の終わりまで別の事業所の scope が残る)", () => {
+    const nested = (tx: CompanyScopedDb) =>
+      // @ts-expect-error scope の中の接続で別の事業所の scope を開けない
+      writeInCompanyScope(tx, COMPANY_SCOPE, async () => {
+        throw new Error("呼ばれない");
+      });
+    expect(nested).toBeTypeOf("function");
+  });
+
   it("本体が promise を返す前に投げても、DB の失敗にせず同じ値で reject する", () =>
     withRollback(async (tx) => {
       const defect = new Error("bug");

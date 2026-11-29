@@ -10,7 +10,7 @@ import {
   teams,
 } from "@/db/drizzle/schema";
 import { SkillId, TeamId } from "@/db/ids";
-import { companyFilter } from "@/db/scoped";
+import { companyFilter, inSavepoint } from "@/db/scoped";
 import {
   DuplicateName,
   NotAssigned,
@@ -97,7 +97,6 @@ export const failureOfWrite = <Name extends ViolationName>(
   );
 };
 
-// 違反で外側の transaction を中断しないよう、savepoint の中で書く
 export const runWrite = <A, Name extends ViolationName>(
   db: Db["Service"],
   run: (tx: Db["Service"]) => Promise<A>,
@@ -105,7 +104,7 @@ export const runWrite = <A, Name extends ViolationName>(
   ...subject: SubjectFor<Name>
 ) =>
   Effect.tryPromise({
-    try: () => db.transaction(run),
+    try: () => inSavepoint(db, run),
     catch: (cause) => failureOfWrite(cause, expected, ...subject),
   });
 
