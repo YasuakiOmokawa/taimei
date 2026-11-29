@@ -28,8 +28,6 @@ jobs:
 
       - name: Run all tests
         run: bun run test
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5434/taimei_test
 
       - name: Stop test database
         if: always()
