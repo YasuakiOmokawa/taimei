@@ -10,7 +10,7 @@ const CONTRACT_MODULES = [
   "db/column-values.ts",
 ].map((file) => path.join(repoRoot, file));
 const SERVER_ONLY_PACKAGE_PATH =
-  /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client|@connectrpc\/[^/]+|@bufbuild\/[^/]+)\//;
+  /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client(?:-non-production)?|@connectrpc\/[^/]+|@bufbuild\/[^/]+)\//;
 const SECRET_NAMES = [
   "AUTH_SERVICE_KEY",
   "AUTH_SERVICE_URL",

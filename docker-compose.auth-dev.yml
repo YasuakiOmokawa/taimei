@@ -1,7 +1,7 @@
 services:
   application:
     env_file:
-      - ./node_modules/@taimei-code/auth-client/testing/development-environment.env
+      - ./node_modules/@taimei-code/auth-client-non-production/development-environment.env
     environment: !override
       - DATABASE_URL=postgres://postgres:password@postgres:5432/postgres
       - PORT=3001

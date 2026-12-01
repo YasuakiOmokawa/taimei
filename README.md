@@ -15,12 +15,12 @@ docker compose up --build --watch
 `http://app.taimei-code.localhost:3001/dev-home` で開発用アカウントを選んでログインする (Chrome で確かめている)。
 
 - DB は `docker compose down` の後も残る。空にするのは `docker compose down -v`
-- SDK を上げたら watch を起動し直す
+- SDK と本番以外の package (`@taimei-code/auth-client-non-production`) を上げたら watch を起動し直す
 - 画面だけを直すときは `bun run dev`
 
 ### taimei-auth の開発環境につなぐ
 
-作業中の taimei-auth と、そこで切り替えたフィーチャーフラグを、taimei の画面で確かめる。挙動は `node_modules/@taimei-code/auth-client/README.md` の「開発環境につなぐ」に書いてある。
+作業中の taimei-auth と、そこで切り替えたフィーチャーフラグを、taimei の画面で確かめる。挙動は `node_modules/@taimei-code/auth-client-non-production/README.md` の「開発環境につなぐ」に書いてある。
 
 ```console
 bun run up:auth-dev

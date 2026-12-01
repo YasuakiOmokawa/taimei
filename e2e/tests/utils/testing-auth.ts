@@ -1,9 +1,12 @@
 import type { Browser } from "@playwright/test";
+// biome-ignore-start lint/style/noRestrictedImports: e2e は試験 API で利用者を作る
 import {
   createTestingClient,
   type SignedInUser,
   type SignedInUserRequest,
-} from "@taimei-code/auth-client/testing";
+} from "@taimei-code/auth-client-non-production";
+
+// biome-ignore-end lint/style/noRestrictedImports: e2e は試験 API で利用者を作る
 
 const APP_BASE_URL =
   process.env.APP_BASE_URL ?? "http://app.taimei-code.localhost:3001";

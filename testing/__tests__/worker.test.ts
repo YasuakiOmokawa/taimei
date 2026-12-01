@@ -1,4 +1,5 @@
-import { buildDevHomeUrl } from "@taimei-code/auth-client/testing";
+// biome-ignore lint/style/noRestrictedImports: 本番以外の入口が移す先の開発者ホームの URL を組む
+import { buildDevHomeUrl } from "@taimei-code/auth-client-non-production";
 import type { ExecutionContext } from "hono";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Env } from "@/src/app";
@@ -23,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("本番以外の入口の GET /dev-home は、SDK の buildDevHomeUrl が組む、開いた origin のトップを戻り先にした開発者ホームへ 302 で移す", async () => {
+it("本番以外の入口の GET /dev-home は、本番以外の package の buildDevHomeUrl が組む、開いた origin のトップを戻り先にした開発者ホームへ 302 で移す", async () => {
   const response = await nonProduction.fetch(
     new Request(`${ORIGIN}/dev-home`),
     env,

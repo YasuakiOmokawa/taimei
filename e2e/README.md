@@ -6,11 +6,11 @@ Playwright + Docker Compose で taimei + taimei-auth (認証サーバー) を統
 
 ```
 docker-compose.e2e.yml
-├── include: SDK の compose の断片 (taimei-auth と auth の DB。設定は taimei-auth.env)
+├── include: 本番以外の package (@taimei-code/auth-client-non-production) の compose の断片 (taimei-auth と auth の DB。設定は taimei-auth.env)
 │   └── taimei-auth     (port 3100, alias: auth.taimei-code.localhost)
 ├── e2e-postgres        (taimei DB, port 5433)
 ├── e2e-application     (taimei の SPA と Worker を wrangler dev で配る, port 3001, alias: app.taimei-code.localhost)
-└── e2e                 (Playwright runner。root の SDK を read-only で mount する)
+└── e2e                 (Playwright runner。root の SDK と本番以外の package を read-only で mount する)
 ```
 
 host には port を公開しない (Playwright UI の 9323 のみ) ので、dev 環境の compose と並行して動かせる。Worker と Playwright の Node は compose の project の `default` network 内で `app/auth.taimei-code.localhost` を network alias で解決する。container の中の Chromium は `*.localhost` を自身の loopback に向けるので、`playwright.config.ts` の `--host-resolver-rules` で app の host だけを compose の service に向け、ほかの host を引けなくする (その理由と taimei-auth に届く要求は、`src/__tests__/taimei-auth-knowledge.test.ts` のうちブラウザの向け先を確かめる試験の名前に書いてある)。ブラウザはログインで受けた cookie (domain `.taimei-code.localhost`) を app の host に送る。
@@ -19,11 +19,11 @@ host には port を公開しない (Playwright UI の 9323 のみ) ので、dev
 
 ### 1. `NPM_TOKEN`
 
-`@taimei-code/auth-client` (GitHub Packages, private) を image の build と root の `bun install` で取得するため `read:packages` 権限を持つ GitHub PAT が必要。環境変数で渡すか、プロジェクトルート `.env` に書く。無い時は `bun run e2e` が渡し方を出して止まる。image の build が `npm.pkg.github.com` の 401 で落ちる時は、渡した token が古い (環境変数は `.env` より優先される)。
+taimei-auth の package (GitHub Packages, private) を image の build と root の `bun install` で取得するため `read:packages` 権限を持つ GitHub PAT が必要。環境変数で渡すか、プロジェクトルート `.env` に書く。無い時は `bun run e2e` が渡し方を出して止まる。image の build が `npm.pkg.github.com` の 401 で落ちる時は、渡した token が古い (環境変数は `.env` より優先される)。
 
 ### 2. taimei-auth
 
-`docker-compose.e2e.yml` は root の `node_modules` にある `@taimei-code/auth-client` の compose の断片を `include:` し、taimei-auth に渡す値は `taimei-auth.env` に書く。taimei-auth を上げるのは root の SDK の版上げだけ (ADR-0009)。compose の前に次を済ませる。
+`docker-compose.e2e.yml` は root の `node_modules` にある `@taimei-code/auth-client-non-production` の compose の断片を `include:` し、taimei-auth に渡す値は `taimei-auth.env` に書く。taimei-auth を上げるのは root の SDK と本番以外の package の版上げだけ (ADR-0009)。compose の前に次を済ませる。
 
 - root で `bun install` する
 - `/opt/homebrew/bin/gh auth token | docker login ghcr.io -u <GitHub の user> --password-stdin` する。断片の image は private

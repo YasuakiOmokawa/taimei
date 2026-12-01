@@ -35,6 +35,7 @@
         "@foldkit/oxlint-plugin": "0.15.4",
         "@foldkit/vite-plugin": "0.29.0",
         "@tailwindcss/forms": "^0.5.11",
+        "@taimei-code/auth-client-non-production": "6.7.0",
         "@types/node": "^26.6.1",
         "@types/pg": "^8.23.1",
         "@vitest/coverage-v8": "^5.0.1",
@@ -435,6 +436,8 @@
     "@tailwindcss/forms": ["@tailwindcss/forms@0.5.11", "", { "dependencies": { "mini-svg-data-uri": "^1.2.3" }, "peerDependencies": { "tailwindcss": ">=3.0.0 || >= 3.0.0-alpha.1 || >= 4.0.0-alpha.20 || >= 4.0.0-beta.1" } }, "sha512-h9wegbZDPurxG22xZSoWtdzc41/OlNEUQERNqI/0fOwa2aVlWGu7C35E/x6LDyD3lgtztFSSjKZyuVM0hxhbgA=="],
 
     "@taimei-code/auth-client": ["@taimei-code/auth-client@6.7.0", "https://npm.pkg.github.com/download/@taimei-code/auth-client/6.7.0/2c55e1c6aea3099258d61323c1b1fc3f023f27c8", { "peerDependencies": { "@bufbuild/protobuf": "^2.0.0", "@connectrpc/connect": "^2.0.0" } }, "sha512-rXDa8Jjewv9byQ62mV0HxJVJX5vnEik3xcXEkk0t3URzatT6JRFW1qkDK9qBskKeVH/jIG+bEnS3DzFZ2wMZ0Q=="],
+
+    "@taimei-code/auth-client-non-production": ["@taimei-code/auth-client-non-production@6.7.0", "https://npm.pkg.github.com/download/@taimei-code/auth-client-non-production/6.7.0/e6e40c1b4747e4812187e4e379fb4d35da50ebad", { "peerDependencies": { "@taimei-code/auth-client": "6.7.0" } }, "sha512-DUgc3RACYa9xTA4pSwZwt7JsNRL52Dqep6EDh3elM3hwS3VqEdTdR9n7uNE7Ddpyvhk6Ru+WV2XyhJJbvYaRwQ=="],
 
     "@types/chai": ["@types/chai@5.2.3", "", { "dependencies": { "@types/deep-eql": "*", "assertion-error": "^2.0.1" } }, "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA=="],
 

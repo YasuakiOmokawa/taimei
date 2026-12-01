@@ -1,6 +1,6 @@
 include:
   - path:
-      - ./node_modules/@taimei-code/auth-client/testing/compose.yml
+      - ./node_modules/@taimei-code/auth-client-non-production/compose.yml
       - ./docker-compose.taimei-auth-port.yml
     env_file: ./e2e/taimei-auth.env
 
@@ -53,7 +53,7 @@ services:
     command: >
       sh -c "bunx drizzle-kit migrate && bun run build && bun run start"
     user: vscode
-    env_file: ./node_modules/@taimei-code/auth-client/testing/service-key.env
+    env_file: ./node_modules/@taimei-code/auth-client-non-production/service-key.env
     environment:
       - DATABASE_URL=postgres://postgres:password@postgres:5432/postgres
       - PORT=3001
