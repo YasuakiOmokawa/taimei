@@ -13,7 +13,7 @@ docker-compose.e2e.yml
 └── e2e                 (Playwright runner。root の SDK を read-only で mount する)
 ```
 
-host には port を公開しない (Playwright UI の 9323 のみ) ので、dev 環境の compose と並行して動かせる。Worker と Playwright の Node は compose の project の `default` network 内で `app/auth.taimei-code.localhost` を network alias で解決する。container の中の Chromium は `*.localhost` を自身の loopback に向けるので、`playwright.config.ts` の `--host-resolver-rules` で 2 つの host を compose の service に向ける。Cookie domain `.taimei-code.localhost` で cross-subdomain SSO を成立させる。
+host には port を公開しない (Playwright UI の 9323 のみ) ので、dev 環境の compose と並行して動かせる。Worker と Playwright の Node は compose の project の `default` network 内で `app/auth.taimei-code.localhost` を network alias で解決する。container の中の Chromium は `*.localhost` を自身の loopback に向けるので、`playwright.config.ts` の `--host-resolver-rules` で app の host だけを compose の service に向け、ほかの host を引けなくする (その理由と taimei-auth に届く要求は、`src/__tests__/taimei-auth-knowledge.test.ts` のうちブラウザの向け先を確かめる試験の名前に書いてある)。ブラウザはログインで受けた cookie (domain `.taimei-code.localhost`) を app の host に送る。
 
 ## 前提
 
@@ -69,7 +69,7 @@ docker compose -p taimei-e2e -f docker-compose.e2e.yml down --volumes
 | spec | 内容 |
 |------|------|
 | `public.spec.ts` | 公開ページ (`/`・`/privacy`) の表示と遷移。JS の前後で見た目が変わらないことを含め、console の error が 0 件 |
-| `auth.spec.ts` | 未ログインの誘導、ランディングページのログイン、事業所の登録を経てチーム一覧に戻ること |
+| `auth.spec.ts` | taimei-auth への誘導 (未ログイン、ランディングページのログイン、事業所の無い利用者)。taimei-auth の画面は開かず、遷移の要求の URL を見る |
 | `teams.spec.ts` | チーム一覧、他の事業所のチームが出ないこと (画面と API)、事業所の切り替え、空と失敗の表示、JS が描く前にランディングページを見せないこと |
 | `members.spec.ts` | メンバー一覧、別の事業所の人が出ないこと (画面と API)、header からメンバー画面に移ること、招待は taimei-auth を新しいタブで開くこと |
 

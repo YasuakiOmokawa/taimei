@@ -120,6 +120,30 @@ it.each(["docker-compose.taimei-auth-port.yml", "scripts/qa-serve.sh"])(
   },
 );
 
+it("e2e のブラウザは taimei の host だけを compose の service に向け、taimei-auth を含むほかの host を引けない (taimei の試験が taimei-auth の画面に依存しないため。taimei-auth に届くのは Worker の RPC と、Node の試験 API とログインだけ)", () => {
+  const rules = [
+    ...readFileSync("e2e/playwright.config.ts", "utf8").matchAll(
+      /--host-resolver-rules=([^"]*)/g,
+    ),
+  ].flatMap(([, value = ""]) => value.split(",").map((rule) => rule.trim()));
+  expect(rules).toEqual([
+    "MAP app.taimei-code.localhost e2e-application",
+    "MAP * ~NOTFOUND",
+  ]);
+});
+
+it("手元の docker compose up は taimei-auth を host の 127.0.0.1:3100 に開き、人はブラウザで taimei-auth の画面を使える", () => {
+  expect(
+    resolvedCompose(["docker-compose.yml"]).services["taimei-auth"]?.ports,
+  ).toContainEqual(
+    expect.objectContaining({
+      host_ip: "127.0.0.1",
+      published: "3100",
+      target: 3100,
+    }),
+  );
+});
+
 it.each(scannedPaths)(
   "%s は、taimei-auth の画面の URL・Magic Link の有効期限・内部の API の path・表・token の保存形式・起動の command・内部の環境変数・事業所 id の形・共有ネットワーク・sibling の clone の path を書かず、SDK の公開 API と断片の公開の設定 (TAIMEI_AUTH_*) だけを使う (taimei-auth が変えた時に SDK の版上げだけで済ませる)",
   (path) => {
