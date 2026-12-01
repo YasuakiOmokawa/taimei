@@ -23,6 +23,9 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+      - name: Install the e2e dependencies the type check reads, since some tests run bun run typecheck
+        run: npm ci --prefix e2e --ignore-scripts
+
       - name: Start test database
         run: docker compose up -d test_db --wait
 

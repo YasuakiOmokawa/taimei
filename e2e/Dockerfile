@@ -11,4 +11,3 @@ COPY ./package*.json .
 RUN npm ci
 
 COPY . .
-COPY --from=common ./tsconfig.json .

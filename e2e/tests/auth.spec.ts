@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   AFTER_SIGN_IN_URL,
   AUTH_BASE_URL,
@@ -8,44 +8,73 @@ import {
 
 const isAuthHost = (url: URL) => url.origin === new URL(AUTH_BASE_URL).origin;
 
-test("未ログインで /dashboard を開くと、dashboard に戻る taimei-auth のログインへ移る", async ({
+const requestToAuth = (page: Page) =>
+  page
+    .waitForRequest((request) => isAuthHost(new URL(request.url())))
+    .then((request) => new URL(request.url()));
+
+const afterSignInUrlOf = (signInUrl: URL) => {
+  const afterSignInUrl = [...signInUrl.searchParams.values()].find((value) =>
+    value.startsWith(AFTER_SIGN_IN_URL),
+  );
+  if (!afterSignInUrl)
+    throw new Error(`taimei に戻る先の無いログインの URL: ${signInUrl}`);
+  return new URL(afterSignInUrl);
+};
+
+test("e2e のブラウザは taimei-auth の host に届かない (taimei の試験が taimei-auth の画面に依存しないため)", async ({
   page,
 }) => {
-  await page.goto("/dashboard");
-
-  await expect(page).toHaveURL(isAuthHost);
-  const afterSignInUrl = [...new URL(page.url()).searchParams.values()].find(
-    (value) => value.startsWith(AFTER_SIGN_IN_URL),
-  );
-  expect(
-    afterSignInUrl && new URL(afterSignInUrl).searchParams.get("callbackUrl"),
-  ).toMatch(/^\/dashboard/);
+  await expect(page.goto(AUTH_BASE_URL)).rejects.toThrow();
 });
 
-test("ランディングページのログインから taimei-auth のログインへ移る", async ({
+test("未ログインで /dashboard を開くと、dashboard に戻る taimei-auth のログインへ送る", async ({
+  page,
+}) => {
+  const [signInUrl] = await Promise.all([
+    requestToAuth(page),
+    page.goto("/dashboard"),
+  ]);
+
+  expect(afterSignInUrlOf(signInUrl).searchParams.get("callbackUrl")).toMatch(
+    /^\/dashboard/,
+  );
+});
+
+test("ランディングページのログインは、taimei に戻る taimei-auth のログインへ送る", async ({
   page,
 }) => {
   await page.goto("/");
 
-  await page.getByRole("link", { name: "ログイン" }).first().click();
+  const [signInUrl] = await Promise.all([
+    requestToAuth(page),
+    page.getByRole("link", { name: "ログイン" }).first().click(),
+  ]);
 
-  await expect(page).toHaveURL(isAuthHost);
+  expect(() => afterSignInUrlOf(signInUrl)).not.toThrow();
 });
 
-test("事業所の無い利用者がログインすると、事業所の登録を経て /dashboard/teams に戻る", async ({
+test("事業所の無い利用者が /dashboard を開くと、チーム一覧に戻る taimei-auth の事業所登録へ送られる", async ({
   browser,
 }) => {
   const context = await signIn(browser, await createUser({ companies: [] }));
-  const authedPage = await context.newPage();
-  await authedPage.goto("/dashboard");
+  const page = await context.newPage();
+  const [signInUrl] = await Promise.all([
+    requestToAuth(page),
+    page.goto("/dashboard"),
+  ]);
+  const afterSignInUrl = afterSignInUrlOf(signInUrl);
 
-  await expect(authedPage).toHaveURL(isAuthHost);
-  await authedPage.getByLabel("事業所名").fill("E2E 事業所");
-  await authedPage.getByRole("button", { name: "事業所を作成" }).click();
-  await expect(authedPage).toHaveURL(/\/dashboard\/teams$/);
-  await expect(
-    authedPage.getByRole("heading", { name: "チーム", exact: true }),
-  ).toBeVisible();
+  const response = await context.request.get(afterSignInUrl.toString(), {
+    maxRedirects: 0,
+  });
+
+  expect(response.status()).toBe(302);
+  const companySignupUrl = new URL(response.headers().location ?? "");
+  expect(isAuthHost(companySignupUrl)).toBe(true);
+  expect([...companySignupUrl.searchParams.values()]).toContain(
+    new URL("/dashboard/teams", AFTER_SIGN_IN_URL).toString(),
+  );
 
   await context.close();
 });
