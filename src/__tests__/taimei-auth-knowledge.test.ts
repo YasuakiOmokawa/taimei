@@ -53,8 +53,19 @@ const scannedPaths = execFileSync(
       path !== "src/__tests__/taimei-auth-knowledge.test.ts",
   );
 
-const SDK_SERVICE_KEY_FILE =
-  "node_modules/@taimei-code/auth-client/testing/service-key.env";
+it.each(scannedPaths)(
+  "%s は、SDK の testing の dir の file を指さず、本番以外の package の file を指す (SDK の次の major が testing の dir を消すので、残ると起動と試験が file を見失う)",
+  (path) => {
+    expect(linesMatching(path, /@taimei-code\/auth-client\/testing\//)).toEqual(
+      [],
+    );
+  },
+);
+
+const SDK_NAME = "@taimei-code/auth-client";
+const NON_PRODUCTION_NAME = "@taimei-code/auth-client-non-production";
+const NON_PRODUCTION_PACKAGE = `node_modules/${NON_PRODUCTION_NAME}`;
+const NON_PRODUCTION_SERVICE_KEY_FILE = `${NON_PRODUCTION_PACKAGE}/service-key.env`;
 
 type ResolvedService = {
   environment?: Record<string, string | null>;
@@ -62,27 +73,33 @@ type ResolvedService = {
   ports?: { published: string; target: number }[];
 };
 
+const composeConfigs = new Map<string, string>();
+
 const resolvedCompose = <Service = ResolvedService>(
   files: readonly string[],
   ...flags: string[]
-) =>
-  JSON.parse(
-    execFileSync(
-      "docker",
-      [
-        "compose",
-        ...files.flatMap((file) => ["-f", file]),
-        "config",
-        "--format",
-        "json",
-        ...flags,
-      ],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    ),
-  ) as {
+) => {
+  const args = [
+    "compose",
+    ...files.flatMap((file) => ["-f", file]),
+    "config",
+    "--format",
+    "json",
+    ...flags,
+  ];
+  const key = args.join("\0");
+  const config =
+    composeConfigs.get(key) ??
+    execFileSync("docker", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  composeConfigs.set(key, config);
+  return JSON.parse(config) as {
     services: Record<string, Service>;
     networks?: Record<string, { external?: boolean }>;
   };
+};
 
 const resolvedServiceKeys = (composeFile: string, appService: string) => {
   const { services } = resolvedCompose([composeFile]);
@@ -92,19 +109,28 @@ const resolvedServiceKeys = (composeFile: string, appService: string) => {
   };
 };
 
+const envFilesOf = (files: readonly string[], service: string) =>
+  resolvedCompose<{ env_file?: { path: string }[] }>(
+    files,
+    "--no-interpolate",
+  ).services[service]?.env_file?.map(({ path }) => path) ?? [];
+
 it.each([
   ["docker-compose.yml", "application"],
   ["docker-compose.e2e.yml", "e2e-application"],
 ])(
-  "%s の %s と taimei-auth は、SDK に同梱された testing/service-key.env の service key を使う (SDK の版上げで auth の key が変わっても、app の key が食い違って RPC が 401 にならない)",
+  "%s の %s と taimei-auth は、本番以外の package の service-key.env の service key を使う (版上げで auth の key が変わっても、app の key が食い違って RPC が 401 にならない)",
   (composeFile, appService) => {
-    const sdkKey = parseEnv(
-      readFileSync(SDK_SERVICE_KEY_FILE, "utf8"),
+    const serviceKey = parseEnv(
+      readFileSync(NON_PRODUCTION_SERVICE_KEY_FILE, "utf8"),
     ).AUTH_SERVICE_KEY;
-    expect(sdkKey).toBeTruthy();
+    expect(serviceKey).toBeTruthy();
+    expect(envFilesOf([composeFile], appService)).toContainEqual(
+      expect.stringContaining(NON_PRODUCTION_SERVICE_KEY_FILE),
+    );
     expect(resolvedServiceKeys(composeFile, appService)).toEqual({
-      app: sdkKey,
-      auth: sdkKey,
+      app: serviceKey,
+      auth: serviceKey,
     });
   },
 );
@@ -132,6 +158,23 @@ it("e2e のブラウザは taimei の host だけを compose の service に向�
   ]);
 });
 
+it.each([NON_PRODUCTION_NAME, SDK_NAME])(
+  "e2e の container は、root の %s を read-only で mount する (e2e の package に足さず root と同じ版を使う。本番以外の package は SDK の /testing を読み込むので、試験 API の client には 2 つとも要る)",
+  (name) => {
+    const volumes =
+      resolvedCompose<{
+        volumes?: { source: string; target: string; read_only?: boolean }[];
+      }>(["docker-compose.e2e.yml"]).services.e2e?.volumes ?? [];
+    expect(volumes).toContainEqual(
+      expect.objectContaining({
+        source: expect.stringMatching(new RegExp(`/node_modules/${name}$`)),
+        target: `/app/node_modules/${name}`,
+        read_only: true,
+      }),
+    );
+  },
+);
+
 it("手元の docker compose up は taimei-auth を host の 127.0.0.1:3100 に開き、人はブラウザで taimei-auth の画面を使える", () => {
   expect(
     resolvedCompose(["docker-compose.yml"]).services["taimei-auth"]?.ports,
@@ -152,7 +195,7 @@ it.each(scannedPaths)(
 );
 
 it.each(scannedPaths)(
-  "%s は、service key の値を書かず、断片が読まなくなった TAIMEI_AUTH_SERVICE_KEY も渡さない (手元と e2e の key は SDK の testing/service-key.env だけが持つ)",
+  "%s は、service key の値を書かず、断片が読まなくなった TAIMEI_AUTH_SERVICE_KEY も渡さない (手元と e2e の key は本番以外の package の service-key.env だけが持つ)",
   (path) => {
     expect(linesMatching(path, /SERVICE_KEY=|TAIMEI_AUTH_SERVICE_KEY/)).toEqual(
       [],
@@ -160,23 +203,22 @@ it.each(scannedPaths)(
   },
 );
 
-const SDK_DEVELOPMENT_OVERLAY =
-  "node_modules/@taimei-code/auth-client/testing/compose.development.yml";
-const SDK_DEVELOPMENT_ENVIRONMENT_FILE =
-  "node_modules/@taimei-code/auth-client/testing/development-environment.env";
+const NON_PRODUCTION_DEVELOPMENT_OVERLAY = `${NON_PRODUCTION_PACKAGE}/compose.development.yml`;
+const NON_PRODUCTION_DEVELOPMENT_ENVIRONMENT_FILE = `${NON_PRODUCTION_PACKAGE}/development-environment.env`;
 
 const DEVELOPMENT_ENVIRONMENT = parseEnv(
-  readFileSync(SDK_DEVELOPMENT_ENVIRONMENT_FILE, "utf8"),
+  readFileSync(NON_PRODUCTION_DEVELOPMENT_ENVIRONMENT_FILE, "utf8"),
 );
 
+const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
+  scripts: Record<string, string>;
+  dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
+};
+
 const connectingScript = () => {
-  const scripts = (
-    JSON.parse(readFileSync("package.json", "utf8")) as {
-      scripts: Record<string, string>;
-    }
-  ).scripts;
-  const entries = Object.entries(scripts).filter(([, command]) =>
-    command.includes(SDK_DEVELOPMENT_OVERLAY),
+  const entries = Object.entries(manifest.scripts).filter(([, command]) =>
+    command.includes(NON_PRODUCTION_DEVELOPMENT_OVERLAY),
   );
   expect(entries).toHaveLength(1);
   const [name, command] = entries[0] ?? ["", ""];
@@ -204,23 +246,23 @@ describe("taimei-auth の開発環境につなぐ起動", () => {
     expect(connected.services["taimei-auth"]?.ports ?? []).toEqual([]);
   });
 
-  it("taimei の app の environment に SDK の開発環境の file と同じ名前の変数を書かない (environment は env_file に勝ち、開発環境が値を変えても file の値が使われず気づけない)", () => {
-    const application = resolvedCompose<{
-      environment?: string[] | Record<string, string | null>;
-      env_file?: { path: string }[];
-    }>(connectingScript().composeFiles, "--no-interpolate").services
-      .application;
-    const environment = application?.environment ?? {};
+  it("taimei の app の environment に本番以外の package の開発環境の file と同じ名前の変数を書かない (environment は env_file に勝ち、開発環境が値を変えても file の値が使われず気づけない)", () => {
+    const { composeFiles } = connectingScript();
+    const environment =
+      resolvedCompose<{
+        environment?: string[] | Record<string, string | null>;
+      }>(composeFiles, "--no-interpolate").services.application?.environment ??
+      {};
     const names = Array.isArray(environment)
       ? environment.map((entry) => entry.split("=")[0] ?? "")
       : Object.keys(environment);
     expect(names.filter((name) => name in DEVELOPMENT_ENVIRONMENT)).toEqual([]);
-    expect(application?.env_file?.map(({ path }) => path)).toContainEqual(
-      expect.stringContaining(SDK_DEVELOPMENT_ENVIRONMENT_FILE),
+    expect(envFilesOf(composeFiles, "application")).toContainEqual(
+      expect.stringContaining(NON_PRODUCTION_DEVELOPMENT_ENVIRONMENT_FILE),
     );
   });
 
-  it("taimei の app は、いつもの起動と同じ環境に SDK の開発環境の file の値を重ねて動き、browser を移す auth の URL も開発環境の auth ホストになる", () => {
+  it("taimei の app は、いつもの起動と同じ環境に本番以外の package の開発環境の file の値を重ねて動き、browser を移す auth の URL も開発環境の auth ホストになる", () => {
     const usual = resolvedCompose(["docker-compose.yml"]).services.application;
     const connected = resolvedCompose(connectingScript().composeFiles).services
       .application;
@@ -231,7 +273,7 @@ describe("taimei-auth の開発環境につなぐ起動", () => {
     });
   });
 
-  it("taimei の app の公開 port・待ち受けの port・host 名と、taimei-auth の host 名・port は、SDK の開発環境の file の値と同じである (開発環境は file の固定の値で動き taimei が渡した値を使わないので、食い違うと cookie が届かないか origin を拒まれてつなげない)", () => {
+  it("taimei の app の公開 port・待ち受けの port・host 名と、taimei-auth の host 名・port は、本番以外の package の開発環境の file の値と同じである (開発環境は file の固定の値で動き taimei が渡した値を使わないので、食い違うと cookie が届かないか origin を拒まれてつなげない)", () => {
     const { services } = resolvedCompose(connectingScript().composeFiles);
     const consumer = new URL(
       DEVELOPMENT_ENVIRONMENT.AUTH_CONSUMER_ORIGIN ?? "",
@@ -273,4 +315,39 @@ describe("taimei-auth の開発環境につなぐ起動", () => {
       expect(joinsExternalNetwork(usual)).toBe(false);
     },
   );
+});
+
+it("本番以外の package は SDK と同じ版に固定する (試験の環境と本番の client を同じ版で動かすため)", () => {
+  const sdk = manifest.dependencies[SDK_NAME];
+  expect(sdk).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(manifest.devDependencies[NON_PRODUCTION_NAME]).toBe(sdk);
+});
+
+const dependabot = readFileSync(".github/dependabot.yml", "utf8");
+
+const quotedNames = (block = "") =>
+  [...block.matchAll(/"([^"]+)"/g)].map(([, name]) => name);
+
+it("Dependabot の bun の最初の group は SDK と本番以外の package だけを上げる (Dependabot は最初に合った group に入れるので、devDependency の group より後ろだと本番以外の package だけが別の PR で上がり、版がずれる)", () => {
+  expect(
+    quotedNames(
+      dependabot.match(
+        /^ {4}groups:\n {6}\S+:\n {8}patterns:\n((?: {10}- "[^"]+"\n)+)/m,
+      )?.[1],
+    ),
+  ).toEqual([SDK_NAME, NON_PRODUCTION_NAME]);
+});
+
+it("Dependabot の cooldown の除外は、minimumReleaseAge の例外と同じ SDK と本番以外の package である (Dependabot は bunfig.toml を読まないので、片方だけ 7 日待つと 2 つの版がずれる)", () => {
+  expect(
+    quotedNames(
+      dependabot.match(/^ {6}exclude:\n((?: {8}- "[^"]+"\n)+)/m)?.[1],
+    ),
+  ).toEqual([SDK_NAME, NON_PRODUCTION_NAME]);
+});
+
+it("ADR-0009 は、taimei-auth の版を固定する場所が本番以外の package を含めて 2 つになったことを追記している", () => {
+  expect(
+    readFileSync("docs/adr/0009-pin-taimei-auth-by-sdk-version.md", "utf8"),
+  ).toContain(NON_PRODUCTION_NAME);
 });

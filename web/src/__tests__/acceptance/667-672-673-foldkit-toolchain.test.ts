@@ -158,12 +158,14 @@ describe("#667 effect と alchemy の版", () => {
     expect(pinnedVersionsOf(names)).toEqual(pinnedAt(names, "2.0.0-beta.85"));
   });
 
-  it("AC-003 minimumReleaseAge の例外は @taimei-code/auth-client だけのまま", () => {
+  it("minimumReleaseAge の例外は、taimei-auth が内部で publish する @taimei-code/auth-client と @taimei-code/auth-client-non-production だけのまま (実害の判定はレビューで担保する)", () => {
     expect(
       readRepoFile("bunfig.toml")
         .split("\n")
         .filter((line) => line.startsWith("minimumReleaseAgeExcludes")),
-    ).toEqual(['minimumReleaseAgeExcludes = ["@taimei-code/auth-client"]']);
+    ).toEqual([
+      'minimumReleaseAgeExcludes = ["@taimei-code/auth-client", "@taimei-code/auth-client-non-production"]',
+    ]);
   });
 
   it("AC-004 IaC の定義は、state の置き場として Worker alchemy-state-store-taimei を名指す", () => {

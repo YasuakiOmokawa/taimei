@@ -14,7 +14,7 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install the auth SDK that ships the taimei-auth compose fragment
+      - name: Install the auth SDK and the non-production package that ships the taimei-auth compose fragment
         run: bun install --frozen-lockfile --ignore-scripts
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

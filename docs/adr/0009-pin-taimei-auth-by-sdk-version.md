@@ -3,7 +3,7 @@
 - **Status**: Accepted。2026-10-22 に改訂した (#646)。この決定を開発環境にも広げた
 - **Date**: 2026-10-20 (改訂 2026-10-22)
 - **Supersedes**: ADR-0003
-- **References**: #631、#634、#646、taimei-code/taimei-auth#285、taimei-auth の ADR-0020
+- **References**: #631、#634、#646、taimei-code/taimei-auth#285、taimei-auth の ADR-0020、taimei-code/taimei-auth#660
 
 ## Context
 
@@ -32,4 +32,5 @@ ADR-0003 は「`auth-client-v*` の tag で固定する」を、server だけの
 - local で開発環境と e2e を動かす前に、root の `bun install` と GHCR への login が要る (手順は `e2e/README.md` の「前提」)。
 - 断片の DB は run のたびに空になる。開発環境の auth の DB も起動のたびに空になる (taimei-auth#306 で消えない DB が SDK に入るまで)。追記 (2026-10-26、#650): SDK 3.7.0 から断片の DB は volume に残り、`down` の後の `up` でも消えない。空にするのは `down -v`。
 - 開発環境は未リリースの taimei-auth の working tree では動かない。taimei-auth の変更は SDK の release を経て開発環境に届く。 追記 (2026-11-28、#717): `bun run up:auth-dev` は SDK の上書きの file で、同じ machine で動く taimei-auth の開発環境 (working tree) につなぐ。`docker compose up` の起動と e2e は今までどおり SDK の試験用の image を相手にする。
-- Decision のとおり e2e の package に SDK を足さないので、e2e の spec が mount した SDK を import すると、fallow はそれを unlisted dependency とみなす。`.fallowrc.json` の `ignoreDependencies` に SDK を入れて、この検出から外す。
+- Decision のとおり e2e の package に SDK を足さないので、e2e の spec が mount した SDK を import すると、fallow はそれを unlisted dependency とみなす。`.fallowrc.json` の `ignoreDependencies` に SDK を入れて、この検出から外す。 追記 (2026-12-01、#725): e2e の spec が import するのは本番以外の package `@taimei-code/auth-client-non-production` になった。本番以外の package も同じ理由で `ignoreDependencies` に入れ、e2e の container に SDK と並べて read-only で mount する。
+- 追記 (2026-12-01、#725): taimei-auth が SDK を本番と本番以外の 2 つの package に分けた (taimei-auth の ADR)。taimei は SDK を dependency に、本番以外の package `@taimei-code/auth-client-non-production` を devDependency に入れる。版を固定する場所は 2 つになるが、taimei の試験が 2 つの版の一致を確かめ、Dependabot は 2 つを 1 つの group で上げる。「e2e が SDK と違う版の server と走ることは起きない」という本文の保証は、この試験で保たれる。e2e のブラウザは taimei-auth の host を解決しない。taimei-auth の画面に依存する試験を書けないようにするためである。

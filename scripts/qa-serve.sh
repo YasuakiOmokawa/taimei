@@ -8,7 +8,7 @@ PG=taimei-qa-pg
 PG_URL=postgres://postgres:password@localhost:5446
 APP_URL=http://localhost:3000
 AUTH_ORIGIN=http://localhost:3110
-SDK_TESTING=$ROOT/node_modules/@taimei-code/auth-client/testing
+NON_PRODUCTION=$ROOT/node_modules/@taimei-code/auth-client-non-production
 # 3100・5435 は手元の ssh のトンネルが使う
 PORTS=(3000 3110 5446)
 
@@ -25,7 +25,7 @@ auth_compose() {
   TAIMEI_AUTH_URL=$AUTH_ORIGIN TAIMEI_AUTH_HOSTNAME=taimei-auth-qa TAIMEI_AUTH_COOKIE_DOMAIN='' \
     TAIMEI_AUTH_CONSUMER_ORIGINS=$APP_URL TAIMEI_AUTH_SECRET=qa-secret-for-testing-harness-32chars \
     TAIMEI_AUTH_APP_NAME=taimei \
-    docker compose -p taimei-qa -f "$SDK_TESTING/compose.yml" -f - "$@" <<'YAML'
+    docker compose -p taimei-qa -f "$NON_PRODUCTION/compose.yml" -f - "$@" <<'YAML'
 services:
   taimei-auth:
     ports:
@@ -66,7 +66,7 @@ stop_started_unless_served() {
 }
 
 serve() {
-  if [ ! -f "$SDK_TESTING/compose.yml" ] || [ ! -f "$SDK_TESTING/service-key.env" ]; then
+  if [ ! -f "$NON_PRODUCTION/compose.yml" ] || [ ! -f "$NON_PRODUCTION/service-key.env" ]; then
     echo "taimei-auth の compose の断片か service key の file が無い。root で bun install する (e2e/README.md の前提)" >&2
     exit 1
   fi
@@ -91,9 +91,9 @@ serve() {
   bun run build >"$STATE/app.log" 2>&1
   wait "$auth_pid" || { echo "auth が起動しない ($STATE/auth-compose.log を見る。ghcr.io に docker login していない時は e2e/README.md の前提)" >&2; exit 1; }
   set -a
-  . "$SDK_TESTING/service-key.env"
+  . "$NON_PRODUCTION/service-key.env"
   set +a
-  : "${AUTH_SERVICE_KEY:?$SDK_TESTING/service-key.env に AUTH_SERVICE_KEY が無い}"
+  : "${AUTH_SERVICE_KEY:?$NON_PRODUCTION/service-key.env に AUTH_SERVICE_KEY が無い}"
   set -m
   PORT=3000 AUTH_URL=$AUTH_ORIGIN AUTH_SERVICE_URL=$AUTH_ORIGIN DATABASE_URL=postgres://taimei_app:taimei_app@localhost:5446/taimei \
     nohup bun run start >>"$STATE/app.log" 2>&1 &
