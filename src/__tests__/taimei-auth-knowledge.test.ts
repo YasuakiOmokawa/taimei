@@ -53,10 +53,14 @@ const scannedPaths = execFileSync(
       path !== "src/__tests__/taimei-auth-knowledge.test.ts",
   );
 
+const scannedPathsAndManifest = [...scannedPaths, "package.json"];
+
+const TAIMEI_AUTH_KEY_TERMS = /SERVICE_KEY=|TAIMEI_AUTH_(?:SERVICE_KEY|SECRET)/;
+
 const INSTALLED_FILE_PATH =
   /node_modules\/@taimei-code\/[\w.-]+\/[\w./-]*[\w/]/g;
 
-it.each([...scannedPaths, "package.json"])(
+it.each(scannedPathsAndManifest)(
   "%s が指す taimei-auth の package の file は、入っている版にある (版上げで file が消えるか移ると、起動と試験が file を見失う。SDK は 7.0.0 から testing の dir を配らない)",
   (path) => {
     const missing = [
@@ -199,12 +203,10 @@ it.each(scannedPaths)(
   },
 );
 
-it.each(scannedPaths)(
-  "%s は、service key の値を書かず、断片が読まなくなった TAIMEI_AUTH_SERVICE_KEY も渡さない (手元と e2e の key は本番以外の package の service-key.env だけが持つ)",
+it.each(scannedPathsAndManifest)(
+  "%s は、taimei-auth の service key と試験の環境の secret を書かない (service key は本番以外の package の service-key.env が持ち、断片は TAIMEI_AUTH_SERVICE_KEY を読まない。secret は断片の既定値が持つ)",
   (path) => {
-    expect(linesMatching(path, /SERVICE_KEY=|TAIMEI_AUTH_SERVICE_KEY/)).toEqual(
-      [],
-    );
+    expect(linesMatching(path, TAIMEI_AUTH_KEY_TERMS)).toEqual([]);
   },
 );
 
