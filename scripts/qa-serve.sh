@@ -23,8 +23,7 @@ wait_for() {
 
 auth_compose() {
   TAIMEI_AUTH_URL=$AUTH_ORIGIN TAIMEI_AUTH_HOSTNAME=taimei-auth-qa TAIMEI_AUTH_COOKIE_DOMAIN='' \
-    TAIMEI_AUTH_CONSUMER_ORIGINS=$APP_URL TAIMEI_AUTH_SECRET=qa-secret-for-testing-harness-32chars \
-    TAIMEI_AUTH_APP_NAME=taimei \
+    TAIMEI_AUTH_CONSUMER_ORIGINS=$APP_URL TAIMEI_AUTH_APP_NAME=taimei \
     docker compose -p taimei-qa -f "$NON_PRODUCTION/compose.yml" -f - "$@" <<'YAML'
 services:
   taimei-auth:
