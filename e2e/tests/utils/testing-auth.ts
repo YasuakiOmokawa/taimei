@@ -2,6 +2,7 @@ import type { Browser } from "@playwright/test";
 // biome-ignore-start lint/style/noRestrictedImports: e2e は試験 API で利用者を作る
 import {
   createTestingClient,
+  type SetCurrentCompanyRequest,
   type SignedInUser,
   type SignedInUserRequest,
 } from "@taimei-code/auth-client-non-production";
@@ -14,7 +15,10 @@ export const AUTH_BASE_URL =
   process.env.AUTH_BASE_URL ?? "http://auth.taimei-code.localhost:3100";
 export const AFTER_SIGN_IN_URL = `${APP_BASE_URL}/auth/after-signin`;
 
-export const testing = createTestingClient(AUTH_BASE_URL);
+const testing = createTestingClient(AUTH_BASE_URL);
+
+export const setCurrentCompany = (request: SetCurrentCompanyRequest) =>
+  testing.setCurrentCompany(request);
 
 type CompanyOfRequest = SignedInUserRequest["companies"][number];
 type Membership =

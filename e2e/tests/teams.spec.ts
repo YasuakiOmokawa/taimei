@@ -15,8 +15,8 @@ import {
 import {
   companyOfNewOwner,
   createUser,
+  setCurrentCompany,
   signIn,
-  testing,
 } from "./utils/testing-auth";
 
 const matrixRowOf = (page: Page, name: string) =>
@@ -74,7 +74,7 @@ test("事業所を切り替えると、SPA の中の移動で受けた応答の 
   await openTeams(page);
   await expect(teamItem(page, teamA)).toHaveCount(1);
 
-  await testing.setCurrentCompany({ userId: me.userId, companyId: companyB });
+  await setCurrentCompany({ userId: me.userId, companyId: companyB });
   const reloadedBySessionChange = page.waitForEvent("load");
   await page.getByRole("link", { name: "チーム", exact: true }).click();
   await reloadedBySessionChange;
@@ -98,7 +98,7 @@ test("別のタブで事業所を切り替えた後に古いタブでチーム�
   const page = await context.newPage();
   await openTeams(page);
   await expect(teamItem(page, teamB)).toHaveCount(0);
-  await testing.setCurrentCompany({ userId: me.userId, companyId: companyB });
+  await setCurrentCompany({ userId: me.userId, companyId: companyB });
   const notCreated = `作らないチーム ${crypto.randomUUID()}`;
 
   const reloadedBySessionChange = page.waitForEvent("load");
