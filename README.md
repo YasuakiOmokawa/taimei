@@ -4,7 +4,7 @@
 
 - root で `bun install` と `docker login ghcr.io` (手順は `e2e/README.md` の「前提」)
 - `.env` に `NPM_TOKEN=<read:packages 権限の GitHub PAT>`
-- port 3001 / 3100 / 5433 / 5434 が空いている
+- port 3001 / 3100 / 5433 / 5436 が空いている
 
 ## 開発環境
 

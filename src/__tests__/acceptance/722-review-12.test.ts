@@ -137,7 +137,7 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
 });
 
 describe("#722 12-10 DB のテストの接続先", () => {
-  it("shell の DATABASE_URL に別の DB を入れて DB のテストの設定を読むと、接続先は test_db (localhost:5434/taimei_test) のまま", () => {
+  it("shell の DATABASE_URL に別の DB を入れて DB のテストの設定を読むと、接続先は test_db (localhost:5436/taimei_test) のまま", () => {
     const result = spawnSync(
       "bun",
       [
@@ -155,6 +155,6 @@ describe("#722 12-10 DB のテストの接続先", () => {
       },
     );
 
-    expect(result.stdout.trim()).toBe("localhost:5434/taimei_test");
+    expect(result.stdout.trim()).toBe("localhost:5436/taimei_test");
   });
 });
