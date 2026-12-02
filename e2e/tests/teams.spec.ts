@@ -12,9 +12,12 @@ import {
   insertSkill,
   insertTeam,
 } from "../db/app-client";
-import { createUser, signIn, testing } from "./utils/testing-auth";
-
-const otherCompanyId = async () => (await createUser()).companyIds[0];
+import {
+  companyOfNewOwner,
+  createUser,
+  signIn,
+  testing,
+} from "./utils/testing-auth";
 
 const matrixRowOf = (page: Page, name: string) =>
   page.getByRole("row").filter({ hasText: name });
@@ -37,7 +40,7 @@ test("自社のチームが一覧に出て、他の事業所のチームは画�
   const teamA = `A のチーム ${crypto.randomUUID()}`;
   const teamB = `B のチーム ${crypto.randomUUID()}`;
   const teamAId = await insertTeam(me.companyIds[0], teamA);
-  const teamBId = await insertTeam(await otherCompanyId(), teamB);
+  const teamBId = await insertTeam(await companyOfNewOwner(), teamB);
   const context = await signIn(browser, me);
   const page = await context.newPage();
 
@@ -145,11 +148,11 @@ test("割り当てられたメンバーは一覧からチームを開き、自�
 
 const openMyTeamWithLevel = async (browser: Browser, level: number) => {
   const myName = `自分 ${crypto.randomUUID()}`;
+  const companyId = await companyOfNewOwner();
   const me = await createUser({
-    companies: [{ role: "MEMBER" }],
+    companies: [{ companyId, role: "MEMBER" }],
     name: myName,
   });
-  const companyId = me.companyIds[0];
   const teamId = await insertTeam(companyId, `開発 ${crypto.randomUUID()}`);
   const skillId = await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, me.userId);
@@ -411,8 +414,8 @@ test("メンバーにはチームの管理の部品が出ず、API を直に呼�
   browser,
 }) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
-  const me = await createUser({ companies: [{ role: "MEMBER" }] });
-  const companyId = me.companyIds[0];
+  const companyId = await companyOfNewOwner();
+  const me = await createUser({ companies: [{ companyId, role: "MEMBER" }] });
   const teamId = await insertTeam(companyId, teamName);
   const skillId = await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, me.userId);
@@ -687,7 +690,7 @@ test("他の事業所のチームの URL を開いても、見つからないと
   browser,
 }) => {
   const otherTeamId = await insertTeam(
-    await otherCompanyId(),
+    await companyOfNewOwner(),
     `B のチーム ${crypto.randomUUID()}`,
   );
   const context = await signIn(browser, await createUser());
@@ -743,7 +746,9 @@ test("どのチームにも割り当てられていないメンバーには、�
 }) => {
   const context = await signIn(
     browser,
-    await createUser({ companies: [{ role: "MEMBER" }] }),
+    await createUser({
+      companies: [{ companyId: await companyOfNewOwner(), role: "MEMBER" }],
+    }),
   );
   const page = await context.newPage();
 
