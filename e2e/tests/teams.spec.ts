@@ -1,6 +1,5 @@
 import {
   type Browser,
-  type BrowserContext,
   expect,
   type Page,
   type Request,
@@ -16,25 +15,6 @@ import {
 import { createUser, signIn, testing } from "./utils/testing-auth";
 
 const otherCompanyId = async () => (await createUser()).companyIds[0];
-
-const colleagueOf = async (
-  context: BrowserContext,
-  teamId: string,
-  myId: string,
-) => {
-  const response = await context.request.get(`/api/teams/${teamId}`);
-  if (!response.ok())
-    throw new Error(`GET /api/teams/${teamId} が ${response.status()}`);
-  const { members } = await response.json();
-  const colleague: { userId: string; name: string } | undefined = members?.find(
-    (member: { userId: string }) => member.userId !== myId,
-  );
-  if (!colleague)
-    throw new Error(
-      "同じ事業所に自分以外のメンバーがいない (testing API は OWNER 以外の role の事業所に別の OWNER を入れる)",
-    );
-  return colleague;
-};
 
 const matrixRowOf = (page: Page, name: string) =>
   page.getByRole("row").filter({ hasText: name });
@@ -136,17 +116,18 @@ test("割り当てられたメンバーは一覧からチームを開き、自�
 }) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const myName = `自分 ${crypto.randomUUID()}`;
+  const colleagueName = `同僚 ${crypto.randomUUID()}`;
+  const colleague = await createUser({ name: colleagueName });
+  const companyId = colleague.companyIds[0];
   const me = await createUser({
-    companies: [{ role: "MEMBER" }],
+    companies: [{ companyId, role: "MEMBER" }],
     name: myName,
   });
-  const companyId = me.companyIds[0];
   const teamId = await insertTeam(companyId, teamName);
   const skillId = await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, me.userId);
-  const context = await signIn(browser, me);
-  const colleague = await colleagueOf(context, teamId, me.userId);
   await assignMember(companyId, teamId, colleague.userId);
+  const context = await signIn(browser, me);
   await insertLevel(companyId, teamId, skillId, me.userId, 2);
   await insertLevel(companyId, teamId, skillId, colleague.userId, 3);
   const page = await context.newPage();
@@ -157,7 +138,7 @@ test("割り当てられたメンバーは一覧からチームを開き、自�
   await expect(page).toHaveURL(new RegExp(`/dashboard/teams/${teamId}$`));
   await expect(page.getByRole("heading", { name: teamName })).toBeVisible();
   await expect(matrixRowOf(page, myName)).toContainText("○");
-  await expect(matrixRowOf(page, colleague.name)).toContainText("◎");
+  await expect(matrixRowOf(page, colleagueName)).toContainText("◎");
 
   await context.close();
 });
@@ -492,18 +473,18 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
 }) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const candidateName = `候補 ${crypto.randomUUID()}`;
+  const assigned = await createUser();
+  const companyId = assigned.companyIds[0];
   const candidate = await createUser({
-    companies: [{ role: "ADMIN" }],
+    companies: [{ companyId, role: "ADMIN" }],
     name: candidateName,
   });
-  const companyId = candidate.companyIds[0];
   const departedId = `departed-${crypto.randomUUID()}`;
   const teamId = await insertTeam(companyId, teamName);
   await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, departedId);
-  const context = await signIn(browser, candidate);
-  const assigned = await colleagueOf(context, teamId, candidate.userId);
   await assignMember(companyId, teamId, assigned.userId);
+  const context = await signIn(browser, candidate);
   const page = await context.newPage();
   await page.goto(`/dashboard/teams/${teamId}`);
   await expect(teamTitle(page, teamName)).toBeVisible();
