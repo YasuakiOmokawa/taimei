@@ -10,7 +10,7 @@ docker-compose.e2e.yml
 │   └── taimei-auth     (port 3100, alias: auth.taimei-code.localhost)
 ├── e2e-postgres        (taimei DB, port 5433)
 ├── e2e-application     (taimei の SPA と Worker を wrangler dev で配る, port 3001, alias: app.taimei-code.localhost)
-└── e2e                 (Playwright runner。root の SDK と本番以外の package を read-only で mount する)
+└── e2e                 (Playwright runner。root の本番以外の package を read-only で mount する)
 ```
 
 host には port を公開しない (Playwright UI の 9323 のみ) ので、dev 環境の compose と並行して動かせる。Worker と Playwright の Node は compose の project の `default` network 内で `app/auth.taimei-code.localhost` を network alias で解決する。container の中の Chromium は `*.localhost` を自身の loopback に向けるので、`playwright.config.ts` の `--host-resolver-rules` で app の host だけを compose の service に向け、ほかの host を引けなくする (その理由と taimei-auth に届く要求は、`src/__tests__/taimei-auth-knowledge.test.ts` のうちブラウザの向け先を確かめる試験の名前に書いてある)。ブラウザはログインで受けた cookie (domain `.taimei-code.localhost`) を app の host に送る。
