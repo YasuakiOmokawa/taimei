@@ -13,7 +13,6 @@
   "ignoreDependencies": [
     "pg",
     "@effect/tsgo",
-    "@taimei-code/auth-client",
     "@taimei-code/auth-client-non-production",
     "@effect/platform-bun",
     "@effect/platform-node"

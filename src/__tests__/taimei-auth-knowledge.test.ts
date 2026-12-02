@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
 
@@ -158,22 +158,21 @@ it("e2e のブラウザは taimei の host だけを compose の service に向�
   ]);
 });
 
-it.each([NON_PRODUCTION_NAME, SDK_NAME])(
-  "e2e の container は、root の %s を read-only で mount する (e2e の package に足さず root と同じ版を使う。本番以外の package は SDK の /testing を読み込むので、試験 API の client には 2 つとも要る)",
-  (name) => {
-    const volumes =
-      resolvedCompose<{
-        volumes?: { source: string; target: string; read_only?: boolean }[];
-      }>(["docker-compose.e2e.yml"]).services.e2e?.volumes ?? [];
-    expect(volumes).toContainEqual(
-      expect.objectContaining({
-        source: expect.stringMatching(new RegExp(`/node_modules/${name}$`)),
-        target: `/app/node_modules/${name}`,
-        read_only: true,
-      }),
-    );
-  },
-);
+it("e2e の container は、root の本番以外の package を read-only で mount する (e2e の package に足さず root と同じ版を使う。試験 API の client は本番以外の package が配る)", () => {
+  const volumes =
+    resolvedCompose<{
+      volumes?: { source: string; target: string; read_only?: boolean }[];
+    }>(["docker-compose.e2e.yml"]).services.e2e?.volumes ?? [];
+  expect(volumes).toContainEqual(
+    expect.objectContaining({
+      source: expect.stringMatching(
+        new RegExp(`/node_modules/${NON_PRODUCTION_NAME}$`),
+      ),
+      target: `/app/node_modules/${NON_PRODUCTION_NAME}`,
+      read_only: true,
+    }),
+  );
+});
 
 it("手元の docker compose up は taimei-auth を host の 127.0.0.1:3100 に開き、人はブラウザで taimei-auth の画面を使える", () => {
   expect(
@@ -321,6 +320,19 @@ it("本番以外の package は SDK と同じ版に固定する (試験の環境
   const sdk = manifest.dependencies[SDK_NAME];
   expect(sdk).toMatch(/^\d+\.\d+\.\d+$/);
   expect(manifest.devDependencies[NON_PRODUCTION_NAME]).toBe(sdk);
+});
+
+it("本番以外の package は実行時に SDK を import しない (e2e の container は SDK を mount しないので、読むと試験 API の client が module を見失う)", () => {
+  const dist = `${NON_PRODUCTION_PACKAGE}/dist`;
+  const runtimeFiles = readdirSync(dist, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".js"))
+    .map((file) => `${dist}/${file}`);
+  expect(runtimeFiles).not.toEqual([]);
+  expect(
+    runtimeFiles.flatMap((file) =>
+      linesMatching(file, /["']@taimei-code\/auth-client(?:\/[^"']*)?["']/),
+    ),
+  ).toEqual([]);
 });
 
 const dependabot = readFileSync(".github/dependabot.yml", "utf8");

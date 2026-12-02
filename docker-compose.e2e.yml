@@ -75,7 +75,6 @@ services:
     volumes:
       - ./e2e/playwright-report:/app/playwright-report
       - ./e2e/test-results:/app/test-results
-      - ./node_modules/@taimei-code/auth-client:/app/node_modules/@taimei-code/auth-client:ro
       - ./node_modules/@taimei-code/auth-client-non-production:/app/node_modules/@taimei-code/auth-client-non-production:ro
     ports:
       - "9323:9323"
