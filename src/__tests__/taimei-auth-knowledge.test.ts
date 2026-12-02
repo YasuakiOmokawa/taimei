@@ -53,12 +53,18 @@ const scannedPaths = execFileSync(
       path !== "src/__tests__/taimei-auth-knowledge.test.ts",
   );
 
-it.each(scannedPaths)(
-  "%s は、SDK の testing の dir の file を指さず、本番以外の package の file を指す (SDK の次の major が testing の dir を消すので、残ると起動と試験が file を見失う)",
+const INSTALLED_FILE_PATH =
+  /node_modules\/@taimei-code\/[\w.-]+\/[\w./-]*[\w/]/g;
+
+it.each([...scannedPaths, "package.json"])(
+  "%s が指す taimei-auth の package の file は、入っている版にある (版上げで file が消えるか移ると、起動と試験が file を見失う。SDK は 7.0.0 から testing の dir を配らない)",
   (path) => {
-    expect(linesMatching(path, /@taimei-code\/auth-client\/testing\//)).toEqual(
-      [],
-    );
+    const missing = [
+      ...readFileSync(path, "utf8").matchAll(INSTALLED_FILE_PATH),
+    ]
+      .map(([installedPath]) => installedPath)
+      .filter((installedPath) => !existsSync(installedPath));
+    expect(missing).toEqual([]);
   },
 );
 
