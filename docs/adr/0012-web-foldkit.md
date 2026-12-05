@@ -65,7 +65,7 @@
 
 ## Consequences
 
-- 画面の規則のうち型と lint が止めるものが増え、書き方は taimei-auth と揃う。Foldkit の書き方は `.claude/skills/` の skill が配る
+- 画面の規則のうち型と lint が止めるものが増え、書き方は taimei-auth と揃う。Foldkit の書き方は、入れた版の source と例 (`repos/foldkit/`) と、型・lint (`@foldkit/oxlint-plugin`) が示す。写していた skill は、比べた実験で効き目が見えず外した (`chore/agent-text-ablation`)
 - 境界の TS6307 は参照していない project の file を import したことを示す。意図しない依存 (別の domain や、`shared` から domain) なら import を直し、file を project の `include` や `files` に足して通さない。domain の新しい依存を意図するなら `references` を足す。契約は `src/services/` を import しない (`.fallowrc.json` の zone `contract` が止める)。契約が使う値の file を足した時だけ、core の `files` と zone `contract` に足す
 - 参照される project は declaration を出す。export する推論の型が declaration に書けない時 (TS2742 など)、`-p web` は通り `tsc -b` だけが落ちる。export の型を書いて直す
 - `landing` の project は今 page と試験しか持たず、include が何にも当たらない。include が何にも当たらない project は TS18003 で落ちるが、`references` を持つ project は落ちない (tsgo 7.0.2 で確かめた)。`landing` の `references` を外すか、TypeScript の版を上げて `landing` の project が TS18003 で落ちたら、原因はここである

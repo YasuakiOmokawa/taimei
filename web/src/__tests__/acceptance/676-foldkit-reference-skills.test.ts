@@ -21,11 +21,8 @@ const OTHER_VERSION = "0.170.1";
 const FOLDKIT_TAG_TREE = "1baf242e90e7de155496589850637bcf7e59e4d8";
 const REFERENCE_DIR = "repos/foldkit";
 const REFERENCE_MANIFEST = `${REFERENCE_DIR}/packages/foldkit/package.json`;
-const SKILLS_DIR = ".claude/skills";
-const SKILLS = ["foldkit", "generate-program", "audit-program"];
-const SKILLS_LOCK = `${SKILLS_DIR}/foldkit-skills.lock.json`;
+const REFERENCE_LOCK = "scripts/foldkit-reference.lock.json";
 const VERSION_TEST_NAME = "foldkit-reference.test.ts";
-const WEB_INSTRUCTIONS = "web/src/CLAUDE.md";
 const SLOW_TEST_TIMEOUT = 180_000;
 
 const temporaryDirs: string[] = [];
@@ -86,65 +83,7 @@ const versionIn = (file: string, key: string): unknown => {
   return source === undefined ? undefined : JSON.parse(source)[key];
 };
 
-const filesUnder = (dir: string): readonly string[] =>
-  existsSync(path.join(REPO_ROOT, dir))
-    ? readdirSync(path.join(REPO_ROOT, dir), {
-        recursive: true,
-        withFileTypes: true,
-      })
-        .filter((entry) => entry.isFile())
-        .map((entry) =>
-          path.relative(
-            path.join(REPO_ROOT, dir),
-            path.join(entry.parentPath, entry.name),
-          ),
-        )
-        .sort()
-    : [];
-
-const withoutFrontmatter = (source: string | undefined) =>
-  source?.replace(/^---\n[\s\S]*?\n---\n/, "");
-
-const comparableSkillFile = (file: string) =>
-  path.basename(file) === "SKILL.md"
-    ? withoutFrontmatter(readIfPresent(file))
-    : readIfPresent(file);
-
-const skillDifferences = () =>
-  SKILLS.flatMap((skill) => {
-    const upstream = `${REFERENCE_DIR}/skills/${skill}`;
-    const installed = `${SKILLS_DIR}/${skill}`;
-    const files = [
-      ...new Set([...filesUnder(upstream), ...filesUnder(installed)]),
-    ];
-    return [
-      ...(files.includes("SKILL.md") ? [] : [`${skill}: SKILL.md が無い`]),
-      ...files
-        .filter(
-          (file) =>
-            comparableSkillFile(`${upstream}/${file}`) === undefined ||
-            comparableSkillFile(`${upstream}/${file}`) !==
-              comparableSkillFile(`${installed}/${file}`),
-        )
-        .map((file) => `${skill}/${file}`),
-    ];
-  });
-
-const referencePathsNamedBySkills = () => [
-  ...new Set(
-    SKILLS.flatMap((skill) =>
-      filesUnder(`${SKILLS_DIR}/${skill}`).flatMap((file) =>
-        [
-          ...(readIfPresent(`${SKILLS_DIR}/${skill}/${file}`) ?? "").matchAll(
-            /`(repos\/foldkit[\w./@-]*)`/g,
-          ),
-        ].map((match) => match[1] ?? ""),
-      ),
-    ),
-  ),
-];
-
-describe("#676 Foldkit の参照と skill は、入れた版で repo に在る", () => {
+describe("#676 Foldkit の参照は、入れた版で repo に在る", () => {
   it("AC-001 repos/foldkit の git の tree は、Foldkit の repo の tag foldkit@0.170.0 の tree と同じである", () => {
     const tree = run(
       REPO_ROOT,
@@ -166,21 +105,8 @@ describe("#676 Foldkit の参照と skill は、入れた版で repo に在る",
     });
   });
 
-  it("AC-003 .claude/skills の foldkit・generate-program・audit-program は、repos/foldkit/skills の同名の skill と同じ file と本文を持つ", () => {
-    expect(skillDifferences()).toEqual([]);
-  });
-
-  it("AC-004 skill の lock の版は、package.json の foldkit と同じ 0.170.0 である", () => {
-    expect(versionIn(SKILLS_LOCK, "version")).toBe(FOLDKIT_VERSION);
-  });
-
-  it("AC-005 skill が指す repos/foldkit の path は、repo に実在する", () => {
-    const named = referencePathsNamedBySkills();
-
-    expect(named).not.toEqual([]);
-    expect(
-      named.filter((file) => !existsSync(path.join(REPO_ROOT, file))),
-    ).toEqual([]);
+  it("AC-004 repos/foldkit の lock の版は、package.json の foldkit と同じ 0.170.0 である", () => {
+    expect(versionIn(REFERENCE_LOCK, "version")).toBe(FOLDKIT_VERSION);
   });
 });
 
@@ -244,7 +170,7 @@ const versionTestExitCode = (versionTest: string, shift?: Shift) => {
   ).status;
 };
 
-describe("#676 参照と skill の版が package.json とずれると、版の試験が落ちる", () => {
+describe("#676 参照の版が package.json とずれると、版の試験が落ちる", () => {
   it(
     "AC-006 版の試験は今の tree で通り、package.json の foldkit・repos/foldkit の版・lock の版のどれか 1 つを別の版にすると落ちる",
     () => {
@@ -262,7 +188,7 @@ describe("#676 参照と skill の版が package.json とずれると、版の�
           from: `"version": "${FOLDKIT_VERSION}"`,
         }),
         lockShifted: versionTestExitCode(versionTest ?? "", {
-          file: SKILLS_LOCK,
+          file: REFERENCE_LOCK,
           from: `"version": "${FOLDKIT_VERSION}"`,
         }),
       }).toEqual({
@@ -430,21 +356,7 @@ const DIRS_WITH_OWN_INSTRUCTIONS = [
   "web",
 ];
 
-describe("#676 Foldkit の書き方は skill が持ち、CLAUDE.md は skill を指すだけにする", () => {
-  it("AC-011 web/src/CLAUDE.md は、テストを書かせない指示を書かない", () => {
-    expect(gitGrepLines("テストは書かない", WEB_INSTRUCTIONS)).toEqual([]);
-  });
-
-  it("AC-012 web/src/CLAUDE.md は、Foldkit の code を書く時に .claude/skills の skill を読むよう指す", () => {
-    const instructions = readIfPresent(WEB_INSTRUCTIONS) ?? "";
-
-    expect({
-      namesFoldkit: instructions.includes("Foldkit"),
-      namesSkill: instructions.includes("skill"),
-      namesSkillsDir: instructions.includes(SKILLS_DIR),
-    }).toEqual({ namesFoldkit: true, namesSkill: true, namesSkillsDir: true });
-  });
-
+describe("#676 taimei の CLAUDE.md は Foldkit の書き方を書かない", () => {
   it("AC-013 taimei の CLAUDE.md と AGENTS.md は、Foldkit の構成要素の名前 (Model・Message・Command・Submodel・Runtime) を書かない", () => {
     expect(
       gitGrepLines(

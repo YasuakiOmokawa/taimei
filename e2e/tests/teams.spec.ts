@@ -102,8 +102,8 @@ test("別のタブで事業所を切り替えた後に古いタブでチーム�
   const notCreated = `作らないチーム ${crypto.randomUUID()}`;
 
   const reloadedBySessionChange = page.waitForEvent("load");
-  await page.getByLabel("チーム名").fill(notCreated);
-  await page.getByRole("button", { name: "チームを作る" }).click();
+  await page.getByLabel("チーム名", { exact: true }).fill(notCreated);
+  await page.getByRole("button", { name: "チームを作る", exact: true }).click();
   await reloadedBySessionChange;
 
   await expect(teamItem(page, teamB)).toBeVisible();
@@ -161,16 +161,16 @@ const openMyTeamWithLevel = async (browser: Browser, level: number) => {
   const page = await context.newPage();
   await page.goto(`/dashboard/teams/${teamId}`);
   await expect(
-    page.getByRole("heading", { name: "自分のレベル" }),
+    page.getByRole("heading", { name: "自分のレベル", exact: true }),
   ).toBeVisible();
   return {
     context,
     page,
     teamId,
     myRow: matrixRowOf(page, myName),
-    levelSelect: page.getByLabel("設計 のレベル"),
-    wantsToLearn: page.getByLabel("設計 を学びたい"),
-    saveButton: page.getByRole("button", { name: "保存" }),
+    levelSelect: page.getByLabel("設計 のレベル", { exact: true }),
+    wantsToLearn: page.getByLabel("設計 を学びたい", { exact: true }),
+    saveButton: page.getByRole("button", { name: "保存", exact: true }),
   };
 };
 
@@ -278,8 +278,11 @@ test("管理者は一覧でチームを作り、チームの画面で名前を�
     if (request.method() === "DELETE") deleteRequests.push(request.url());
   });
   await openTeams(page);
-  const nameInput = page.getByLabel("チーム名");
-  const createButton = page.getByRole("button", { name: "チームを作る" });
+  const nameInput = page.getByLabel("チーム名", { exact: true });
+  const createButton = page.getByRole("button", {
+    name: "チームを作る",
+    exact: true,
+  });
 
   await expect(nameInput).toHaveAttribute("required", "");
   await expect(nameInput).not.toHaveAttribute("maxlength");
@@ -318,9 +321,15 @@ test("管理者は一覧でチームを作り、チームの画面で名前を�
   await expect(
     page.getByRole("heading", { name: "チーム名", exact: true }),
   ).toBeVisible();
-  const teamNameInput = page.getByLabel("チーム名");
-  const renameButton = page.getByRole("button", { name: "名前を変える" });
-  const deleteButton = page.getByRole("button", { name: "チームを削除" });
+  const teamNameInput = page.getByLabel("チーム名", { exact: true });
+  const renameButton = page.getByRole("button", {
+    name: "名前を変える",
+    exact: true,
+  });
+  const deleteButton = page.getByRole("button", {
+    name: "チームを削除",
+    exact: true,
+  });
   await expect(teamNameInput).toHaveValue(createdName);
   await expect(renameButton).toBeVisible();
   await expect(deleteButton).toBeVisible();
@@ -391,8 +400,8 @@ test("チームの名前を変えた後の一覧は、取り直しを待つ間�
   await teamItem(page, before).click();
   await expect(teamTitle(page, before)).toBeVisible();
 
-  await page.getByLabel("チーム名").fill(after);
-  await page.getByRole("button", { name: "名前を変える" }).click();
+  await page.getByLabel("チーム名", { exact: true }).fill(after);
+  await page.getByRole("button", { name: "名前を変える", exact: true }).click();
   await expect(teamTitle(page, after)).toBeVisible();
   const heldList = Promise.withResolvers<Route>();
   await page.route("**/api/teams", heldList.resolve);
@@ -424,22 +433,26 @@ test("メンバーにはチームの管理の部品が出ず、API を直に呼�
   await openTeams(page);
 
   await expect(teamItem(page, teamName)).toBeVisible();
-  await expect(page.getByLabel("チーム名")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "チームを作る" })).toHaveCount(
-    0,
-  );
+  await expect(page.getByLabel("チーム名", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "チームを作る", exact: true }),
+  ).toHaveCount(0);
 
   await teamItem(page, teamName).click();
 
-  await expect(page.getByRole("heading", { name: "星取表" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "名前を変える" })).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole("button", { name: "チームを削除" })).toHaveCount(
-    0,
-  );
-  await expect(page.getByLabel("スキル名")).toHaveCount(0);
-  await expect(page.getByLabel("割り当てるメンバー")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "星取表", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "名前を変える", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "チームを削除", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("スキル名", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByLabel("割り当てるメンバー", { exact: true }),
+  ).toHaveCount(0);
   for (const name of ["スキルを足す", "割り当てる", /を削除$/, /を外す$/])
     await expect(page.getByRole("button", { name })).toHaveCount(0);
 
@@ -493,9 +506,12 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
   await expect(teamTitle(page, teamName)).toBeVisible();
   const skillItem = (name: string) =>
     page.getByRole("listitem").filter({ hasText: name });
-  const skillName = page.getByLabel("スキル名");
-  const addSkillButton = page.getByRole("button", { name: "スキルを足す" });
-  const memberSelect = page.getByLabel("割り当てるメンバー");
+  const skillName = page.getByLabel("スキル名", { exact: true });
+  const addSkillButton = page.getByRole("button", {
+    name: "スキルを足す",
+    exact: true,
+  });
+  const memberSelect = page.getByLabel("割り当てるメンバー", { exact: true });
 
   const options = memberSelect.locator("option");
   await expect(options).toHaveCount(1);
@@ -517,19 +533,24 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
   await expect(page.getByRole("alert")).toHaveText("同じ名前がすでにあります");
 
   await memberSelect.selectOption(candidate.userId);
-  await page.getByRole("button", { name: "割り当てる" }).click();
+  await page.getByRole("button", { name: "割り当てる", exact: true }).click();
 
   await expect(matrixRowOf(page, candidateName)).toBeVisible();
 
   const unassignMessage = nextDialog(page, "accept");
-  await page.getByRole("button", { name: `${candidateName} を外す` }).click();
+  await page
+    .getByRole("button", { name: `${candidateName} を外す`, exact: true })
+    .click();
 
   expect(await unassignMessage).toBe(
     `${candidateName} をこのチームから外します。このチームに記入したレベルも消え、元に戻せません。`,
   );
   await expect(matrixRowOf(page, candidateName)).toHaveCount(0);
 
-  const removeSkill = page.getByRole("button", { name: "実装 を削除" });
+  const removeSkill = page.getByRole("button", {
+    name: "実装 を削除",
+    exact: true,
+  });
   const dismissedMessage = nextDialog(page, "dismiss");
   await removeSkill.click();
 
@@ -545,11 +566,16 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
   await expect(skillItem("実装")).toHaveCount(0);
 
   await expect(
-    page.getByRole("heading", { name: "事業所にいない人の割り当て" }),
+    page.getByRole("heading", {
+      name: "事業所にいない人の割り当て",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.getByText(departedId)).toBeVisible();
   const departedMessage = nextDialog(page, "accept");
-  await page.getByRole("button", { name: `${departedId} を外す` }).click();
+  await page
+    .getByRole("button", { name: `${departedId} を外す`, exact: true })
+    .click();
   await departedMessage;
 
   await expect(page.getByText(departedId)).toHaveCount(0);
@@ -577,11 +603,15 @@ test("メンバー一覧が取れないと、管理者にも割り当ての部�
 
   await page.goto(`/dashboard/teams/${teamId}`);
 
-  await expect(page.getByRole("heading", { name: "星取表" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "星取表", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByText("メンバー一覧を取得できませんでした"),
   ).toHaveCount(2);
-  await expect(page.getByLabel("割り当てるメンバー")).toHaveCount(0);
+  await expect(
+    page.getByLabel("割り当てるメンバー", { exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: /を外す$/ })).toHaveCount(0);
 
   await context.close();
@@ -713,7 +743,7 @@ test("header の設定は taimei-auth の設定を新しいタブで開く", asy
   const page = await context.newPage();
   await openTeams(page);
 
-  const settings = page.getByRole("link", { name: "設定" });
+  const settings = page.getByRole("link", { name: "設定", exact: true });
 
   await expect(settings).toHaveAttribute("href", "/auth/account");
   await expect(settings).toHaveAttribute("target", "_blank");

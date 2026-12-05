@@ -177,6 +177,14 @@
       "includes": ["**/__tests__/**", "!**/__tests__/db/test-db.ts"]
     },
     {
+      "path": "./biome-plugins/no-superuser-tx-as-app-db.grit",
+      "includes": ["**/__tests__/**"]
+    },
+    {
+      "path": "./biome-plugins/no-repository-layer.grit",
+      "includes": ["**/src/**", "**/db/**"]
+    },
+    {
       "path": "./biome-plugins/report-through-report-error.grit",
       "includes": [
         "**/src/**",

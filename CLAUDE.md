@@ -1,12 +1,7 @@
 # taimei
 
-## Effect
-
-Effect の書き方 (Service・Layer・エラー・テスト) は `node_modules/effect/AGENTS.md` に従い、CLAUDE.md には書かない。書く前に AGENTS.md を最後まで読み、書く API に関わるリンク先を辿る (v4 の API は学習データの v3 と違う)。そこに無い API は `node_modules/effect/src` を検索する。
-
 ## 確かめ方
 
-- 規約の多くは型・lint・テストが止め、その文言と試験名が直し方を書く。CLAUDE.md に無い規約は、落ちた時の文言を読んで直す。
 - 終える前に `bun run check` を通す (型・lint・DB のテストをまとめて流す)。
 - e2e は `bun run e2e` (前提と spec の絞り方は `e2e/README.md`)、手元で taimei-auth と一緒に配信して画面を確かめるのは `bun run qa:serve` (ログインと止め方は、起動の後の出力に出る)。
 
@@ -15,8 +10,3 @@ Effect の書き方 (Service・Layer・エラー・テスト) は `node_modules/
 - staging と本番の資源は `infra/alchemy.run.ts` が alchemy v2 で宣言する。alchemy の API は固定した版の source (`node_modules/@alchemy.run/cloudflare/src`) で確かめてから書く (v2 は学習データの以前の alchemy と違う)。
 - 定義に載せない手作業と、消して作り直す手順は `docs/runbook/staging.md`。
 - 本番の取り込み、日々の変更、IaC の外に残るものは `docs/runbook/production.md`。
-
-## Gotcha
-
-- Stacked PR の上流は `--delete-branch` なしでマージする。付けると下流 PR が auto-close され reopen できない。ブランチは下流のマージ後に消す。
-- 既存の写像や規則を変える前に、`git log -S '<識別子>'` で入れた PR の commit の本文を読む。理由と、それと引き換えにしたものが書いてある。

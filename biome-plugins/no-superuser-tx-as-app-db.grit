@@ -1,0 +1,5 @@
+language js
+
+`db: tx` as $passed where {
+  register_diagnostic(span=$passed, message="アプリのコード (purgeDeparted のように db を引数で受ける関数) に渡す db は、superuser の tx ではなく、src/services/__tests__/db/test-db.ts の asAppRole が渡す taimei_app の role の db にする。tx は seed と期待値の読み取りだけに使う")
+}

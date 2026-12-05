@@ -41,9 +41,11 @@ test("モバイルの幅で / のメニューを開くとログインが出る",
   );
   await waitUntilScriptReplacedPrerenderedRoot(page);
 
-  await page.getByRole("button", { name: "メニュー" }).click();
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
 
-  await expect(page.getByRole("link", { name: "ログイン" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "ログイン", exact: true }),
+  ).toBeVisible();
 });
 
 for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
@@ -164,7 +166,10 @@ test("/ で footer まで scroll してプライバシーポリシーを押す�
   await page.goto("/");
   await waitUntilScriptReplacedPrerenderedRoot(page);
   await page.evaluate(() => Object.assign(window, { openedAsLanding: true }));
-  const privacyLink = page.getByRole("link", { name: "プライバシーポリシー" });
+  const privacyLink = page.getByRole("link", {
+    name: "プライバシーポリシー",
+    exact: true,
+  });
   await privacyLink.scrollIntoViewIfNeeded();
   expect(await scrollY(page)).toBeGreaterThan(0);
 
@@ -189,15 +194,19 @@ test("/ でメニューを開いて下へ scroll してロゴを押すと、履�
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
   await waitUntilScriptReplacedPrerenderedRoot(page);
-  await page.getByRole("button", { name: "メニュー" }).click();
-  await expect(page.getByRole("link", { name: "ログイン" })).toBeVisible();
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "ログイン", exact: true }),
+  ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   expect(await scrollY(page)).toBeGreaterThan(0);
   const historyLengthBefore = await page.evaluate(() => history.length);
 
-  await page.getByRole("link", { name: "myservicelogo" }).click();
+  await page.getByRole("link", { name: "myservicelogo", exact: true }).click();
 
-  await expect(page.getByRole("link", { name: "ログイン" })).toBeHidden();
+  await expect(
+    page.getByRole("link", { name: "ログイン", exact: true }),
+  ).toBeHidden();
   await expect.poll(() => scrollY(page)).toBe(0);
   expect(await page.evaluate(() => history.length)).toBe(historyLengthBefore);
 });
