@@ -1,0 +1,6 @@
+language js
+
+JsIdentifierBinding() as $name where {
+  $name <: r"(?s).*[Rr]epositor.*",
+  register_diagnostic(span=$name, message="Repository 層は作らない。Service は Db (drizzle) を直接使い、書き込みは src/services/team-queries.ts の runWrite で制約の違反を tagged error に写す")
+}

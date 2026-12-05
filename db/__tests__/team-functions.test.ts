@@ -215,6 +215,24 @@ it("事業所のデータを読む SQL の関数は、呼んだ文の中だけ�
     ).toEqual([]);
   }));
 
+it("SQL の中でチームが見える範囲 (管理者か、割り当てられた人) を決めるのは関数 team_visible_to だけで、管理者の印を受ける関数はどれも team_visible_to を呼ぶ", () =>
+  withRollback(async (tx) => {
+    const { rows } = await tx.execute<{ name: string; definition: string }>(
+      sql`select proname as "name", pg_get_functiondef(oid) as "definition" from pg_proc where pronamespace = 'public'::regnamespace and proname <> 'team_visible_to' and pg_get_function_arguments(oid) like '%p_is_manager%' order by proname`,
+    );
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(
+      rows
+        .filter(
+          ({ definition }) =>
+            !definition.includes("team_visible_to(") ||
+            /\bp_is_manager\s+OR\b|\bOR\s+p_is_manager\b/i.test(definition),
+        )
+        .map(({ name }) => name),
+    ).toEqual([]);
+  }));
+
 describe("一覧の元の表 (teams・team_assignments) を書いた transaction の commit", () => {
   const commitChecked = (tx: TestDb, write: (sp: TestDb) => Promise<unknown>) =>
     tx.transaction((sp) => withCommitCheck(sp, write).then(() => undefined));
