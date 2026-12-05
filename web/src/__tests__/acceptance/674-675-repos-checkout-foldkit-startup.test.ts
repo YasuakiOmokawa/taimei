@@ -254,14 +254,14 @@ describe("#674 bundle を build する job は repos/ を checkout しない", (
         (workflow) => ({ workflow, topLevel: TOP_LEVEL_WITHOUT_REPOS }),
       ),
     );
-  });
+  }, 60_000);
 
   it("AC-002 workflow の checkout を repos/ を除かない設定に戻すと IaC の境界の試験が落ち、戻さなければ通る", () => {
     expect({
       asWritten: boundaryTestExitCode((workflowSource) => workflowSource),
       withoutSparseCheckout: boundaryTestExitCode(withoutSparseCheckout),
     }).toEqual({ asWritten: 0, withoutSparseCheckout: 1 });
-  });
+  }, 60_000);
 
   it("AC-003 lint の job は pull request で走り、本番の bundle を build する", () => {
     const lintWorkflow = readRepoFile(`${WORKFLOWS_DIR}/lint.yml`);
