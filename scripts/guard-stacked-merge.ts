@@ -46,23 +46,34 @@ const downstreamOf = (binary: string, prRef: string | undefined) => {
   return { head, numbers };
 };
 
-const blockReasonOf = (command: string) => {
-  for (const [, binary = "gh", rest = ""] of command.matchAll(MERGE_COMMAND)) {
-    const args = rest.trim().split(/\s+/).filter(Boolean);
-    if (!deletesBranch(args)) {
-      continue;
-    }
-    try {
-      const { head, numbers } = downstreamOf(binary, prRefOf(args));
-      if (numbers.length > 0) {
-        return `${head} を base にする open な PR (#${numbers.join(", #")}) がある。--delete-branch を付けて merge すると下流の PR が auto-close され、reopen できない。--delete-branch を外して merge し、${head} は下流の merge の後に消す`;
-      }
-    } catch (cause) {
-      return `--delete-branch を付けた merge の前に、消す branch を base にする open な PR があるかを ${binary} で確かめられなかった (${String(cause).split("\n")[0]})。--delete-branch を外して merge し、branch は下流の PR が無いと確かめてから消す`;
-    }
+type BranchDeletingMerge = Readonly<{
+  binary: string;
+  args: readonly string[];
+}>;
+
+const branchDeletingMergesIn = (command: string): BranchDeletingMerge[] =>
+  [...command.matchAll(MERGE_COMMAND)]
+    .map(([, binary = "gh", rest = ""]) => ({
+      binary,
+      args: rest.trim().split(/\s+/).filter(Boolean),
+    }))
+    .filter(({ args }) => deletesBranch(args));
+
+const reasonToBlock = ({ binary, args }: BranchDeletingMerge) => {
+  try {
+    const { head, numbers } = downstreamOf(binary, prRefOf(args));
+    return numbers.length === 0
+      ? undefined
+      : `${head} を base にする open な PR (#${numbers.join(", #")}) がある。--delete-branch を付けて merge すると下流の PR が auto-close され、reopen できない。--delete-branch を外して merge し、${head} は下流の merge の後に消す`;
+  } catch (cause) {
+    return `--delete-branch を付けた merge の前に、消す branch を base にする open な PR があるかを ${binary} で確かめられなかった (${String(cause).split("\n")[0]})。--delete-branch を外して merge し、branch は下流の PR が無いと確かめてから消す`;
   }
-  return undefined;
 };
+
+const blockReasonOf = (command: string) =>
+  branchDeletingMergesIn(command)
+    .map(reasonToBlock)
+    .find((reason) => reason !== undefined);
 
 const input: { tool_input?: { command?: string } } = JSON.parse(
   readFileSync(0, "utf8"),
