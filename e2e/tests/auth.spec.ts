@@ -48,7 +48,7 @@ test("ランディングページのログインは、taimei に戻る taimei-au
 
   const [signInUrl] = await Promise.all([
     requestToAuth(page),
-    page.getByRole("link", { name: "ログイン" }).first().click(),
+    page.getByRole("link", { name: "ログイン", exact: true }).first().click(),
   ]);
 
   expect(() => afterSignInUrlOf(signInUrl)).not.toThrow();
