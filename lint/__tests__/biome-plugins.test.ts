@@ -1,20 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 
 const REPO_ROOT = path.join(import.meta.dirname, "../..");
 
-const pluginMessagesOf = (dirInRepo: string, source: string) => {
-  const parent = path.join(REPO_ROOT, dirInRepo);
-  mkdirSync(parent, { recursive: true });
-  const scratch = mkdtempSync(path.join(parent, "biome-fixture-"));
+const pluginMessagesOf = (dirLikeInRepo: string, source: string) => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "biome-fixture-"));
   try {
-    const file = path.join(scratch, "fixture.ts");
+    const dir = path.join(scratch, dirLikeInRepo);
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "fixture.ts");
     writeFileSync(file, source);
     const { stdout } = spawnSync(
       "bunx",
-      ["biome", "lint", "--reporter=json", path.relative(REPO_ROOT, file)],
+      ["biome", "lint", `--config-path=${REPO_ROOT}`, "--reporter=json", file],
       { cwd: REPO_ROOT, encoding: "utf8" },
     );
     const report: {
