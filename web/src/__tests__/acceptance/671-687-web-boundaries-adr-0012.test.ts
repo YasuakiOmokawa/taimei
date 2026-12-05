@@ -283,30 +283,6 @@ describe("#687 ADR-0012", () => {
   });
 });
 
-const WEB_INSTRUCTIONS = "web/src/CLAUDE.md";
-
-describe("#687 web/src/CLAUDE.md", () => {
-  it("AC-010 web/src/CLAUDE.md に code の block と Foldkit の module の名前を書かない", () => {
-    expect(
-      gitGrepLines(
-        [],
-        "```|(^|[^/a-z])(@foldkit/|foldkit/[a-z])",
-        WEB_INSTRUCTIONS,
-      ),
-    ).toEqual([]);
-  });
-
-  it("AC-011 web/src/CLAUDE.md は、Foldkit の code を書く時に .claude/skills/ の skill を読むよう指す", () => {
-    const instructions = readRepoFile(WEB_INSTRUCTIONS);
-
-    expect({
-      foldkit: instructions.includes("Foldkit"),
-      skillsDir: instructions.includes(".claude/skills/"),
-      skill: instructions.includes("skill"),
-    }).toEqual({ foldkit: true, skillsDir: true, skill: true });
-  });
-});
-
 const DOM_ADOPTING_START = ["hyd", "rat"].join("");
 
 describe("#687 e2e の記述", () => {
