@@ -41,6 +41,15 @@ describe("チームの管理 (契約の TeamManagementGroup) の endpoint", () =
     );
   });
 
+  it.each(["glossary", "e2eControl"] as const)(
+    "表の %s は endpoint ごとに違う (既にある語を写すと、足した操作を載せずに通ってしまう)",
+    (column) => {
+      const values = coverage.map((covered) => covered[column]);
+
+      expect(new Set(values).size).toBe(values.length);
+    },
+  );
+
   it.each(coverage)(
     "$endpoint は GLOSSARY.md の「チームの管理」に「$glossary」として載る",
     ({ glossary }) => {
