@@ -20,6 +20,7 @@ case "$*" in
   "pr view 50 --json headRefName --jq .headRefName") echo feat/leaf ;;
   "pr list --state open --base feat/upstream --json number --jq .[].number") printf '42\\n43\\n' ;;
   "pr list --state open --base feat/leaf --json number --jq .[].number") ;;
+  "pr view 99 --json headRefName --jq .headRefName") echo "HTTP 403" >&2; exit 1 ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `;
@@ -31,11 +32,12 @@ afterEach(() => {
   }
 });
 
-const runGuard = (command: string) => {
+const runGuard = (commandWithGhPath: string) => {
   dir = mkdtempSync(path.join(tmpdir(), "guard-stacked-merge-"));
   const gh = path.join(dir, "gh");
   writeFileSync(gh, FAKE_GH);
   chmodSync(gh, 0o755);
+  const command = commandWithGhPath.replaceAll("<gh-path>", gh);
   return spawnSync("bun", [GUARD], {
     input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
     encoding: "utf8",
@@ -46,9 +48,10 @@ const runGuard = (command: string) => {
 describe("gh pr merge の前の hook", () => {
   it.each([
     "gh pr merge 41 --squash --delete-branch",
-    "/opt/homebrew/bin/gh pr merge 41 -d --merge",
+    "<gh-path> pr merge 41 -d --merge",
     "gh pr merge --merge -sd",
     "git fetch && gh pr merge 41 --delete-branch",
+    `bash -c "<gh-path> pr merge 41 --delete-branch"`,
   ])(
     "下流の open な PR の base を --delete-branch で消す merge (%s) を止め、下流の番号と直し方を出す",
     (command) => {
@@ -59,6 +62,14 @@ describe("gh pr merge の前の hook", () => {
       expect(stderr).toContain("--delete-branch を外して merge");
     },
   );
+
+  it("下流を確かめる gh が失敗すると、--delete-branch の merge を止め、外して merge するよう出す", () => {
+    const { status, stderr } = runGuard("gh pr merge 99 --delete-branch");
+
+    expect(status).toBe(2);
+    expect(stderr).toContain("確かめられなかった");
+    expect(stderr).toContain("--delete-branch を外して merge");
+  });
 
   it.each([
     "gh pr merge 41 --squash",

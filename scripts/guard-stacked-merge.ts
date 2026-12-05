@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const MERGE_COMMAND = /(?:^|[\s;&|/(])gh\s+pr\s+merge\b([^;&|\n]*)/g;
+const MERGE_COMMAND =
+  /(?:^|[\s;&|("'])((?:[^\s;&|()"']*\/)?gh)\s+pr\s+merge\b([^;&|\n"']*)/g;
 
 const deletesBranch = (args: readonly string[]) =>
   args.some(
@@ -11,11 +12,15 @@ const deletesBranch = (args: readonly string[]) =>
 const prRefOf = (args: readonly string[]) =>
   args.find((arg) => !arg.startsWith("-"));
 
-const gh = (args: readonly string[]) =>
-  execFileSync("gh", args, { encoding: "utf8" }).trim();
+const ghOf = (binary: string) => (args: readonly string[]) =>
+  execFileSync(binary.replace(/^~(?=\/)/, process.env.HOME ?? "~"), args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
 
-const headBranchOf = (prRef: string | undefined) =>
-  gh([
+const downstreamOf = (binary: string, prRef: string | undefined) => {
+  const gh = ghOf(binary);
+  const head = gh([
     "pr",
     "view",
     ...(prRef === undefined ? [] : [prRef]),
@@ -24,15 +29,13 @@ const headBranchOf = (prRef: string | undefined) =>
     "--jq",
     ".headRefName",
   ]);
-
-const openPrsBasedOn = (branch: string) =>
-  gh([
+  const numbers = gh([
     "pr",
     "list",
     "--state",
     "open",
     "--base",
-    branch,
+    head,
     "--json",
     "number",
     "--jq",
@@ -40,17 +43,22 @@ const openPrsBasedOn = (branch: string) =>
   ])
     .split("\n")
     .filter((line) => line !== "");
+  return { head, numbers };
+};
 
 const blockReasonOf = (command: string) => {
-  for (const [, rest = ""] of command.matchAll(MERGE_COMMAND)) {
+  for (const [, binary = "gh", rest = ""] of command.matchAll(MERGE_COMMAND)) {
     const args = rest.trim().split(/\s+/).filter(Boolean);
     if (!deletesBranch(args)) {
       continue;
     }
-    const head = headBranchOf(prRefOf(args));
-    const downstream = openPrsBasedOn(head);
-    if (downstream.length > 0) {
-      return `${head} を base にする open な PR (#${downstream.join(", #")}) がある。--delete-branch を付けて merge すると下流の PR が auto-close され、reopen できない。--delete-branch を外して merge し、${head} は下流の merge の後に消す`;
+    try {
+      const { head, numbers } = downstreamOf(binary, prRefOf(args));
+      if (numbers.length > 0) {
+        return `${head} を base にする open な PR (#${numbers.join(", #")}) がある。--delete-branch を付けて merge すると下流の PR が auto-close され、reopen できない。--delete-branch を外して merge し、${head} は下流の merge の後に消す`;
+      }
+    } catch (cause) {
+      return `--delete-branch を付けた merge の前に、消す branch を base にする open な PR があるかを ${binary} で確かめられなかった (${String(cause).split("\n")[0]})。--delete-branch を外して merge し、branch は下流の PR が無いと確かめてから消す`;
     }
   }
   return undefined;
