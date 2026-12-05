@@ -18,5 +18,4 @@ Effect の書き方 (Service・Layer・エラー・テスト) は `node_modules/
 
 ## Gotcha
 
-- Stacked PR の上流は `--delete-branch` なしでマージする。付けると下流 PR が auto-close され reopen できない。ブランチは下流のマージ後に消す。
 - 既存の写像や規則を変える前に、`git log -S '<識別子>'` で入れた PR の commit の本文を読む。理由と、それと引き換えにしたものが書いてある。
