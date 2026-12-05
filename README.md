@@ -36,7 +36,3 @@ bun run up:auth-dev
 ## E2E
 
 `e2e/README.md`
-
-## 型チェック
-
-`bun run typecheck`。`UnsupportedTargetPackageVersionError` で止まったら、`typescript` を `node_modules/@effect/tsgo/README.md` の Supported Package Versions の版へ、`@effect/tsgo` と一緒に上げる。
