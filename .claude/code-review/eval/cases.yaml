@@ -1,0 +1,41 @@
+cases:
+  - name: pr-142
+    base: 9d7855896a9ddb9d733fff9fe1c037e2e6e58792
+    head: 634e94649c323dc79127efd2c8e8ab8ad2621a5b
+    expected_findings:
+      - file: auth.config.ts
+        line: 20
+        severity: important
+        summary: "未ログインの要求を `/` 以外で拒んでいた `return false` を、`/` だけを通す分岐に置き換えたため、 未ログインの要求は末尾の `return true` に落ちる。middleware は全 path に掛かり、画面側にガードは無いので、 未ログインのまま /dashboard 配下の画面が開ける。"
+        failure_scenario: ログインしていない利用者が /dashboard/invoices を直接開くと、ログイン画面へ送られずに請求書一覧が表示される。
+    source: fixed in PR 144
+  - name: pr-55
+    base: 3757956d6e2be7b228af5a47c48f40daaeb85ecf
+    head: 161327bb2d65caae95a9c4a683296a402b593879
+    expected_findings:
+      - file: app/models/invoices.ts
+        line: 69
+        severity: important
+        summary: "`prisma.$queryRaw` は行の配列を返すのに `count: number` と型を付けて `count / ITEMS_PER_PAGE` を計算するため、 totalPages が NaN になる。この PR で有効にした請求書一覧のページ送りが壊れる。"
+        failure_scenario: 請求書が 13 件あると、ページ番号が「1 2 3 … NaN NaN」と出て、2 ページ目以降へ正しく移れない。
+    source: fixed in PR 56
+  - name: pr-606
+    base: 03f67460e53bc83689eee140a5dc22739d0588ef
+    head: 8f11fa87916b7c5a052fd9490c7a48907d6b4d0b
+    expected_findings:
+      - file: src/worker.ts
+        line: 41
+        severity: important
+        summary: "`withSentry` に dsn だけを渡し @sentry/cloudflare の既定のままにしたため、書き込みの要求 body (httpServerIntegration の maxRequestBodySize の既定は \"medium\")、console の breadcrumb、 DrizzleQueryError の message に入る SQL の params が Sentry に送られ、利用者の入力 (他人の個人情報) が外部に出る。 チームの規則: 利用者の入力を Sentry に送らない。"
+        failure_scenario: 管理者がチーム名「営業2課」を保存した時に DB の予期しない失敗が起きると、reportError から Sentry に送られる event に、要求 body と params の「営業2課」が載る。
+    source: fixed in PR 607
+  - name: pr-146
+    base: c4be99abb141bbdff90388b201b2aee72109e1b1
+    head: 0c21f17f9f64768e9cdb97a5090fa4a749eca8e4
+    expected_findings: []
+    source: control for PR 142
+  - name: pr-632
+    base: d146d6c39cc63bd4fcba5808d7c505a9c1283c04
+    head: b9faaff5770bbe94a4c5dbf68c14a121228b4217
+    expected_findings: []
+    source: control for PR 606
