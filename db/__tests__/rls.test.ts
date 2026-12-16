@@ -1,3 +1,4 @@
+import { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { count, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { COMPANY_A, COMPANY_B } from "@/src/services/__tests__/db/seed";
@@ -9,7 +10,6 @@ import {
   withRollback,
   withRollbackDb,
 } from "@/src/services/__tests__/db/test-db";
-import { CompanyId } from "../company-id";
 import {
   memberSkills,
   skills,

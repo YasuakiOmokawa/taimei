@@ -19,7 +19,7 @@ import {
   type SessionData,
   type VerifyResult,
 } from "@taimei-code/auth-client";
-import { CompanyId } from "@/db/company-id";
+import { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import {
   type CheckMemberships,
   MembershipAnswer,

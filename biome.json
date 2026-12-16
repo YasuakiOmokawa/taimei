@@ -66,6 +66,12 @@
         "noRestrictedImports": {
           "level": "error",
           "options": {
+            "paths": {
+              "@taimei-code/auth-client": {
+                "importNames": ["COMPANY_ID_PATTERN"],
+                "message": "事業所 id の brand は契約 (@taimei-code/auth-client/consumer-api) の CompanyId を使う。COMPANY_ID_PATTERN から brand を作らない"
+              }
+            },
             "patterns": [
               {
                 "group": ["**/drizzle/pool", "./pool"],
@@ -163,6 +169,7 @@
   "plugins": [
     "./biome-plugins/no-switch.grit",
     "./biome-plugins/no-brand-cast.grit",
+    "./biome-plugins/no-local-company-id-brand.grit",
     {
       "path": "./biome-plugins/company-filter-only.grit",
       "includes": [
@@ -170,6 +177,16 @@
         "**/db/**",
         "!**/__tests__/**",
         "!**/db/scoped.ts"
+      ]
+    },
+    {
+      "path": "./biome-plugins/company-id-from-session-or-db.grit",
+      "includes": [
+        "**/src/**",
+        "**/db/**",
+        "!**/__tests__/**",
+        "!**/src/auth.ts",
+        "!**/src/lib/purge-departed.ts"
       ]
     },
     {

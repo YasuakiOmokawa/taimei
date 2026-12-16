@@ -1,6 +1,6 @@
+import { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { and, inArray, lte, sql } from "drizzle-orm";
 import { Match, Result } from "effect";
-import { CompanyId } from "@/db/company-id";
 import { teamAssignments, teams } from "@/db/drizzle/schema";
 import { companyFilter, type UnscopedDb, withCompanyScope } from "@/db/scoped";
 import {

@@ -1,7 +1,7 @@
 import type { Role } from "@taimei-code/auth-client";
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { Effect, Result } from "effect";
 import { onTestFinished, vi } from "vitest";
-import type { CompanyId } from "@/db/company-id";
 import { sendErrorReportsTo } from "@/src/lib/report-error";
 import { AuthorizationContext } from "../authorization-context";
 import { CompanyContext } from "../company-context";

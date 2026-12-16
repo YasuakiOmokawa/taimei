@@ -1,0 +1,9 @@
+language js
+
+or {
+  `brand($name)`,
+  `$_.brand($name)`
+} as $brand where {
+  $name <: `"CompanyId"`,
+  register_diagnostic(span=$brand, message="事業所 id の brand は taimei で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId を使う。同じ名前の brand は型の上で区別されない")
+}

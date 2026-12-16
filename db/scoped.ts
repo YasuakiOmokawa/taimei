@@ -1,7 +1,7 @@
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { eq, sql } from "drizzle-orm";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgColumn, PgDatabase } from "drizzle-orm/pg-core";
-import type { CompanyId } from "./company-id";
 import type * as schema from "./drizzle/schema";
 import { COMPANY_ID_SETTING } from "./drizzle/schema";
 

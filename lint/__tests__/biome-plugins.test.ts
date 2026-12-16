@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 
 const REPO_ROOT = path.join(import.meta.dirname, "../..");
 
-const pluginMessagesOf = (dirLikeInRepo: string, source: string) => {
+const diagnosticsOf = (dirLikeInRepo: string, source: string) => {
   const scratch = mkdtempSync(path.join(tmpdir(), "biome-fixture-"));
   try {
     const dir = path.join(scratch, dirLikeInRepo);
@@ -21,13 +21,16 @@ const pluginMessagesOf = (dirLikeInRepo: string, source: string) => {
     const report: {
       diagnostics: ReadonlyArray<{ category: string; message: string }>;
     } = JSON.parse(stdout);
-    return report.diagnostics
-      .filter(({ category }) => category === "plugin")
-      .map(({ message }) => message);
+    return report.diagnostics;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 };
+
+const pluginMessagesOf = (dirLikeInRepo: string, source: string) =>
+  diagnosticsOf(dirLikeInRepo, source)
+    .filter(({ category }) => category === "plugin")
+    .map(({ message }) => message);
 
 it("試験でアプリのコードに { db: tx } と superuser の tx を渡すと、Biome の plugin が taimei_app の role の db を使うよう指摘する", () => {
   expect(
@@ -48,4 +51,49 @@ it("src と db に Repository の名前の宣言を書くと、Biome の plugin 
     expect.stringContaining("Repository 層は作らない"),
     expect.stringContaining("Repository 層は作らない"),
   ]);
+});
+
+it("事業所 id の brand を taimei で作ると、Biome の plugin が契約の CompanyId を使うよう指摘する (同じ名前の brand は型の上で区別されない)", () => {
+  expect(
+    pluginMessagesOf(
+      "src/lib",
+      'import { Schema } from "effect";\n\nexport const CompanyId = Schema.String.pipe(Schema.brand("CompanyId"));\n',
+    ),
+  ).toEqual([expect.stringContaining("@taimei-code/auth-client/consumer-api")]);
+});
+
+it("SDK の root から COMPANY_ID_PATTERN を import すると、Biome が契約の CompanyId を使うよう指摘する", () => {
+  expect(
+    diagnosticsOf(
+      "src/lib",
+      'import { COMPANY_ID_PATTERN } from "@taimei-code/auth-client";\n\nexport const pattern = COMPANY_ID_PATTERN;\n',
+    ).map(({ category, message }) => ({ category, message })),
+  ).toEqual([
+    {
+      category: "lint/style/noRestrictedImports",
+      message: expect.stringContaining("@taimei-code/auth-client/consumer-api"),
+    },
+  ]);
+});
+
+it("試験でない file で CompanyId を作ると、Biome の plugin が session か DB から受け取るよう指摘する", () => {
+  expect(
+    pluginMessagesOf(
+      "src/services",
+      'import { CompanyId } from "@taimei-code/auth-client/consumer-api";\nimport { Schema } from "effect";\n\nexport const made = CompanyId.make("x");\nexport const maybe = CompanyId.makeOption("x");\nexport const decoded = Schema.decodeUnknownSync(CompanyId)("x");\n',
+    ),
+  ).toEqual([
+    expect.stringContaining("src/auth.ts"),
+    expect.stringContaining("src/auth.ts"),
+    expect.stringContaining("src/auth.ts"),
+  ]);
+});
+
+it("試験の file では CompanyId を作っても Biome の plugin は指摘しない (試験は fixture の id を作る)", () => {
+  expect(
+    pluginMessagesOf(
+      "src/services/__tests__",
+      'import { CompanyId } from "@taimei-code/auth-client/consumer-api";\n\nexport const made = CompanyId.make("x");\n',
+    ),
+  ).toEqual([]);
 });

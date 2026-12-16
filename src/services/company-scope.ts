@@ -1,5 +1,5 @@
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { Result } from "effect";
-import type { CompanyId } from "@/db/company-id";
 import { type UnscopedDb, withCompanyScope } from "@/db/scoped";
 import type { Db } from "./db-service";
 import { type DbFailure, failureOfDbError } from "./failures";

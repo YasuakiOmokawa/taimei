@@ -10,11 +10,11 @@ import {
   type SessionData,
   type VerifyResult,
 } from "@taimei-code/auth-client";
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { asc, eq } from "drizzle-orm";
 import { type Schema, SchemaAST } from "effect";
 import { HttpApi } from "effect/http-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CompanyId } from "@/db/company-id";
 import {
   memberSkills,
   skills,

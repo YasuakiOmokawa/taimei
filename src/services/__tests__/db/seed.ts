@@ -1,6 +1,6 @@
+import { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { eq } from "drizzle-orm";
 import { Arbitrary, Effect } from "effect";
-import { CompanyId } from "@/db/company-id";
 import {
   memberSkills,
   skills,
