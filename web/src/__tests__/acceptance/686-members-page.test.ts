@@ -34,7 +34,7 @@ const MEMBERS = {
     { name: "山田 花子", email: "hanako@example.com", role: "OWNER" },
     { name: "佐藤 次郎", email: "jiro@example.com", role: "ADMIN" },
     { name: "鈴木 三郎", email: "saburo@example.com", role: "MEMBER" },
-    { name: "田中 四郎", email: "shiro@example.com" },
+    { name: "田中 四郎", email: "shiro@example.com", role: "MEMBER" },
   ],
 };
 
@@ -287,12 +287,6 @@ describe("メンバーの一覧", () => {
     const { dashboard } = await openMembers();
 
     dashboard.shows(expectInScene(cellOf(row, 3)).toHaveText(label));
-  });
-
-  it("AC-004 役割の無いメンバーの行は、役割を「—」と描く", async () => {
-    const { dashboard } = await openMembers();
-
-    dashboard.shows(expectInScene(cellOf(4, 3)).toHaveText("—"));
   });
 
   it("AC-005 一覧が空だと、列の見出しの行だけの表を描き、案内の文言を足さない", async () => {

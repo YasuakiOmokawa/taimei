@@ -63,7 +63,7 @@ const TEAM_PAGE = {
     assignedUserIds: [],
     levels: [],
   },
-  members: null,
+  members: [],
 };
 const teamsNamed = (...names: readonly string[]) => ({
   teams: names.map((name, index) => ({

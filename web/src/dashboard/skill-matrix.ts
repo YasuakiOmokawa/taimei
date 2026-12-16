@@ -1,7 +1,7 @@
 import type { Level, SkillLevel, TeamPage } from "../../../src/spa-contract";
 
 export type TeamDetail = TeamPage["team"];
-export type Member = NonNullable<TeamPage["members"]>[number];
+export type Member = TeamPage["members"][number];
 type Skill = TeamDetail["skills"][number];
 
 export type RecordedCell = {
@@ -31,7 +31,6 @@ type Assignment = {
 };
 
 export type Roster =
-  | { readonly _tag: "MembersUnavailable" }
   | (Assignment & { readonly _tag: "MatrixIncomplete" })
   | (Assignment & {
       readonly _tag: "MatrixReady";
@@ -59,7 +58,7 @@ const summaryOf = (skill: Skill, column: readonly Cell[]): SkillSummary => {
 
 export const teamSkillMatrix = (
   team: TeamDetail,
-  members: readonly Member[] | null,
+  members: readonly Member[],
   myUserId: string,
 ): { readonly myCells: readonly Cell[]; readonly roster: Roster } => {
   const recordedLevels = new Map(
@@ -80,10 +79,6 @@ export const teamSkillMatrix = (
     team.skills.map((skill) => cellOf(userId, skill));
   const assignedIds = new Set(team.assignedUserIds);
   const myCells = assignedIds.has(myUserId) ? cellsOf(myUserId) : [];
-  if (!members) {
-    return { myCells, roster: { _tag: "MembersUnavailable" } };
-  }
-
   const memberIds = new Set(members.map((m) => m.userId));
   const assigned = members.filter((m) => assignedIds.has(m.userId));
   const assignment: Assignment = {

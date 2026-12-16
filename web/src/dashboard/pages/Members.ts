@@ -11,14 +11,13 @@ import {
 
 type Member = MemberList["members"][number];
 
-const ROLE_LABEL_OF_TAIMEI_AUTH: Record<NonNullable<Member["role"]>, string> = {
+const ROLE_LABEL_OF_TAIMEI_AUTH: Record<Member["role"], string> = {
   OWNER: "オーナー",
   ADMIN: "管理者",
   MEMBER: "メンバー",
 };
 
 const INVITE_PATH = "/auth/account/members";
-const NO_ROLE = "—";
 
 const memberRowView = <Message>(member: Member, h: HtmlBuilder<Message>) =>
   h.keyed("tr")(
@@ -27,14 +26,7 @@ const memberRowView = <Message>(member: Member, h: HtmlBuilder<Message>) =>
     [
       h.td([h.Class("px-6 py-4 font-medium")], [member.name]),
       h.td([h.Class("py-4 text-muted-foreground")], [member.email]),
-      h.td(
-        [h.Class("px-6 py-4")],
-        [
-          member.role === undefined
-            ? NO_ROLE
-            : ROLE_LABEL_OF_TAIMEI_AUTH[member.role],
-        ],
-      ),
+      h.td([h.Class("px-6 py-4")], [ROLE_LABEL_OF_TAIMEI_AUTH[member.role]]),
     ],
   );
 

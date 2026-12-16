@@ -13,14 +13,8 @@ import {
 
 type ReadyRoster = Extract<Roster, { _tag: "MatrixReady" }>;
 
-export const MESSAGE_WITHOUT_MATRIX: Record<
-  Exclude<Roster["_tag"], "MatrixReady">,
-  string
-> = {
-  MembersUnavailable: "メンバー一覧を取得できませんでした",
-  MatrixIncomplete:
-    "下のスキルを足してメンバーを割り当てると、ここに星取表が出ます",
-};
+const MATRIX_INCOMPLETE_MESSAGE =
+  "下のスキルを足してメンバーを割り当てると、ここに星取表が出ます";
 
 const WANTS_TO_LEARN_MARK = "学";
 const BIAS_LABEL = "偏り";
@@ -248,6 +242,6 @@ export const skillMatrixSectionView = <Message>(
     { title: "星取表" },
     roster._tag === "MatrixReady"
       ? skillMatrixView(roster, h)
-      : [cardMessageView(MESSAGE_WITHOUT_MATRIX[roster._tag], h)],
+      : [cardMessageView(MATRIX_INCOMPLETE_MESSAGE, h)],
     h,
   );

@@ -118,22 +118,17 @@ describe("星取表", () => {
     );
   });
 
-  it.each([
-    [
-      "メンバー一覧が取れない",
-      { team: TEAM, members: null },
-      "メンバー一覧を取得できませんでした",
-    ],
-    [
-      "スキルが無い",
-      { team: { ...TEAM, skills: [], levels: [] }, members: [ME] },
-      "下のスキルを足してメンバーを割り当てると、ここに星取表が出ます",
-    ],
-  ])("%s 時は、表の代わりに案内を描く", (_, loaded, guidance) => {
+  it("スキルが無い時は、表の代わりに案内を描く", () => {
     scene(
-      page({ team: AsyncData.Success({ data: loaded }) }),
+      page({
+        team: AsyncData.Success({
+          data: { team: { ...TEAM, skills: [], levels: [] }, members: [ME] },
+        }),
+      }),
       given(init()),
-      expect(text(guidance)).toExist(),
+      expect(
+        text("下のスキルを足してメンバーを割り当てると、ここに星取表が出ます"),
+      ).toExist(),
       expectAll(all.selector("table")).toHaveCount(0),
     );
   });
@@ -418,18 +413,6 @@ describe("チームの管理", () => {
       expect(deleteTeamButton).toBeDisabled(),
       Command.resolve(Mutation.DeleteTeam, Mutation.Message.CanceledMutation()),
       expect(deleteTeamButton).not.toBeDisabled(),
-    );
-  });
-
-  it("メンバー一覧が取れないと、割り当てたメンバーの section にもその旨を描く", () => {
-    scene(
-      page({
-        canManage: true,
-        team: AsyncData.Success({ data: { team: TEAM, members: null } }),
-      }),
-      given(init()),
-      expectAll(all.text("メンバー一覧を取得できませんでした")).toHaveCount(2),
-      expect(assigneeSelect).not.toExist(),
     );
   });
 });
