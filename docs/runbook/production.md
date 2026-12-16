@@ -24,7 +24,7 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 3. 取り込み前の 100% の version を `bunx wrangler deployments status --name taimei` で控える
 4. `bunx alchemy plan infra/alchemy.run.ts --stage production` が `OwnedBySomeoneElse` で止まることを見る (`--adopt` なしでは何も変えない)
 5. `bunx alchemy deploy infra/alchemy.run.ts --stage production --adopt` (`--yes` を付けない)。表示された plan に `delete`・`unbind`・`replace` が無く、Worker `taimei` が取り込みか更新だけであることを見てから進める
-6. 確かめる: `bun infra/check-worker.ts production` が通る。`https://app.taimei-code.com` でログインし、取り込み前からあるチームの星取表が出て、自分のレベルを記入できる (auth への RPC が通る)。次の毎時 17 分の後、Workers Logs に `purge-departed` の行が出る
+6. 確かめる: `bun infra/check-worker.ts production` が通る。`https://app.taimei-code.com` でログインし、取り込み前からあるチームの星取表が出て、自分のレベルを記入できる (auth ホストへの問い合わせが通る)。次の毎時 17 分の後、Workers Logs に `purge-departed` の行が出る
 7. だめなら `bunx wrangler rollback <控えた version> --name taimei` で戻して止める。前の version は自分の `secret_text` で動く
 8. PR を merge → Deploy の job `staging` と `Deploy` が通る → `IaC drift` を main から手動で起動して差が無い → main の merge を再開する → 手元の token と `ALCHEMY_HOME` を消す
 
@@ -33,7 +33,8 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 - 資源と binding の変更は `infra/` か `wrangler.jsonc` を変える PR で行い、main の push の Deploy が staging、本番の順に 100% で出す。Durable Object の追加・改名・削除も同じ経路で出る。DO の binding を `wrangler.jsonc` から消すと、データごと namespace が消える
 - `wrangler deploy` と `wrangler versions upload` を本番に使わない。定義を通らない version ができ、alchemy の所有の印が外れうる
 - `alchemy destroy --stage production` を使わない。DO のデータごと消える
-- secret の値は `bunx wrangler secret put <名前> --name taimei` で変える。新しい version がすぐ出るので、古い値を持つ isolate は残らない。`AUTH_SERVICE_KEY` を回す順は taimei-auth の `docs/runbook/service-key-rotation.md` に従う (taimei は consumer の側)
+- secret の値は `bunx wrangler secret put <名前> --name taimei` で変える。新しい version がすぐ出るので、古い値を持つ isolate は残らない。`AUTH_SERVICE_KEY` を回す順は taimei-auth の `docs/runbook/service-key-rotation.md` に従う (taimei は consumer の側)。taimei は今この key を送らない。secret は auth ホストの `/rpc` を Connect で呼ぶ版に戻す時のために残している
+- auth の binding の `entrypoint` (`wrangler.jsonc`) を足すか変える PR は、auth ホストの staging と本番がその名前を export する version になってから merge する。auth ホストに無い名前を指すと、taimei は session を確かめられず、全ての要求が 401 になる。main の push は staging の smoke が通ると人の承認なしで本番まで出し、smoke はこの 401 をログインしていない要求の 401 と見分けられない
 - 本番に 0% の gate (`version: { traffic: 0 }`) を足す前に、secret の置き場を決め直す。gate は `secret_text` を落とす (理由は ADR-0011 の「#648 で足したこと」)
 - `wrangler rollback` で戻した後は、次の main の push の deploy で定義に戻るまで `IaC drift` が差を報告する
 - `IaC drift` が落ちたら、出力の差を見て、定義に戻すか定義を直す PR を出す。dashboard で足した var と `wrangler secret put` で足した secret は binding の比較だけが拾い、alchemy の deploy では消えないので dashboard で消す。外れた custom domain は `alchemy drift` が拾い、alchemy の deploy で付け直る (taimei-auth の ADR-0022 の R6)
