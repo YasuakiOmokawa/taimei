@@ -1,4 +1,4 @@
-import type { Role } from "@taimei-code/auth-client";
+import type { Role } from "@taimei-code/auth-client/consumer-api";
 import { Context, Schema } from "effect";
 import {
   HttpApi,
@@ -99,8 +99,8 @@ export const TeamDetail = Schema.Struct({
 
 export const TeamPage = Schema.Struct({
   team: TeamDetail,
-  members: Schema.NullOr(
-    Schema.Array(Schema.Struct({ userId: Schema.String, name: Schema.String })),
+  members: Schema.Array(
+    Schema.Struct({ userId: Schema.String, name: Schema.String }),
   ),
 });
 export type TeamPage = typeof TeamPage.Type;
@@ -127,7 +127,7 @@ export const MemberList = Schema.Struct({
     Schema.Struct({
       name: Schema.String,
       email: Schema.String,
-      role: Schema.optionalKey(Schema.Literals(["OWNER", "ADMIN", "MEMBER"])),
+      role: Schema.Literals(["OWNER", "ADMIN", "MEMBER"]),
     }),
   ),
 });
@@ -141,7 +141,7 @@ export class CurrentSession extends Context.Service<
   {
     readonly userId: string;
     readonly userName: string;
-    readonly role: Role | undefined;
+    readonly role: Role;
   }
 >()("taimei/CurrentSession") {}
 

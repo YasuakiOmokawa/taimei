@@ -76,6 +76,41 @@ it("SDK の root から COMPANY_ID_PATTERN を import すると、Biome が契�
   ]);
 });
 
+it.each([
+  [
+    "SDK の root の guard",
+    'import { createAuthGuard } from "@taimei-code/auth-client";\n\nexport const guard = createAuthGuard;\n',
+  ],
+  [
+    "SDK の root の cookie の helper",
+    'import { extractSessionTokenFromCookieHeader } from "@taimei-code/auth-client";\n\nexport const read = extractSessionTokenFromCookieHeader;\n',
+  ],
+  [
+    "Connect の transport",
+    'import { createConnectTransport } from "@connectrpc/connect-web";\n\nexport const transport = createConnectTransport;\n',
+  ],
+  [
+    "SDK の guard の subpath",
+    'import * as guard from "@taimei-code/auth-client/guard";\n\nexport const g = guard;\n',
+  ],
+])(
+  "%s を import すると、Biome が契約の client を使うよう指摘する",
+  (_, source) => {
+    expect(
+      diagnosticsOf("src/lib", source).map(({ category }) => category),
+    ).toEqual(["lint/style/noRestrictedImports"]);
+  },
+);
+
+it("SDK の root の、taimei-auth の画面の URL builder は import できる", () => {
+  expect(
+    diagnosticsOf(
+      "src/lib",
+      'import { buildAccountUrl } from "@taimei-code/auth-client";\n\nexport const url = buildAccountUrl;\n',
+    ),
+  ).toEqual([]);
+});
+
 it("試験でない file で CompanyId を作ると、Biome の plugin が session か DB から受け取るよう指摘する", () => {
   expect(
     pluginMessagesOf(

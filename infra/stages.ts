@@ -58,6 +58,7 @@ export type StageConfig = {
   readonly workerName: string;
   readonly hyperdriveName: string;
   readonly authWorkerName: string;
+  readonly authEntrypoint: WranglerConfig["services"][number]["entrypoint"];
   readonly servedAt: ServedAt;
   readonly secrets: StageSecrets;
   readonly vars: StageVars;
@@ -80,11 +81,12 @@ const WORKERS_DEV_SUBDOMAIN = "taimei-staging";
 const workersDevUrl = (workerName: string) =>
   `https://${workerName}.${WORKERS_DEV_SUBDOMAIN}.workers.dev`;
 
-const authWorkerNameOf = (config: WranglerConfig) => {
+const authServiceOf = (config: WranglerConfig) => {
   const auth = config.services.find(
     ({ binding }) => binding === AUTH_SERVICE_BINDING,
   );
-  if (auth) return auth.service;
+  if (auth)
+    return { authWorkerName: auth.service, authEntrypoint: auth.entrypoint };
   throw new Error(
     `wrangler.jsonc の services に binding ${AUTH_SERVICE_BINDING} が無い`,
   );
@@ -114,7 +116,7 @@ const stageVarsOf = (config: WranglerConfig): StageVars => {
 export const productionStageOf = (config: WranglerConfig): StageConfig => ({
   workerName: config.name,
   hyperdriveName: "taimei",
-  authWorkerName: authWorkerNameOf(config),
+  ...authServiceOf(config),
   servedAt: {
     _tag: "customDomain",
     domain: customDomainOf(config),
@@ -126,7 +128,7 @@ export const productionStageOf = (config: WranglerConfig): StageConfig => ({
 
 const STAGING_AUTH_WORKER_NAME = "taimei-auth-staging";
 
-const productionWranglerConfig = readWranglerConfig();
+const productionStage = productionStageOf(readWranglerConfig());
 
 type StageName = "staging" | "production";
 
@@ -135,11 +137,12 @@ export const STAGES: Readonly<Record<StageName, StageConfig>> = {
     workerName: "taimei-staging",
     hyperdriveName: "taimei-staging",
     authWorkerName: STAGING_AUTH_WORKER_NAME,
+    authEntrypoint: productionStage.authEntrypoint,
     servedAt: { _tag: "workersDevBehindAccess" },
     secrets: { bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: false } },
     vars: { AUTH_URL: workersDevUrl(STAGING_AUTH_WORKER_NAME) },
   },
-  production: productionStageOf(productionWranglerConfig),
+  production: productionStage,
 };
 
 export const STATE_STORE_WORKER_NAME = "alchemy-state-store-taimei";
@@ -166,7 +169,11 @@ export const stageOutputs = (stage: StageConfig) =>
     `entry=${entryOf(stage)}`,
   ].join("\n");
 
-export type WorkerBinding = { readonly name: string; readonly type: string };
+export type WorkerBinding = {
+  readonly name: string;
+  readonly type: string;
+  readonly entrypoint?: string | null;
+};
 
 export const boundSecretsOf = ({ secrets }: StageConfig) =>
   envBindingsOf("secret").filter((name) => secrets.bound[name]);
@@ -175,7 +182,11 @@ const expectedBindings = (stage: StageConfig): WorkerBinding[] => [
   { name: "ASSETS", type: "assets" },
   ...Object.entries(ENV_BINDINGS)
     .filter(([, kind]) => kind !== "secret" && kind !== "local_only")
-    .map(([name, type]) => ({ name, type })),
+    .map(([name, type]) =>
+      name === AUTH_SERVICE_BINDING
+        ? { name, type, entrypoint: stage.authEntrypoint }
+        : { name, type },
+    ),
   ...boundSecretsOf(stage).map((name) => ({
     name,
     type: secretTypeOf(stage),

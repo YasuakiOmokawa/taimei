@@ -583,40 +583,6 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
   await context.close();
 });
 
-test("メンバー一覧が取れないと、管理者にも割り当ての部品を出さず、その旨を出す", async ({
-  browser,
-}) => {
-  const me = await createUser();
-  const companyId = me.companyIds[0];
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  const teamId = await insertTeam(companyId, teamName);
-  await assignMember(companyId, teamId, me.userId);
-  const context = await signIn(browser, me);
-  const page = await context.newPage();
-  await page.route(`**/api/teams/${teamId}`, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      json: { ...(await response.json()), members: null },
-    });
-  });
-
-  await page.goto(`/dashboard/teams/${teamId}`);
-
-  await expect(
-    page.getByRole("heading", { name: "星取表", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("メンバー一覧を取得できませんでした"),
-  ).toHaveCount(2);
-  await expect(
-    page.getByLabel("割り当てるメンバー", { exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /を外す$/ })).toHaveCount(0);
-
-  await context.close();
-});
-
 const collectApiRequests = (page: Page) => {
   const requests: Request[] = [];
   page.on("request", (request) => {

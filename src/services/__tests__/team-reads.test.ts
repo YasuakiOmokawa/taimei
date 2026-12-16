@@ -30,7 +30,6 @@ import {
   companyTeamListBackedBy,
   failureTag,
   MEMBER,
-  NO_ROLE,
   runAsActor,
   type TeamListStubSpy,
   teamListStubOf,
@@ -124,15 +123,12 @@ describe("getTeam", () => {
       });
     }));
 
-  it.each([
-    ["MEMBER", MEMBER],
-    ["role の無い人", NO_ROLE],
-  ])("%s には割り当てられたチームだけが見つかる", (_, actor) =>
+  it("MEMBER には割り当てられたチームだけが見つかる", () =>
     withRollback(async (tx) => {
       const assigned = await seedTeam(tx, COMPANY_A, "X");
       const unassigned = await seedTeam(tx, COMPANY_A, "Y");
       await seedAssignment(tx, COMPANY_A, assigned, "u_m");
-      const read = readAs(tx, actor);
+      const read = readAs(tx, MEMBER);
 
       expect(Result.getOrThrow(await read((r) => r.getTeam(assigned))).id).toBe(
         assigned,
@@ -140,8 +136,7 @@ describe("getTeam", () => {
       expect(failureTag(await read((r) => r.getTeam(unassigned)))).toBe(
         "TeamNotFound",
       );
-    }),
-  );
+    }));
 
   it("大文字で書いた UUID でも、DB の関数と同じくそのチームが見つかる", () =>
     withRollback(async (tx) => {
@@ -254,10 +249,7 @@ describe("listTeams", () => {
       ]);
     }));
 
-  it.each([
-    ["MEMBER", MEMBER],
-    ["role の無い人", NO_ROLE],
-  ])("%s には割り当てられたチームだけを返す", (_, actor) =>
+  it("MEMBER には割り当てられたチームだけを返す", () =>
     withRollback(async (tx) => {
       const x = await seedTeam(tx, COMPANY_A, "X", createdAtMinute(1));
       const y = await seedTeam(tx, COMPANY_A, "Y", createdAtMinute(2));
@@ -265,11 +257,10 @@ describe("listTeams", () => {
       await seedAssignment(tx, COMPANY_A, x, "u_m");
       await seedAssignment(tx, COMPANY_A, y, "u_m");
 
-      const result = await readAs(tx, actor)((r) => r.listTeams);
+      const result = await readAs(tx, MEMBER)((r) => r.listTeams);
 
       expect(Result.getOrThrow(result).map((t) => t.id)).toEqual([x, y]);
-    }),
-  );
+    }));
 
   it("どのチームにも割り当てられていない MEMBER には何も返さない", () =>
     withRollback(async (tx) => {
@@ -349,7 +340,6 @@ describe("DO の一覧を通した値と星取表は、見える範囲が関数�
   it.each([
     ["管理者", ADMIN],
     ["一部のチームに割り当てたメンバー", MEMBER],
-    ["role の無い人", NO_ROLE],
     ["どのチームにも割り当てていないメンバー", UNASSIGNED],
   ])("%s", (_, actor) =>
     withRollback(async (tx) => {

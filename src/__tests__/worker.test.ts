@@ -1,4 +1,3 @@
-import { buildSessionCookieHeader } from "@taimei-code/auth-client";
 import { DrizzleQueryError } from "drizzle-orm";
 import { Effect } from "effect";
 import type { ExecutionContext } from "hono";
@@ -15,11 +14,13 @@ import { COMPANY_A, fixtureCompanyId } from "@/src/services/__tests__/db/seed";
 import { emptyTeamListStore } from "@/src/services/__tests__/request";
 import { sqliteStorage } from "@/src/services/__tests__/sqlite-storage";
 import type { Env } from "../app";
+
 import worker, {
   CompanyTeamListDurableObject,
   handler,
   sentryOptions,
 } from "../worker";
+import { failingWith } from "./fake-auth-host";
 
 const COMPANY_X = fixtureCompanyId("x");
 
@@ -56,9 +57,6 @@ const envWithBinding = (fetch: typeof globalThis.fetch = vi.fn()): Env => ({
   CF_VERSION_METADATA: { id: "v1" },
   COMPANY_TEAM_LIST: { getByName: () => emptyTeamListStore() },
 });
-
-const failingBinding = () =>
-  vi.fn<typeof fetch>(async () => new Response(null, { status: 500 }));
 
 const collectingContext = () => {
   const waited: Promise<unknown>[] = [];
@@ -128,7 +126,7 @@ it("purgeDeparted が失敗すると定期処理も同じ error で失敗し、P
 
 it("定期処理の照合は taimei-auth の Service Binding へ送る", async () => {
   vi.mocked(purgeDeparted).mockResolvedValue(PURGE_REPORT);
-  const binding = failingBinding();
+  const binding = failingWith(500);
   await handler.scheduled({}, envWithBinding(binding), collectingContext().ctx);
   const [{ checkMemberships }] = vi.mocked(purgeDeparted).mock.calls[0];
 
@@ -137,15 +135,15 @@ it("定期処理の照合は taimei-auth の Service Binding へ送る", async (
   expect(binding).toHaveBeenCalledOnce();
 });
 
-it("Worker の fetch は cookie の session を taimei-auth の binding で確かめ、確かめられなければ 401 で、1 回報告する", async () => {
+it("Worker の fetch は要求の Cookie header を taimei-auth の binding へ渡して session を確かめ、確かめられなければ 401 で、1 回報告する", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   sentry.captureException.mockClear();
-  const binding = failingBinding();
+  const binding = failingWith(500);
   const { ctx, waited } = collectingContext();
 
   const response = await handler.fetch(
     new Request("http://app.example/api/me", {
-      headers: { Cookie: buildSessionCookieHeader("tok") },
+      headers: { Cookie: "session=opaque" },
     }),
     envWithBinding(binding),
     ctx,
@@ -154,6 +152,9 @@ it("Worker の fetch は cookie の session を taimei-auth の binding で確�
 
   expect(response.status).toBe(401);
   expect(binding).toHaveBeenCalledOnce();
+  expect(new Headers(binding.mock.calls[0][1]?.headers).get("cookie")).toBe(
+    "session=opaque",
+  );
   expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       message: "taimei-auth で session を確かめられなかった",

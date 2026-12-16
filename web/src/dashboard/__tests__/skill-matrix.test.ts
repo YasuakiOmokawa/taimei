@@ -177,9 +177,6 @@ it("メンバー一覧の順で割り当てたメンバーと候補に分け、�
     "u_1",
   );
 
-  if (roster._tag === "MembersUnavailable") {
-    throw new Error(roster._tag);
-  }
   expect(roster.assigned.map((m) => m.userId)).toEqual(["u_1", "u_3"]);
   expect(roster.candidates.map((m) => m.userId)).toEqual(["u_2", "u_4"]);
   expect(roster.departedUserIds).toEqual(["u_gone_b", "u_gone_a"]);
@@ -221,23 +218,6 @@ it.each([
   );
 
   expect(myCells).toEqual([]);
-});
-
-it("メンバー一覧が取れなくても、割り当てられた人の自分のセルは一覧がある時と同じ", () => {
-  const s1 = skill(1);
-  const assignedTeam = team({
-    skills: [s1],
-    assignedUserIds: ["u_1"],
-    levels: [recorded("u_1", s1, 2, true)],
-  });
-
-  const unavailable = teamSkillMatrix(assignedTeam, null, "u_1");
-
-  expect(unavailable.roster).toEqual({ _tag: "MembersUnavailable" });
-  expect(unavailable.myCells).toHaveLength(1);
-  expect(unavailable.myCells).toEqual(
-    teamSkillMatrix(assignedTeam, [member("u_1")], "u_1").myCells,
-  );
 });
 
 it.each([

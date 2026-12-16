@@ -14,7 +14,6 @@ import type { AuthorizationContext } from "../authorization-context";
 import type { CompanyContext } from "../company-context";
 import { CompanyMembers } from "../company-members-service";
 import { Db } from "../db-service";
-import { MemberListError } from "../failures";
 import { TeamManagement } from "../team-management";
 import { TeamService } from "../team-service";
 import {
@@ -33,28 +32,23 @@ import {
   type TestDb,
   withRollback,
 } from "./db/test-db";
-import {
-  type Actor,
-  ADMIN,
-  failureTag,
-  MEMBER,
-  NO_ROLE,
-  runAsActor,
-} from "./request";
+import { type Actor, ADMIN, failureTag, MEMBER, runAsActor } from "./request";
 
 type ManagerActor = Actor & {
-  companyMemberIds?: readonly string[] | "listMembersFails";
+  companyMemberIds?: readonly string[];
 };
 
 const companyMembersLayer = (
   companyMemberIds: ManagerActor["companyMemberIds"] = [],
 ) =>
-  CompanyMembers.layerTest(
-    companyMemberIds === "listMembersFails"
-      ? Effect.fail(new MemberListError({ cause: "rpc failed" }))
-      : Effect.succeed(
-          companyMemberIds.map((userId) => ({ userId, name: "", email: "" })),
-        ),
+  Layer.succeed(
+    CompanyMembers,
+    companyMemberIds.map((userId) => ({
+      userId,
+      name: "",
+      email: "",
+      role: "MEMBER" as const,
+    })),
   );
 
 const runInRequest = <A, E>(
@@ -108,19 +102,15 @@ const countRows = async (
 };
 
 describe("TeamManagement", () => {
-  it.each([
-    ["MEMBER", MEMBER],
-    ["role の無い人", NO_ROLE],
-  ])("%s には組み立てられず、どの操作も実行しない", (_, actor) =>
+  it("MEMBER には組み立てられず、どの操作も実行しない", () =>
     withRollback(async (tx) => {
       const use = vi.fn((_: TeamManagement["Service"]) => Effect.void);
 
-      const result = await manageAs(tx, actor)(use);
+      const result = await manageAs(tx, MEMBER)(use);
 
       expect(failureTag(result)).toBe("NotManager");
       expect(use).not.toHaveBeenCalled();
-    }),
-  );
+    }));
 });
 
 describe("createTeam", () => {
@@ -350,25 +340,21 @@ describe("removeSkill", () => {
 });
 
 describe("assign", () => {
-  it("割り当てる人を確かめる間にチームが消えていれば、見つからず、行を作らない", () =>
+  it("確かめた後に書く前にチームが消えていれば (書き込みの直前に走る trigger で消す)、見つからず、行を作らない", () =>
     withRollback(async (tx) => {
       const teamId = await seedTeam(tx, COMPANY_A, "X");
-      const listWhileTeamIsDeleted = Effect.promise(async () => {
-        await tx.delete(teams).where(eq(teams.id, teamId));
-        return [{ userId: "u_2", name: "", email: "" }];
-      });
+      await tx.execute(sql`
+        create function delete_team_before_assignment() returns trigger
+        language plpgsql as $$
+        begin delete from teams where id = new.team_id; return new; end $$`);
+      await tx.execute(sql`
+        create trigger delete_team_before_assignment before insert on team_assignments
+        for each row execute function delete_team_before_assignment()`);
 
-      const result = await runInRequest(
-        tx,
-        ADMIN,
-        TeamManagement.use((s) => s.assign(teamId, "u_2")).pipe(
-          Effect.provide(
-            TeamManagement.layer.pipe(
-              Layer.provide(CompanyMembers.layerTest(listWhileTeamIsDeleted)),
-            ),
-          ),
-        ),
-      );
+      const result = await manageAs(tx, {
+        ...ADMIN,
+        companyMemberIds: ["u_2"],
+      })((s) => s.assign(teamId, "u_2"));
 
       expect(failureTag(result)).toBe("TeamNotFound");
       expect(await countRows(tx, teamAssignments)).toBe(0);
@@ -395,12 +381,6 @@ describe("assign", () => {
       { ...ADMIN, companyMemberIds: ["u_2"] },
       COMPANY_A,
       "NotCompanyMember",
-    ],
-    [
-      "一覧を取れない時",
-      { ...ADMIN, companyMemberIds: "listMembersFails" as const },
-      COMPANY_A,
-      "MemberListError",
     ],
     [
       "他社のチーム",
@@ -613,25 +593,6 @@ describe("saveMyLevels", () => {
 
       expect(failureTag(result)).toBe("TeamNotFound");
       expect(await memberSkillRows(tx)).toEqual([]);
-    }));
-
-  it("role の無い人も、割り当てられていれば自分の行を書ける", () =>
-    withRollback(async (tx) => {
-      const teamId = await seedTeam(tx, COMPANY_A, "X");
-      const skillId = await seedSkill(tx, COMPANY_A, teamId, "設計");
-      await seedAssignment(tx, COMPANY_A, teamId, NO_ROLE.userId);
-
-      const result = await runAs(
-        tx,
-        NO_ROLE,
-      )((s) =>
-        s.saveMyLevels(teamId, [{ skillId, level: 1, wantsToLearn: false }]),
-      );
-
-      expect(failureTag(result)).toBe("success");
-      expect(await memberSkillRows(tx)).toMatchObject([
-        { userId: NO_ROLE.userId, level: 1 },
-      ]);
     }));
 
   it("他社のチームは見つからず、他社の行は変わらない", () =>

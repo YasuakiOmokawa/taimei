@@ -230,6 +230,8 @@ companyId の source は **`runScopedService` 内 / `requireCompany` の SDK gua
 
 2026-10-08 追記: Effect の `AuthService`・`makeNextRuntime`・`CompanyContext.layer` は Effect v4 stable への移行で削除した。getSession の経路は SDK guard だけである。
 
+2026-12-16 追記: SDK guard も消した (#736)。taimei は 1 要求につき 1 回、SDK が配る契約 (`@taimei-code/auth-client/consumer-api`) の `session` を auth ホストに問い、事業所 id をその答えの `currentCompany` から取る。
+
 ### D9. migration / backfill
 
 各テーブルに `company_id varchar(32)` (auth `company.id` = `cmp_<nanoid24>` ≒ 28 文字への論理参照、**FK は張らない** = cross-DB) + index を追加。`revenue` の unique は `(month)` → `(company_id, month)` に変更。`revenue` は id PK を持たず read-only 前提 (アプリに write path なし)。migration 後は `(month)` 単独 unique が残らず `(company_id, month)` のみになることを SQL で確認する (MECE IM4)。company_id 列には index を張り、`fetchFiltered` の検索は company_id 前置の複合 index を検討 (MECE N2)。

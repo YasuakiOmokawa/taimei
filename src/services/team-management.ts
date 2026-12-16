@@ -17,13 +17,12 @@ import {
   NotManager,
   SkillNotFound,
   TeamNotFound,
-  type Unauthenticated,
 } from "@/src/spa-contract";
 import { AuthorizationContext, isManager } from "./authorization-context";
 import { CompanyContext } from "./company-context";
 import { CompanyMembers } from "./company-members-service";
 import { Db } from "./db-service";
-import type { DbFailure, MemberListError } from "./failures";
+import type { DbFailure } from "./failures";
 import { TeamOrSkillName } from "./team-or-skill-name";
 import {
   decodeSkillId,
@@ -74,11 +73,7 @@ export class TeamManagement extends Context.Service<
       userId: string,
     ): Effect.Effect<
       void,
-      | TeamNotFound
-      | MemberListError
-      | Unauthenticated
-      | NotCompanyMember
-      | DbFailure,
+      TeamNotFound | NotCompanyMember | DbFailure,
       CompanyContext
     >;
     unassign(
@@ -185,8 +180,7 @@ export class TeamManagement extends Context.Service<
         ) {
           const team = yield* findTeam(db, teamId);
           // taimei に membership の表は無いので、帰属は taimei-auth の一覧で確かめる (ADR-0002 D2 の外部参照の検証)
-          const members = yield* companyMembers.list;
-          if (!members.some((member) => member.userId === userId))
+          if (!companyMembers.some((member) => member.userId === userId))
             return yield* new NotCompanyMember({ userId });
           const { companyId } = yield* CompanyContext;
           yield* runWrite(

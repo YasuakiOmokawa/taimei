@@ -22,7 +22,7 @@ import {
   type TeamListStubSpy,
   teamListStubOf,
 } from "@/src/services/__tests__/request";
-import { type CheckMemberships, MembershipAnswer } from "../membership-answer";
+import { type CheckMemberships, MembershipCheck } from "../membership-answer";
 import { purgeDeparted } from "../purge-departed";
 import { sendErrorReportsTo } from "../report-error";
 
@@ -120,7 +120,7 @@ const readReplaceClearCountsOf = (companyId: string) => {
 };
 
 const answering =
-  (answers: Record<string, MembershipAnswer>): CheckMemberships =>
+  (answers: Record<string, MembershipCheck>): CheckMemberships =>
   async ({ companyId }) =>
     answers[companyId];
 
@@ -138,7 +138,7 @@ describe("purgeDeparted", () => {
       await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
         }),
         startedAt,
       });
@@ -159,7 +159,7 @@ describe("purgeDeparted", () => {
       const report = await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_ACTIVE]: MembershipAnswer.Active({
+          [COMPANY_ACTIVE]: MembershipCheck.Active({
             memberUserIds: ["u_stays"],
           }),
         }),
@@ -181,7 +181,7 @@ describe("purgeDeparted", () => {
       await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_NEW]: MembershipAnswer.Active({ memberUserIds: [] }),
+          [COMPANY_NEW]: MembershipCheck.Active({ memberUserIds: [] }),
         }),
         startedAt,
       });
@@ -197,10 +197,10 @@ describe("purgeDeparted", () => {
       const report = await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_UNREACHABLE]: MembershipAnswer.Unknown({
+          [COMPANY_UNREACHABLE]: MembershipCheck.Unknown({
             cause: new Error("taimei-auth unavailable"),
           }),
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
         }),
         startedAt,
       });
@@ -212,6 +212,34 @@ describe("purgeDeparted", () => {
       });
       expect(await assignedUserIds(tx, COMPANY_UNREACHABLE)).toEqual(["u_1"]);
       expect((await rowsOf(tx, COMPANY_GONE)).teams).toBe(0);
+    }));
+
+  it("auth ホストに記録の無い事業所 (NotFound) は、消さずに飛ばして 1 回報告し、ほかの事業所は消す", () =>
+    withRollback(async (tx) => {
+      const send = captureReports();
+      await seedTeam(tx, COMPANY_UNREACHABLE, ["u_1"]);
+      await seedTeam(tx, COMPANY_GONE, ["u_2"]);
+
+      const report = await purgeAsApp(tx, {
+        teamListOf,
+        checkMemberships: answering({
+          [COMPANY_UNREACHABLE]: MembershipCheck.NotFound(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
+        }),
+        startedAt,
+      });
+
+      expect(report).toEqual({
+        deletedCompanyIds: [COMPANY_GONE],
+        removedAssignments: 0,
+        skippedCompanyIds: [COMPANY_UNREACHABLE],
+      });
+      expect(await assignedUserIds(tx, COMPANY_UNREACHABLE)).toEqual(["u_1"]);
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          message: expect.stringContaining(COMPANY_UNREACHABLE),
+        }),
+      );
     }));
 
   it("SDK の事業所 id の形に合わない company_id の行は、その事業所だけを飛ばして 1 回報告し、ほかの事業所は消す", () =>
@@ -226,7 +254,7 @@ describe("purgeDeparted", () => {
       const report = await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
         }),
         startedAt,
       });
@@ -248,7 +276,7 @@ describe("purgeDeparted", () => {
       await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_UNREACHABLE]: MembershipAnswer.Unknown({ cause }),
+          [COMPANY_UNREACHABLE]: MembershipCheck.Unknown({ cause }),
         }),
         startedAt,
       });
@@ -270,8 +298,8 @@ describe("purgeDeparted", () => {
       await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
-          [COMPANY_OTHER]: MembershipAnswer.Active({ memberUserIds: ["u_2"] }),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
+          [COMPANY_OTHER]: MembershipCheck.Active({ memberUserIds: ["u_2"] }),
         }),
         startedAt,
       });
@@ -284,8 +312,8 @@ describe("purgeDeparted", () => {
       await seedTeam(tx, COMPANY_GONE, ["u_1"]);
       await seedTeam(tx, COMPANY_ACTIVE, ["u_stays", "u_left"]);
       const checkMemberships = answering({
-        [COMPANY_GONE]: MembershipAnswer.Deleted(),
-        [COMPANY_ACTIVE]: MembershipAnswer.Active({
+        [COMPANY_GONE]: MembershipCheck.Deleted(),
+        [COMPANY_ACTIVE]: MembershipCheck.Active({
           memberUserIds: ["u_stays"],
         }),
       });
@@ -323,7 +351,7 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
       await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
         }),
         startedAt,
       });
@@ -344,10 +372,10 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
       await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_ACTIVE]: MembershipAnswer.Active({
+          [COMPANY_ACTIVE]: MembershipCheck.Active({
             memberUserIds: ["u_stays"],
           }),
-          [COMPANY_UNCHANGED]: MembershipAnswer.Active({
+          [COMPANY_UNCHANGED]: MembershipCheck.Active({
             memberUserIds: ["u_stays"],
           }),
         }),
@@ -376,10 +404,10 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
       const report = await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_UNREACHABLE]: MembershipAnswer.Unknown({
+          [COMPANY_UNREACHABLE]: MembershipCheck.Unknown({
             cause: new Error("taimei-auth unavailable"),
           }),
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
         }),
         startedAt,
       });
@@ -402,8 +430,8 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
       const report = await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_GONE]: MembershipAnswer.Deleted(),
-          [COMPANY_ALSO_GONE]: MembershipAnswer.Deleted(),
+          [COMPANY_GONE]: MembershipCheck.Deleted(),
+          [COMPANY_ALSO_GONE]: MembershipCheck.Deleted(),
         }),
         startedAt,
       });
@@ -425,7 +453,7 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
       const report = await purgeAsApp(tx, {
         teamListOf,
         checkMemberships: answering({
-          [COMPANY_NEW]: MembershipAnswer.Active({ memberUserIds: [] }),
+          [COMPANY_NEW]: MembershipCheck.Active({ memberUserIds: [] }),
         }),
         startedAt,
       });
@@ -456,8 +484,8 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
           db: app,
           teamListOf,
           checkMemberships: answering({
-            [COMPANY_GONE]: MembershipAnswer.Deleted(),
-            [COMPANY_ALSO_GONE]: MembershipAnswer.Deleted(),
+            [COMPANY_GONE]: MembershipCheck.Deleted(),
+            [COMPANY_ALSO_GONE]: MembershipCheck.Deleted(),
           }),
           startedAt,
         });
@@ -485,8 +513,8 @@ describe("purgeDeparted が一覧を変えた事業所の DO の一覧", () => {
           db: app,
           teamListOf,
           checkMemberships: answering({
-            [COMPANY_GONE]: MembershipAnswer.Deleted(),
-            [COMPANY_ALSO_GONE]: MembershipAnswer.Deleted(),
+            [COMPANY_GONE]: MembershipCheck.Deleted(),
+            [COMPANY_ALSO_GONE]: MembershipCheck.Deleted(),
           }),
           startedAt,
         });

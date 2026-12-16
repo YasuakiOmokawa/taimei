@@ -24,10 +24,7 @@ import {
   type TeamDetail,
   teamSkillMatrix,
 } from "../skill-matrix";
-import {
-  MESSAGE_WITHOUT_MATRIX,
-  skillMatrixSectionView,
-} from "../skill-matrix-view";
+import { skillMatrixSectionView } from "../skill-matrix-view";
 import { submitFormView } from "../submit-form-view";
 
 const SUBMISSION_SLOTS = [
@@ -87,7 +84,7 @@ export type OutMessage = typeof OutMessage.Type;
 
 type LoadedTeam = Readonly<{
   team: TeamDetail;
-  members: ReadonlyArray<Member> | null;
+  members: ReadonlyArray<Member>;
 }>;
 
 type ViewInputs = Readonly<{
@@ -97,8 +94,6 @@ type ViewInputs = Readonly<{
   team: AsyncData.AsyncData<LoadedTeam, string>;
   teamsHref: string;
 }>;
-
-type KnownRoster = Exclude<Roster, { _tag: "MembersUnavailable" }>;
 
 export const init = (): Model => ({
   myLevelsForm: MyLevelsForm.init(),
@@ -513,28 +508,6 @@ const assignmentFooterView = (
   });
 };
 
-const knownAssignmentsView = (
-  model: Model,
-  roster: KnownRoster,
-  maybeManagement: Option.Option<Management>,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> => [
-  namedItemsOrMessageView(
-    Array.map(roster.assigned, ({ userId, name }) =>
-      assignedItemOf(model, userId, name, maybeManagement, h),
-    ),
-    "割り当てたメンバーがいません",
-    h,
-  ),
-  ...Option.match(maybeManagement, {
-    onNone: () => [],
-    onSome: (management) => [
-      ...departedAssignmentsView(model, roster.departedUserIds, management, h),
-      ...assignmentFooterView(model, roster.candidates, management, h),
-    ],
-  }),
-];
-
 const assignmentsSectionView = (
   model: Model,
   roster: Roster,
@@ -543,9 +516,27 @@ const assignmentsSectionView = (
 ): Html =>
   sectionView(
     { title: "割り当てたメンバー", description: "星取表の行になります" },
-    roster._tag === "MembersUnavailable"
-      ? [cardMessageView(MESSAGE_WITHOUT_MATRIX.MembersUnavailable, h)]
-      : knownAssignmentsView(model, roster, maybeManagement, h),
+    [
+      namedItemsOrMessageView(
+        Array.map(roster.assigned, ({ userId, name }) =>
+          assignedItemOf(model, userId, name, maybeManagement, h),
+        ),
+        "割り当てたメンバーがいません",
+        h,
+      ),
+      ...Option.match(maybeManagement, {
+        onNone: () => [],
+        onSome: (management) => [
+          ...departedAssignmentsView(
+            model,
+            roster.departedUserIds,
+            management,
+            h,
+          ),
+          ...assignmentFooterView(model, roster.candidates, management, h),
+        ],
+      }),
+    ],
     h,
   );
 

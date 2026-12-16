@@ -12,7 +12,13 @@
   "hyperdrive": [
     { "binding": "HYPERDRIVE", "id": "f35ce63d756548c082f5f82f93d84647" }
   ],
-  "services": [{ "binding": "AUTH", "service": "taimei-auth" }],
+  "services": [
+    {
+      "binding": "AUTH",
+      "service": "taimei-auth",
+      "entrypoint": "ConsumerEntrypoint"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

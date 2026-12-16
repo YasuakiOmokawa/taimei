@@ -4,13 +4,13 @@ import {
   buildAuthLoginUrl,
   buildCompanySignupUrl,
   buildMembersUrl,
-  type ListMembersResult,
-  type Member,
-  Result,
-  type SessionData,
-  type VerifyResult,
 } from "@taimei-code/auth-client";
-import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
+import type {
+  CompanyId,
+  Member,
+  Role,
+  SessionAnswer,
+} from "@taimei-code/auth-client/consumer-api";
 import { asc, eq } from "drizzle-orm";
 import { type Schema, SchemaAST } from "effect";
 import { HttpApi } from "effect/http-api";
@@ -47,7 +47,7 @@ import {
   SpaApi,
 } from "@/src/spa-contract";
 import { createApp, type Env } from "../app";
-import type { AuthGuard } from "../auth";
+import { SessionVerdict } from "../auth";
 
 const COMPANY_APP_A = fixtureCompanyId("app_a");
 const COMPANY_APP_B = fixtureCompanyId("app_b");
@@ -57,65 +57,41 @@ vi.mock("@/db/drizzle/client", async () => ({
 
 const ORIGIN = "http://app.example";
 const AUTH_URL = "https://auth.example";
-const COOKIE = { Cookie: "cookie-the-fake-guard-does-not-read" };
+const COOKIE = { Cookie: "cookie-the-fake-session-does-not-read" };
 
-type SessionOptions = Partial<Pick<SessionData, "companyId" | "role">> & {
-  createdAt?: string;
+type SessionOptions = {
+  readonly role?: Role;
+  readonly currentCompany?: SessionAnswer["currentCompany"];
+  readonly members?: readonly Member[];
+  readonly justSignedUp?: boolean;
 };
 
-const sessionData = ({
-  createdAt = "2026-10-10T00:00:00.000Z",
-  ...options
-}: SessionOptions = {}): SessionData => ({
-  user: {
-    id: "u_1",
-    name: "山田 花子",
-    email: "hanako@example.com",
-    emailVerified: true,
-    createdAt,
-    updatedAt: createdAt,
-  },
-  session: { id: "s_1", expiresAt: "2099-01-01T00:00:00.000Z", kind: "user" },
-  companyId: COMPANY_APP_A,
-  ...options,
-});
-
-const failure = (reason: Result) => ({ ok: false, reason }) as const;
-
-const guardOf = (
-  session: VerifyResult,
-  members: ListMembersResult = session.ok
-    ? { ok: true, data: { companyId: session.data.companyId, members: [] } }
-    : session,
-): AuthGuard => ({
-  getSession: async () => session,
-  listMembers: async () => members,
+const sessionAnswer = ({
+  role = "MEMBER",
+  currentCompany = { companyId: COMPANY_APP_A, role },
+  members = [],
+  justSignedUp = false,
+}: SessionOptions = {}): SessionAnswer => ({
+  user: { id: "u_1", name: "山田 花子" },
+  currentCompany,
+  members,
+  justSignedUp,
 });
 
 const signedIn = (options: SessionOptions = {}) =>
-  guardOf({ ok: true, data: sessionData(options) });
+  SessionVerdict.SignedIn({ answer: sessionAnswer(options) });
 
-const signedInAs = (role: SessionData["role"]) => signedIn({ role });
+const signedInAs = (role: Role) => signedIn({ role });
 
-const signedOut = () => guardOf(failure(Result.SESSION_NOT_FOUND));
+const signedOut = () => SessionVerdict.NotSignedIn();
 
-const sessionUncheckable = () => guardOf(failure(Result.UNSPECIFIED));
+const sessionUncheckable = () =>
+  SessionVerdict.Unverified({ cause: new Error("taimei-auth unavailable") });
 
 const signedInWithMembers = (
   members: readonly Member[],
   session: SessionOptions = {},
-) => {
-  const data = sessionData({ role: "MEMBER", ...session });
-  return guardOf(
-    { ok: true, data },
-    { ok: true, data: { companyId: data.companyId, members } },
-  );
-};
-
-const signedInWithMemberListFailure = (
-  reason: Result,
-  session: SessionOptions = {},
-) => guardOf({ ok: true, data: sessionData(session) }, failure(reason));
+) => signedIn({ ...session, members });
 
 let cacheNames: string[];
 let cacheStores: Map<string, TeamListStore>;
@@ -137,21 +113,21 @@ const baseEnv = (): Env => ({
 const requestApp = (
   url: string,
   init: RequestInit,
-  guard: AuthGuard,
+  session: SessionVerdict,
   env: Env = baseEnv(),
-) => createApp(() => guard).request(url, init, env);
+) => createApp(async () => session).request(url, init, env);
 
 const get = (
   path: string,
-  guard: AuthGuard,
+  session: SessionVerdict,
   headers: HeadersInit = COOKIE,
   env?: Env,
-) => requestApp(`${ORIGIN}${path}`, { headers }, guard, env);
+) => requestApp(`${ORIGIN}${path}`, { headers }, session, env);
 
 const sendSameOriginRequest = (
   method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
-  guard: AuthGuard,
+  session: SessionVerdict,
   body?: string,
   contentType = "application/json",
 ) =>
@@ -166,13 +142,13 @@ const sendSameOriginRequest = (
       },
       body,
     },
-    guard,
+    session,
   );
 
 const EVERY_PATH = "/*";
 const routes = [
   ...new Map(
-    createApp(signedOut).routes.map(({ method, path }) => [
+    createApp(async () => signedOut()).routes.map(({ method, path }) => [
       `${method} ${path}`,
       { method, path },
     ]),
@@ -206,7 +182,7 @@ describe("/api の session", () => {
   it("事業所の無い session は 401", async () => {
     const response = await get(
       "/api/teams",
-      signedIn({ companyId: undefined }),
+      signedIn({ currentCompany: null }),
     );
 
     expect(response.status).toBe(401);
@@ -221,42 +197,34 @@ describe("/api の session", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("session の事業所 id が SDK の事業所 id の形に合わないと 500 で、1 回報告する (401 にするとログインし直しても同じ session で 401 が繰り返す)", async () => {
-    const response = await get(
-      "/api/teams",
-      signedIn({ companyId: COMPANY_APP_A.slice(0, -1) }),
-    );
-
-    expect(response.status).toBe(500);
-    expect(consoleError).toHaveBeenCalledOnce();
-  });
-
-  it("taimei-auth で session を確かめられない (UNSPECIFIED) と 401 で、1 回報告する", async () => {
+  it("taimei-auth で session を確かめられない (NotSignedIn 以外の失敗) と 401 で、原因を cause に持つ Error で 1 回報告する", async () => {
     const response = await get("/api/teams", sessionUncheckable());
 
     expect(response.status).toBe(401);
     expect(consoleError).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         message: "taimei-auth で session を確かめられなかった",
+        cause: new Error("taimei-auth unavailable"),
       }),
     );
     expect(consoleError.mock.calls[0][0]).toBeInstanceOf(Error);
   });
 
-  it("要求ごとに guard を 1 回だけ作り、env と要求の Cookie を渡す", async () => {
+  it("要求ごとに auth ホストへ session を 1 回だけ問い合わせ、env と要求の Cookie header をそのまま渡す", async () => {
     const env = baseEnv();
-    const guardOfRequest = vi.fn(
-      (_env: Env, _cookieHeader: string | undefined) => signedInWithMembers([]),
+    const sessionOf = vi.fn(
+      async (_env: Env, _cookieHeader: string | undefined) =>
+        signedInWithMembers([]),
     );
 
-    const response = await createApp(guardOfRequest).request(
+    const response = await createApp(sessionOf).request(
       `${ORIGIN}/api/members`,
       { headers: COOKIE },
       env,
     );
 
     expect(response.status).toBe(200);
-    expect(guardOfRequest).toHaveBeenCalledExactlyOnceWith(env, COOKIE.Cookie);
+    expect(sessionOf).toHaveBeenCalledExactlyOnceWith(env, COOKIE.Cookie);
   });
 });
 
@@ -672,12 +640,12 @@ describe("チーム一覧の DO", () => {
   it("星取表・自分の情報・メンバー一覧は DO を呼ばない", () =>
     withRollbackDb(async (tx) => {
       const { teamId } = await seedAssignedTeam(tx);
-      const guard = signedIn();
+      const session = signedIn();
 
       const statuses = [
-        (await get(`/api/teams/${teamId}`, guard)).status,
-        (await get("/api/me", guard)).status,
-        (await get("/api/members", guard)).status,
+        (await get(`/api/teams/${teamId}`, session)).status,
+        (await get("/api/me", session)).status,
+        (await get("/api/members", session)).status,
       ];
 
       expect(statuses).toEqual([200, 200, 200]);
@@ -687,17 +655,17 @@ describe("チーム一覧の DO", () => {
   it("一覧を DO に置いた後にレベルを保存しても、次の一覧は DB を読まない", () =>
     withRollbackDb(async (tx) => {
       const { teamId, skillId } = await seedAssignedTeam(tx);
-      const guard = signedInAs("MEMBER");
-      await get("/api/teams", guard);
+      const session = signedInAs("MEMBER");
+      await get("/api/teams", session);
       const saved = await sendSameOriginRequest(
         "PUT",
         `/api/teams/${teamId}/my-levels`,
-        guard,
+        session,
         JSON.stringify({ levels: [{ skillId, level: 3, wantsToLearn: true }] }),
       );
       const db = spyOnDb();
 
-      const response = await get("/api/teams", guard);
+      const response = await get("/api/teams", session);
 
       expect(saved.status).toBe(200);
       expect(await listedNames(response)).toEqual(["開発"]);
@@ -706,17 +674,17 @@ describe("チーム一覧の DO", () => {
 
   it("一覧を DO に置いた後に管理者がチームを作ると、次の一覧は DB を読まずに新しいチームを含む", () =>
     withRollbackDb(async () => {
-      const guard = signedInAs("OWNER");
-      await get("/api/teams", guard);
+      const session = signedInAs("OWNER");
+      await get("/api/teams", session);
       const created = await sendSameOriginRequest(
         "POST",
         "/api/teams",
-        guard,
+        session,
         JSON.stringify({ name: "新しいチーム" }),
       );
       const db = spyOnDb();
 
-      const response = await get("/api/teams", guard);
+      const response = await get("/api/teams", session);
 
       expect(created.status).toBe(200);
       expect(await listedNames(response)).toContain("新しいチーム");
@@ -862,40 +830,6 @@ describe("GET /api/teams/:teamId", () => {
       expect(consoleError).not.toHaveBeenCalled();
     }));
 
-  it("メンバー一覧が取れなくてもチームを返し、一覧は null にして 1 回報告する", () =>
-    withRollbackDb(async (tx) => {
-      const { teamId } = await seedTeamPage(tx);
-
-      const response = await get(
-        `/api/teams/${teamId}`,
-        signedInWithMemberListFailure(Result.UNSPECIFIED),
-      );
-
-      expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({
-        team: { id: teamId },
-        members: null,
-      });
-      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          message: "listMembers failed: UNSPECIFIED",
-        }),
-      );
-    }));
-
-  it("メンバー一覧が session の失敗を返すと 401 で、報告しない", () =>
-    withRollbackDb(async (tx) => {
-      const { teamId } = await seedTeamPage(tx);
-
-      const response = await get(
-        `/api/teams/${teamId}`,
-        signedInWithMemberListFailure(Result.SESSION_NOT_FOUND),
-      );
-
-      expect(response.status).toBe(401);
-      expect(consoleError).not.toHaveBeenCalled();
-    }));
-
   it("UUID でない id は文を流さずに 404", () =>
     withRollbackDb(async () => {
       const db = spyOnDb();
@@ -923,13 +857,13 @@ describe("PUT /api/teams/:teamId/my-levels", () => {
   const putMyLevels = (
     teamId: string,
     body: string,
-    guard: AuthGuard,
+    session: SessionVerdict,
     contentType = "application/json",
   ) =>
     sendSameOriginRequest(
       "PUT",
       `/api/teams/${teamId}/my-levels`,
-      guard,
+      session,
       body,
       contentType,
     );
@@ -1308,8 +1242,8 @@ describe("PATCH /api/teams/:teamId", () => {
 });
 
 describe("DELETE /api/teams/:teamId", () => {
-  const deleteTeam = (teamId: string, guard: AuthGuard) =>
-    sendSameOriginRequest("DELETE", `/api/teams/${teamId}`, guard);
+  const deleteTeam = (teamId: string, session: SessionVerdict) =>
+    sendSameOriginRequest("DELETE", `/api/teams/${teamId}`, session);
 
   const seedTeamWithSkillAssignmentAndLevel = async (
     tx: TestDb,
@@ -1385,11 +1319,11 @@ const skillNamesOf = async (tx: TestDb, teamId: TeamId) =>
   ).map((row) => row.name);
 
 describe("POST /api/teams/:teamId/skills", () => {
-  const addSkill = (teamId: string, guard: AuthGuard, body: unknown) =>
+  const addSkill = (teamId: string, session: SessionVerdict, body: unknown) =>
     sendSameOriginRequest(
       "POST",
       `/api/teams/${teamId}/skills`,
-      guard,
+      session,
       JSON.stringify(body),
     );
 
@@ -1464,8 +1398,8 @@ describe("POST /api/teams/:teamId/skills", () => {
 });
 
 describe("DELETE /api/skills/:skillId", () => {
-  const removeSkill = (skillId: string, guard: AuthGuard) =>
-    sendSameOriginRequest("DELETE", `/api/skills/${skillId}`, guard);
+  const removeSkill = (skillId: string, session: SessionVerdict) =>
+    sendSameOriginRequest("DELETE", `/api/skills/${skillId}`, session);
 
   it("管理者はスキルを消し、そのスキルの記入も消え、同じチームの別のスキルは残る", () =>
     withRollbackDb(async (tx) => {
@@ -1531,11 +1465,11 @@ const companyMember = (userId: string): Member => ({
 });
 
 describe("PUT /api/teams/:teamId/assignments/:userId", () => {
-  const assign = (teamId: string, userId: string, guard: AuthGuard) =>
+  const assign = (teamId: string, userId: string, session: SessionVerdict) =>
     sendSameOriginRequest(
       "PUT",
       `/api/teams/${teamId}/assignments/${userId}`,
-      guard,
+      session,
     );
 
   it("管理者は事業所のメンバーを割り当て、200 の {} を返す", () =>
@@ -1608,54 +1542,14 @@ describe("PUT /api/teams/:teamId/assignments/:userId", () => {
         expect(consoleError).not.toHaveBeenCalled();
       }),
   );
-
-  it("メンバー一覧が session の失敗を返すと 401 で、割り当てず報告しない", () =>
-    withRollbackDb(async (tx) => {
-      const teamId = await seedTeam(tx, COMPANY_APP_A, "開発");
-
-      const response = await assign(
-        teamId,
-        "u_2",
-        signedInWithMemberListFailure(Result.SESSION_NOT_FOUND, {
-          role: "ADMIN",
-        }),
-      );
-
-      expect(response.status).toBe(401);
-      expect(await failureBodyOf(response)).toEqual(
-        expectedFailureBody("Unauthenticated"),
-      );
-      expect(await assignedUserIdsOf(tx, teamId)).toEqual([]);
-      expect(consoleError).not.toHaveBeenCalled();
-    }));
-
-  it("メンバー一覧が取れないと 500 で本文を返さず、割り当てず listMembers failed を 1 回報告する", () =>
-    withRollbackDb(async (tx) => {
-      const teamId = await seedTeam(tx, COMPANY_APP_A, "開発");
-
-      const response = await assign(
-        teamId,
-        "u_2",
-        signedInWithMemberListFailure(Result.UNSPECIFIED, { role: "ADMIN" }),
-      );
-
-      expect(response.status).toBe(500);
-      expect(await response.text()).toBe("");
-      expect(await assignedUserIdsOf(tx, teamId)).toEqual([]);
-      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          message: "listMembers failed: UNSPECIFIED",
-        }),
-      );
-    }));
 });
 
 describe("DELETE /api/teams/:teamId/assignments/:userId", () => {
-  const unassign = (teamId: string, userId: string, guard: AuthGuard) =>
+  const unassign = (teamId: string, userId: string, session: SessionVerdict) =>
     sendSameOriginRequest(
       "DELETE",
       `/api/teams/${teamId}/assignments/${userId}`,
-      guard,
+      session,
     );
 
   it("管理者は割り当てを外し、その人の記入も消え、同じチームの別の人の割り当ては残る", () =>
@@ -1739,61 +1633,24 @@ describe("GET /api/members", () => {
     expect((await response.json()).members[0].name).toBe(shown);
   });
 
-  it("SDK が知らない role の人には role を載せない", async () => {
+  it("管理者でない MEMBER の session にも一覧を返す (taimei-auth は事業所のメンバーなら誰にでも返す)", async () => {
     const response = await get(
       "/api/members",
-      signedInWithMembers([
-        {
-          userId: "u_2",
-          name: "山田",
-          email: "taro@example.com",
-          role: undefined,
-        },
-      ]),
+      signedInWithMembers(
+        [
+          {
+            userId: "u_2",
+            name: "山田",
+            email: "taro@example.com",
+            role: "ADMIN",
+          },
+        ],
+        { role: "MEMBER" },
+      ),
     );
 
-    expect((await response.json()).members[0]).not.toHaveProperty("role");
-  });
-
-  it.each([
-    ["role の無い", undefined],
-    ["MEMBER の", "MEMBER"],
-  ] as const)(
-    "%s session にも一覧を返す (taimei-auth は事業所のメンバーなら誰にでも返す)",
-    async (_, role) => {
-      const response = await get(
-        "/api/members",
-        signedInWithMembers(
-          [
-            {
-              userId: "u_2",
-              name: "山田",
-              email: "taro@example.com",
-              role: "ADMIN",
-            },
-          ],
-          { role },
-        ),
-      );
-
-      expect(response.status).toBe(200);
-      expect((await response.json()).members).toHaveLength(1);
-    },
-  );
-
-  it("一覧が取れないと 500 で本文を返さず、1 回報告する", async () => {
-    const response = await get(
-      "/api/members",
-      signedInWithMemberListFailure(Result.UNSPECIFIED),
-    );
-
-    expect(response.status).toBe(500);
-    expect(await response.text()).toBe("");
-    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        message: "listMembers failed: UNSPECIFIED",
-      }),
-    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).members).toHaveLength(1);
   });
 
   describe("契約の success の schema で encode できない一覧", () => {
@@ -1825,24 +1682,12 @@ describe("GET /api/members", () => {
       expect(send).toHaveBeenCalledExactlyOnceWith(encodeFailureOfEmail);
     });
   });
-
-  it("一覧が session の失敗を返すと 401 で、報告しない", async () => {
-    const response = await get(
-      "/api/members",
-      signedInWithMemberListFailure(Result.SESSION_NOT_FOUND),
-    );
-
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ _tag: "Unauthenticated" });
-    expect(consoleError).not.toHaveBeenCalled();
-  });
 });
 
 describe("GET /api/me", () => {
   it.each([
     ["ADMIN", true],
     ["MEMBER", false],
-    [undefined, false],
   ] as const)(
     "role %s の canManage は %s で、user id・名前・canManage だけを返す",
     async (role, canManage) => {
@@ -2023,7 +1868,7 @@ describe("/auth の着地", () => {
   );
 
   it.each(["/auth/after-signin", "/auth/after-signup"])(
-    "%s で session を確かめられない (UNSPECIFIED) と、1 回報告する",
+    "%s で session を確かめられない (NotSignedIn 以外の失敗) と、1 回報告する",
     async (path) => {
       await get(path, sessionUncheckable());
 
@@ -2047,7 +1892,7 @@ describe("/auth の着地", () => {
   it("事業所の無い after-signin は事業所の登録へ", async () => {
     const response = await get(
       "/auth/after-signin?callbackUrl=/dashboard/teams",
-      signedIn({ companyId: undefined }),
+      signedIn({ currentCompany: null }),
     );
 
     expect(response.status).toBe(302);
@@ -2094,16 +1939,16 @@ describe("/auth の着地", () => {
     );
   });
 
-  it("作ったばかりの user (isJustSignedUp) の after-signup は /dashboard へ", async () => {
+  it("作ったばかりの user (応答の justSignedUp が true) の after-signup は /dashboard へ", async () => {
     const response = await get(
       "/auth/after-signup",
-      signedIn({ createdAt: new Date().toISOString() }),
+      signedIn({ justSignedUp: true }),
     );
 
     expect(response.headers.get("Location")).toBe(`${ORIGIN}/dashboard`);
   });
 
-  it("作ってから Magic Link の有効期限を過ぎた user (isJustSignedUp でない) の after-signup は signup_already_completed", async () => {
+  it("作ったばかりでない user (応答の justSignedUp が false) の after-signup は signup_already_completed", async () => {
     const response = await get("/auth/after-signup", signedIn());
 
     expect(response.headers.get("Location")).toBe(

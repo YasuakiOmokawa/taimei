@@ -16,18 +16,7 @@ export class DbUnavailable extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
-export class MemberListError extends Schema.TaggedError<
-  MemberListError,
-  { readonly brand: unique symbol }
->()("MemberListError", {
-  cause: Schema.Defect(),
-}) {}
-
-const UnexpectedFailure = Schema.Union([
-  MemberListError,
-  TeamServiceError,
-  DbUnavailable,
-]);
+const UnexpectedFailure = Schema.Union([TeamServiceError, DbUnavailable]);
 export type UnexpectedFailure = typeof UnexpectedFailure.Type;
 
 export const isUnexpectedFailure = Schema.is(UnexpectedFailure);
@@ -39,8 +28,6 @@ export type TeamFailure =
 
 export const defectOf = (failure: UnexpectedFailure): unknown =>
   Match.valueTags(failure, {
-    MemberListError: ({ cause }) =>
-      new Error(`listMembers failed: ${String(cause)}`, { cause }),
     TeamServiceError: ({ cause }) => cause,
     DbUnavailable: ({ cause }) => cause,
   });

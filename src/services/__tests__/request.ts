@@ -1,5 +1,4 @@
-import type { Role } from "@taimei-code/auth-client";
-import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
+import type { CompanyId, Role } from "@taimei-code/auth-client/consumer-api";
 import { Effect, Result } from "effect";
 import { onTestFinished, vi } from "vitest";
 import { sendErrorReportsTo } from "@/src/lib/report-error";
@@ -13,7 +12,7 @@ import { sqliteStorage } from "./sqlite-storage";
 export type Actor = {
   companyId: CompanyId;
   userId: string;
-  role: Role | undefined;
+  role: Role;
 };
 
 export const ADMIN: Actor = {
@@ -25,11 +24,6 @@ export const MEMBER: Actor = {
   companyId: COMPANY_A,
   userId: "u_m",
   role: "MEMBER",
-};
-export const NO_ROLE: Actor = {
-  companyId: COMPANY_A,
-  userId: "u_m",
-  role: undefined,
 };
 
 export const failureTag = <A, E extends { _tag: string }>(

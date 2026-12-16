@@ -1,30 +1,25 @@
 import {
-  type ConnectTransportOptions,
-  createConnectTransport,
-} from "@connectrpc/connect-web";
-import {
-  AUTH_RPC_PATH,
   buildAccountUrl,
   buildAuthErrorUrl,
   buildAuthLoginUrl,
   buildCompanySignupUrl,
   buildMembersUrl,
-  CompanyActivationStatus,
-  createAuthClient,
-  createAuthGuard,
-  createServiceKeyInterceptor,
-  extractSessionTokenFromCookieHeader,
-  isJustSignedUp,
-  type ListMembersResult,
-  type SessionData,
-  type VerifyResult,
 } from "@taimei-code/auth-client";
-import { CompanyId } from "@taimei-code/auth-client/consumer-api";
+import {
+  type CompanyId,
+  ConsumerApi,
+  MAX_CHECKED_USER_IDS,
+  type SessionAnswer,
+} from "@taimei-code/auth-client/consumer-api";
+import { Array as Arr, Data, Duration, Effect } from "effect";
+// biome-ignore lint/style/noRestrictedImports: auth ホストへの契約の client を作るのは src/auth.ts だけ
+import { FetchHttpClient } from "effect/http";
+import { HttpApiClient } from "effect/http-api";
 import {
   type CheckMemberships,
-  MembershipAnswer,
+  MembershipCheck,
+  mergeMembershipChecks,
 } from "@/src/lib/membership-answer";
-import { CompanyMembers } from "@/src/services/company-members-service";
 import type { CompanyTeamList } from "@/src/services/company-team-list";
 import type { RequestSession } from "@/src/services/request-session";
 
@@ -35,99 +30,94 @@ export type AuthEnv = {
   readonly AUTH_SERVICE_KEY?: string;
 };
 
-const AUTH_RPC_TIMEOUT_MS = 10_000;
+const AUTH_TIMEOUT = Duration.seconds(10);
 const SERVICE_BINDING_UNUSED_ORIGIN = "https://taimei-auth";
 
-export const authTransportOptionsOf = (env: AuthEnv) => {
-  const sendToTaimeiAuth: typeof fetch = env.AUTH_SERVICE_URL
+const fetchToAuthOf = (env: AuthEnv): typeof fetch =>
+  env.AUTH_SERVICE_URL
     ? (input, init) => fetch(input, init)
     : (input, init) => env.AUTH.fetch(input, init);
-  return {
-    baseUrl: `${env.AUTH_SERVICE_URL ?? SERVICE_BINDING_UNUSED_ORIGIN}${AUTH_RPC_PATH}`,
-    fetch: (input, init) =>
-      sendToTaimeiAuth(input, { ...init, redirect: "manual" }),
-    defaultTimeoutMs: AUTH_RPC_TIMEOUT_MS,
-    interceptors: env.AUTH_SERVICE_KEY
-      ? [createServiceKeyInterceptor(env.AUTH_SERVICE_KEY)]
-      : [],
-  } satisfies ConnectTransportOptions;
-};
 
-const authClientOf = (env: AuthEnv) =>
-  createAuthClient({
-    transport: createConnectTransport(authTransportOptionsOf(env)),
-  });
-
-export const membershipAnswerOf = ({
-  companyActivationStatus,
-  memberUserIds,
-}: {
-  readonly companyActivationStatus: CompanyActivationStatus;
-  readonly memberUserIds: readonly string[];
-}) => {
-  if (companyActivationStatus === CompanyActivationStatus.ACTIVE)
-    return MembershipAnswer.Active({ memberUserIds });
-  if (companyActivationStatus === CompanyActivationStatus.DELETED)
-    return MembershipAnswer.Deleted();
-  return MembershipAnswer.Unknown({
-    cause: new Error(
-      `companyActivationStatus: ${CompanyActivationStatus[companyActivationStatus] ?? companyActivationStatus}`,
+const consumerApiOf = (env: AuthEnv) =>
+  Effect.runSync(
+    HttpApiClient.make(ConsumerApi, {
+      baseUrl: env.AUTH_SERVICE_URL ?? SERVICE_BINDING_UNUSED_ORIGIN,
+    }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.provideService(FetchHttpClient.Fetch, fetchToAuthOf(env)),
+      Effect.provideService(FetchHttpClient.RequestInit, {
+        redirect: "manual",
+      }),
     ),
-  });
-};
+  ).consumer;
 
-export const checkMembershipsOf = (env: AuthEnv): CheckMemberships => {
-  const { companyService } = authClientOf(env);
-  return (request) =>
-    companyService
-      .checkMemberships(request)
-      .then(membershipAnswerOf, (cause: unknown) =>
-        MembershipAnswer.Unknown({ cause }),
-      );
-};
+export type SessionVerdict = Data.TaggedEnum<{
+  SignedIn: { readonly answer: SessionAnswer };
+  NotSignedIn: {};
+  Unverified: { readonly cause: unknown };
+}>;
+export const SessionVerdict = Data.taggedEnum<SessionVerdict>();
 
-export const once = <Args extends readonly unknown[], R>(
-  fn: (...args: Args) => R,
-) => {
-  let called: { readonly value: R } | undefined;
-  return (...args: Args) => {
-    called ??= { value: fn(...args) };
-    return called.value;
-  };
-};
-
-export type AuthGuard = Pick<
-  ReturnType<typeof createAuthGuard>,
-  "getSession" | "listMembers"
->;
-
-export const authGuardOf = (
+export const sessionOf = (
   env: AuthEnv,
   cookieHeader: string | undefined,
-): AuthGuard =>
-  createAuthGuard({
-    client: authClientOf(env),
-    getSessionToken: async () =>
-      extractSessionTokenFromCookieHeader(cookieHeader ?? ""),
-    cache: once,
-  });
+): Promise<SessionVerdict> =>
+  cookieHeader === undefined
+    ? Promise.resolve(SessionVerdict.NotSignedIn())
+    : consumerApiOf(env)
+        .session({ headers: { cookie: cookieHeader } })
+        .pipe(
+          Effect.timeout(AUTH_TIMEOUT),
+          Effect.map((answer) => SessionVerdict.SignedIn({ answer })),
+          Effect.catchTag("NotSignedIn", () =>
+            Effect.succeed(SessionVerdict.NotSignedIn()),
+          ),
+          Effect.catch((cause) =>
+            Effect.succeed(SessionVerdict.Unverified({ cause })),
+          ),
+          Effect.runPromise,
+        );
+
+const userIdChunksOf = (
+  userIds: readonly string[],
+): Arr.NonEmptyReadonlyArray<readonly string[]> =>
+  Arr.isReadonlyArrayNonEmpty(userIds)
+    ? Arr.chunksOf(userIds, MAX_CHECKED_USER_IDS)
+    : [[]];
+
+export const checkMembershipsOf = (env: AuthEnv): CheckMemberships => {
+  const consumer = consumerApiOf(env);
+  return ({ companyId, userIds }) =>
+    Effect.forEach(userIdChunksOf(userIds), (chunk) =>
+      consumer
+        .checkMemberships({ payload: { companyId, userIds: chunk } })
+        .pipe(Effect.timeout(AUTH_TIMEOUT)),
+    ).pipe(
+      Effect.map((answers) => {
+        const checks: readonly MembershipCheck[] = answers;
+        return checks.reduce(mergeMembershipChecks);
+      }),
+      Effect.catch((cause) =>
+        Effect.succeed(MembershipCheck.Unknown({ cause })),
+      ),
+      Effect.runPromise,
+    );
+};
 
 export const requestSessionOf = (
-  { companyId, user, role }: SessionData,
-  listMembers: () => Promise<ListMembersResult>,
+  { user, currentCompany, members }: SessionAnswer,
   companyTeamListOf: (companyId: CompanyId) => CompanyTeamList["Service"],
-): RequestSession | undefined => {
-  if (!companyId) return undefined;
-  const id = CompanyId.make(companyId);
-  return {
-    companyId: id,
-    userId: user.id,
-    userName: user.name,
-    role,
-    companyMembers: CompanyMembers.fromListMembers(listMembers),
-    companyTeamListOf,
-  };
-};
+): RequestSession | undefined =>
+  currentCompany
+    ? {
+        companyId: currentCompany.companyId,
+        userId: user.id,
+        userName: user.name,
+        role: currentCompany.role,
+        companyMembers: members,
+        companyTeamListOf,
+      }
+    : undefined;
 
 const DEFAULT_LANDING_PATH = "/dashboard";
 
@@ -171,14 +161,14 @@ export const inviteMembersLocation = (authUrl: string, origin: string) =>
   });
 
 export const afterSignInLocation = (
-  result: VerifyResult,
+  verdict: SessionVerdict,
   authUrl: string,
   origin: string,
   callbackPath = DEFAULT_LANDING_PATH,
 ) => {
-  if (!result.ok) return signInFailedLocation(authUrl);
+  if (verdict._tag !== "SignedIn") return signInFailedLocation(authUrl);
   const landing = new URL(callbackPath, origin).toString();
-  if (!result.data.companyId)
+  if (!verdict.answer.currentCompany)
     return buildCompanySignupUrl({
       authBaseUrl: authUrl,
       service: SERVICE_NAME,
@@ -188,12 +178,12 @@ export const afterSignInLocation = (
 };
 
 export const afterSignUpLocation = (
-  result: VerifyResult,
+  verdict: SessionVerdict,
   authUrl: string,
   origin: string,
 ) => {
-  if (!result.ok) return signInFailedLocation(authUrl);
-  if (!isJustSignedUp(result.data))
+  if (verdict._tag !== "SignedIn") return signInFailedLocation(authUrl);
+  if (!verdict.answer.justSignedUp)
     return buildAuthErrorUrl({
       authBaseUrl: authUrl,
       reason: "signup_already_completed",

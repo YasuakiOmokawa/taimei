@@ -24,7 +24,7 @@ const MEMBERS = [
   { name: "山田 花子", email: "hanako@example.com", role: "OWNER" },
   { name: "佐藤 次郎", email: "jiro@example.com", role: "ADMIN" },
   { name: "鈴木 三郎", email: "saburo@example.com", role: "MEMBER" },
-  { name: "田中 四郎", email: "shiro@example.com" },
+  { name: "田中 四郎", email: "shiro@example.com", role: "MEMBER" },
 ] as const;
 
 const LOADED: ShownMembers = AsyncData.Success({ data: { members: MEMBERS } });
@@ -76,14 +76,13 @@ describe("メンバーの page", () => {
     );
   });
 
-  it("役割は taimei-auth の画面と同じ表示名で描き、役割の無い人は「—」と描く", () => {
+  it("役割は taimei-auth の画面と同じ表示名で描く", () => {
     scene(
       page,
       given(LOADED),
       expect(roleCellOf(0)).toHaveText("オーナー"),
       expect(roleCellOf(1)).toHaveText("管理者"),
       expect(roleCellOf(2)).toHaveText("メンバー"),
-      expect(roleCellOf(3)).toHaveText("—"),
     );
   });
 

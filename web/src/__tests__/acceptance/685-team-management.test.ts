@@ -96,7 +96,7 @@ const TEAM_B_PAGE: TeamPage = {
 
 const withTeam = (
   team: Partial<TeamPage["team"]>,
-  members: TeamPage["members"] | null = TEAM_A_PAGE.members,
+  members: TeamPage["members"] = TEAM_A_PAGE.members,
 ) => ({ team: { ...TEAM_A_PAGE.team, ...team }, members });
 
 const DONE = {};
@@ -590,16 +590,6 @@ describe("一覧の表示と、管理の部品の有無", () => {
 
     const withoutDeparted = await openAsManager();
     withoutDeparted.shows(expectInScene(departedHeading).not.toExist());
-  });
-
-  it("AC-009 メンバー一覧が取れないと、その旨を 2 か所に描き、管理者にも select と「を外す」を描かない", async () => {
-    const dashboard = await openAsManager(withTeam({}, null));
-
-    dashboard.shows(
-      expectAll(all.text("メンバー一覧を取得できませんでした")).toHaveCount(2),
-      expectInScene(assigneeSelect).not.toExist(),
-      expectAll(allButtonsNamed(/を外す$/)).toHaveCount(0),
-    );
   });
 });
 

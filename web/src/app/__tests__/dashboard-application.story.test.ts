@@ -657,7 +657,7 @@ describe("更新が変えたものを cache に反映する", () => {
               },
             ],
           },
-          members: null,
+          members: teamPageWithMyLevel(1).members,
         }),
       }),
     );

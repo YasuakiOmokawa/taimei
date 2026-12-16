@@ -88,7 +88,7 @@ const TEAM_B_PAGE = {
 const withTeam = (
   page: typeof TEAM_A_PAGE,
   team: Partial<typeof TEAM_A_PAGE.team>,
-  members: typeof TEAM_A_PAGE.members | null = page.members,
+  members: typeof TEAM_A_PAGE.members = page.members,
 ) => ({ team: { ...page.team, ...team }, members });
 
 const SAVED = {};
@@ -474,23 +474,6 @@ describe("チームの page の表示", () => {
       expectInScene(selector("p.text-xs.text-muted-foreground")).toHaveText(
         "◎ 教えられる○ 一人でできる△ 支援があればできる空欄 未経験— 未記入学 学びたい偏り 一人でできる以上の人が 1 人以下",
       ),
-    );
-  });
-
-  it("AC-006 メンバー一覧が取れないと、星取表の section に「メンバー一覧を取得できませんでした」を描き、表を描かない", async () => {
-    const api = stubApi(ME);
-    const dashboard = await openTeam(
-      api,
-      TEAM_A_ID,
-      withTeam(TEAM_A_PAGE, {}, null),
-    );
-
-    dashboard.shows(
-      expectInScene(matrixHeading).toExist(),
-      expectInScene(selector("main")).toContainText(
-        "メンバー一覧を取得できませんでした",
-      ),
-      expectAll(tables).toHaveCount(0),
     );
   });
 
