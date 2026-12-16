@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { servingVersionIds, workerMismatches } from "../check-worker";
 
 const settings = (
-  bindings: { name: string; type: string }[],
+  bindings: { name: string; type: string; entrypoint?: string | null }[],
   overrides: { workersDev?: boolean; observability?: boolean } = {},
 ) => ({ bindings, workersDev: false, observability: true, ...overrides });
 
@@ -39,6 +39,28 @@ describe("Worker の今の設定と定義の期待を比べる", () => {
       "SENTRY_DSN (secret_text) is declared but not live",
     ]);
   });
+
+  it.each([
+    ["entrypoint の無い", { name: "AUTH", type: "service", entrypoint: null }],
+    [
+      "別の entrypoint を指す",
+      { name: "AUTH", type: "service", entrypoint: "Default" },
+    ],
+  ])(
+    "%s auth の service binding を、宣言した ConsumerEntrypoint との差として報告する (auth ホストの default の入口は契約に応えず、全ての要求が 401 になる)",
+    (_, live) => {
+      expect(
+        workerMismatches(
+          settings([live]),
+          settings([
+            { name: "AUTH", type: "service", entrypoint: "ConsumerEntrypoint" },
+          ]),
+        ),
+      ).toContain(
+        "AUTH (service → ConsumerEntrypoint) is declared but not live",
+      );
+    },
+  );
 
   it("workers.dev と observability の違いを報告する", () => {
     expect(

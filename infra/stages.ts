@@ -169,7 +169,11 @@ export const stageOutputs = (stage: StageConfig) =>
     `entry=${entryOf(stage)}`,
   ].join("\n");
 
-export type WorkerBinding = { readonly name: string; readonly type: string };
+export type WorkerBinding = {
+  readonly name: string;
+  readonly type: string;
+  readonly entrypoint?: string | null;
+};
 
 export const boundSecretsOf = ({ secrets }: StageConfig) =>
   envBindingsOf("secret").filter((name) => secrets.bound[name]);
@@ -178,7 +182,11 @@ const expectedBindings = (stage: StageConfig): WorkerBinding[] => [
   { name: "ASSETS", type: "assets" },
   ...Object.entries(ENV_BINDINGS)
     .filter(([, kind]) => kind !== "secret" && kind !== "local_only")
-    .map(([name, type]) => ({ name, type })),
+    .map(([name, type]) =>
+      name === AUTH_SERVICE_BINDING
+        ? { name, type, entrypoint: stage.authEntrypoint }
+        : { name, type },
+    ),
   ...boundSecretsOf(stage).map((name) => ({
     name,
     type: secretTypeOf(stage),

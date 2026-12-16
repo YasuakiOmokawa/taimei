@@ -86,7 +86,7 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
     { name: "HYPERDRIVE", type: "hyperdrive" },
     { name: "COMPANY_TEAM_LIST", type: "durable_object_namespace" },
     { name: "CF_VERSION_METADATA", type: "version_metadata" },
-    { name: "AUTH", type: "service" },
+    { name: "AUTH", type: "service", entrypoint: "ConsumerEntrypoint" },
     { name: "AUTH_URL", type: "plain_text" },
   ];
 

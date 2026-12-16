@@ -167,6 +167,23 @@ describe("drift の検出が期待する Worker の設定", () => {
       ]),
     );
 
+  it.each(["staging", "production"] as const)(
+    "%s の auth の service binding は、wrangler.jsonc の entrypoint を指すことまで比べる",
+    (stage) => {
+      expect(
+        expectedWorkerSettings(STAGES[stage]).bindings.find(
+          ({ name }) => name === "AUTH",
+        ),
+      ).toEqual({
+        name: "AUTH",
+        type: "service",
+        entrypoint: production.services.find(
+          ({ binding }) => binding === "AUTH",
+        )?.entrypoint,
+      });
+    },
+  );
+
   it("本番は custom domain だけで出し、workers.dev を無効にする", () => {
     expect(expectedWorkerSettings(STAGES.production).workersDev).toBe(false);
   });
