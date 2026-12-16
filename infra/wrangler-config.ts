@@ -21,12 +21,18 @@ const WorkerRuntime = Schema.Struct({
   triggers: Schema.Struct({ crons: Schema.Array(Schema.String) }),
 });
 
+const AuthHostConsumerEntrypoint = Schema.Literal("ConsumerEntrypoint");
+
 const WranglerConfig = Schema.Struct({
   ...WorkerRuntime.fields,
   name: Schema.String,
   main: Schema.String.pipe(Schema.brand("ProductionEntry")),
   services: Schema.Array(
-    Schema.Struct({ binding: Schema.String, service: Schema.String }),
+    Schema.Struct({
+      binding: Schema.String,
+      service: Schema.String,
+      entrypoint: AuthHostConsumerEntrypoint,
+    }),
   ),
   routes: Schema.Array(
     Schema.Struct({ pattern: Schema.String, custom_domain: Schema.Boolean }),

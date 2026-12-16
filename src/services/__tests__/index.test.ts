@@ -15,7 +15,7 @@ import { CompanyContext } from "../company-context";
 import { CompanyMembers } from "../company-members-service";
 import { CompanyTeamList } from "../company-team-list";
 import { Db } from "../db-service";
-import { DbUnavailable, MemberListError, TeamServiceError } from "../failures";
+import { DbUnavailable, TeamServiceError } from "../failures";
 import type { RequestSession } from "../request-session";
 import { TeamManagement } from "../team-management";
 import { TeamReads } from "../team-reads";
@@ -57,17 +57,22 @@ afterEach(() => vi.restoreAllMocks());
 
 const companyId = fixtureCompanyId("from_session");
 const sessionMembers = [
-  { userId: "u_1", name: "山田 花子", email: "hanako@example.com" },
+  {
+    userId: "u_1",
+    name: "山田 花子",
+    email: "hanako@example.com",
+    role: "MEMBER" as const,
+  },
 ];
 const session: RequestSession = {
   companyId,
   userId: "u_1",
   userName: "山田 花子",
   role: "ADMIN",
-  companyMembers: CompanyMembers.of({ list: Effect.succeed(sessionMembers) }),
+  companyMembers: sessionMembers,
   companyTeamListOf: () => companyTeamListBackedBy()(),
 };
-const listCompanyMembers = () => CompanyMembers.use((members) => members.list);
+const listCompanyMembers = () => CompanyMembers.useSync((members) => members);
 const teamListBody = () => CompanyTeamList.use(() => Effect.void);
 
 const teamsNamed = (tx: TestDb, name: string) =>
@@ -114,7 +119,7 @@ describe("runServiceWithoutDb", () => {
   });
 
   it("本体の予期しない失敗は、その失敗を返し、報告は HTTP の境界に任せる", async () => {
-    const failure = new MemberListError({ cause: 2 });
+    const failure = new TeamServiceError({ cause: 2 });
 
     const result = await runServiceWithoutDb(session, () =>
       Effect.fail(failure),

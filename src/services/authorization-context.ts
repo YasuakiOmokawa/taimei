@@ -1,11 +1,11 @@
-import type { Role } from "@taimei-code/auth-client";
+import type { Role } from "@taimei-code/auth-client/consumer-api";
 import { Context } from "effect";
 
 // CompanyContext と分ける理由は docs/adr/0002-company-data-scoping.md の D2
 /** @effect-leakable-service */
 export class AuthorizationContext extends Context.Service<
   AuthorizationContext,
-  { readonly userId: string; readonly role: Role | undefined }
+  { readonly userId: string; readonly role: Role }
 >()("taimei/src/services/AuthorizationContext") {}
 
 const CAN_MANAGE_BY_ROLE: Record<Role, boolean> = {
@@ -14,5 +14,4 @@ const CAN_MANAGE_BY_ROLE: Record<Role, boolean> = {
   MEMBER: false,
 };
 
-export const isManager = (role: Role | undefined) =>
-  role !== undefined && CAN_MANAGE_BY_ROLE[role];
+export const isManager = (role: Role) => CAN_MANAGE_BY_ROLE[role];

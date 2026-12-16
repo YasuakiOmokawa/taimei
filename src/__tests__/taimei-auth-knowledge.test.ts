@@ -9,7 +9,7 @@ const linesMatching = (path: string, terms: RegExp) =>
     .filter((line) => terms.test(line));
 
 const SDK_WIRE_TERMS =
-  /RESULT_|ROLE_|sessionToken|session_token|defaultCompanyId|currentRole|Connect-|X-Service-Key|CheckMemberships|companyActive|[Cc]ompanyActivationStatus|memberUserIds|Response\.json|TextDecoder|\/rpc\b/;
+  /RESULT_|ROLE_|sessionToken|session_token|defaultCompanyId|currentRole|Connect-|X-Service-Key|CheckMemberships|companyActive|[Cc]ompanyActivationStatus|Response\.json|TextDecoder|\/rpc\b/;
 
 describe("auth を偽にする試験", () => {
   it.each([
@@ -17,7 +17,7 @@ describe("auth を偽にする試験", () => {
     "src/__tests__/auth.test.ts",
     "src/__tests__/worker.test.ts",
   ])(
-    "%s は、SDK の通信の形 (RPC 名・proto の JSON・Connect の header・cookie の名前) を書かない (SDK の通信の互換は taimei-auth の CI と e2e が守る)",
+    "%s は、SDK の通信の形 (RPC 名・proto の JSON・Connect の header・cookie の名前) と、契約に合う応答の Response.json を書かない (契約に合う応答は契約から組んだ偽の auth ホストが作り、手で書くのは契約に合わない応答だけ。通信の互換は taimei-auth の CI と e2e が守る)",
     (path) => {
       expect(linesMatching(path, SDK_WIRE_TERMS)).toEqual([]);
     },

@@ -52,7 +52,7 @@ describe("本番以外の stage は、本番の Worker と auth を名指せな�
 });
 
 describe("本番の表は wrangler.jsonc から導き、値を写さない", () => {
-  it("Worker の名前・入口・custom domain・auth の Worker の名前・vars は wrangler.jsonc と同じ", () => {
+  it("Worker の名前・入口・custom domain・auth の Worker の名前と entrypoint・vars は wrangler.jsonc と同じ", () => {
     expect(STAGES.production).toMatchObject({
       workerName: production.name,
       servedAt: {
@@ -63,6 +63,9 @@ describe("本番の表は wrangler.jsonc から導き、値を写さない", () 
       authWorkerName: production.services.find(
         ({ binding }) => binding === "AUTH",
       )?.service,
+      authEntrypoint: production.services.find(
+        ({ binding }) => binding === "AUTH",
+      )?.entrypoint,
       vars: production.vars,
     });
   });

@@ -22,7 +22,7 @@ const adminSessionWith = (teamList: TeamListStub): RequestSession => ({
   userId: "u_admin",
   userName: "管理者",
   role: "ADMIN",
-  companyMembers: CompanyMembers.of({ list: Effect.succeed([]) }),
+  companyMembers: [],
   companyTeamListOf: companyTeamListBackedBy(teamList),
 });
 

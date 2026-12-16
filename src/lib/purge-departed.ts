@@ -44,13 +44,15 @@ export const purgeDeparted = async ({
       ).map((row) => row.userId),
     );
     const answer = await checkMemberships({ companyId, userIds });
+    const skip = (cause: unknown) => {
+      reportError(
+        new Error(`checkMemberships failed: ${companyId}`, { cause }),
+      );
+      report.skippedCompanyIds.push(companyId);
+    };
     await Match.valueTags(answer, {
-      Unknown: async ({ cause }) => {
-        reportError(
-          new Error(`checkMemberships failed: ${companyId}`, { cause }),
-        );
-        report.skippedCompanyIds.push(companyId);
-      },
+      Unknown: async ({ cause }) => skip(cause),
+      NotFound: async () => skip(new Error("checkMemberships: NotFound")),
       Deleted: async () => {
         Result.getOrThrow(
           await writeTeamList(db, companyId, teamListOf, async (tx) =>

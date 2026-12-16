@@ -122,6 +122,7 @@ export default Alchemy.Stack(
           type: "service",
           name: AUTH_SERVICE_BINDING,
           service: stage.authWorkerName,
+          entrypoint: stage.authEntrypoint,
         },
       ],
     });

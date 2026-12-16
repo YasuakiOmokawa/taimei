@@ -1,4 +1,4 @@
-import type { Role } from "@taimei-code/auth-client";
+import type { Role } from "@taimei-code/auth-client/consumer-api";
 import { Context, Schema } from "effect";
 import {
   HttpApi,
@@ -141,7 +141,7 @@ export class CurrentSession extends Context.Service<
   {
     readonly userId: string;
     readonly userName: string;
-    readonly role: Role | undefined;
+    readonly role: Role;
   }
 >()("taimei/CurrentSession") {}
 

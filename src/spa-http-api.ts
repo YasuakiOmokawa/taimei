@@ -1,4 +1,4 @@
-import type { Member } from "@taimei-code/auth-client";
+import type { Member } from "@taimei-code/auth-client/consumer-api";
 import {
   Context,
   Effect,
@@ -168,18 +168,11 @@ export const handledBy = handledByUntyped as unknown as <
 
 const memberName = ({ name, email }: Member) => name.trim() || email;
 
-const teamMembersOrNullWhenListFails = CompanyMembers.use(
-  (members) => members.list,
-).pipe(
-  Effect.map((members) =>
-    members.map((member) => ({
-      userId: member.userId,
-      name: memberName(member),
-    })),
-  ),
-  Effect.catchTag("MemberListError", (failure) =>
-    Effect.sync(() => reportError(defectOf(failure))).pipe(Effect.as(null)),
-  ),
+const teamMembers = CompanyMembers.useSync((members) =>
+  members.map((member) => ({
+    userId: member.userId,
+    name: memberName(member),
+  })),
 );
 
 const handlers: {
@@ -203,7 +196,7 @@ const handlers: {
       Effect.all(
         {
           team: reads.getTeam(params.teamId),
-          members: teamMembersOrNullWhenListFails,
+          members: teamMembers,
         },
         { concurrency: "unbounded" },
       ),
@@ -230,15 +223,13 @@ const handlers: {
     list: () =>
       runServiceForCurrentSession((session) =>
         runServiceWithoutDb(session, () =>
-          CompanyMembers.use((companyMembers) => companyMembers.list).pipe(
-            Effect.map((members) => ({
-              members: members.map((member) => ({
-                name: memberName(member),
-                email: member.email,
-                ...(member.role && { role: member.role }),
-              })),
+          CompanyMembers.useSync((members) => ({
+            members: members.map((member) => ({
+              name: memberName(member),
+              email: member.email,
+              role: member.role,
             })),
-          ),
+          })),
         ),
       ),
   },

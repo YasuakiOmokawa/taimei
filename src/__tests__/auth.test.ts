@@ -1,166 +1,301 @@
 import {
-  AUTH_RPC_PATH,
-  buildSessionCookieHeader,
-  createServiceKeyInterceptor,
-} from "@taimei-code/auth-client";
+  CONSUMER_API_PATH,
+  MAX_CHECKED_USER_IDS,
+  type MembershipAnswer,
+  NotSignedIn,
+  type SessionAnswer,
+} from "@taimei-code/auth-client/consumer-api";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureCompanyId } from "@/src/services/__tests__/db/seed";
+import { type AuthEnv, checkMembershipsOf, sessionOf } from "../auth";
 import {
-  type AuthEnv,
-  authGuardOf,
-  authTransportOptionsOf,
-  checkMembershipsOf,
-  once,
-} from "../auth";
+  failingWith,
+  fakeAuthHost,
+  outsideContract,
+  respondingWith,
+  unreachable,
+} from "./fake-auth-host";
 
-vi.mock("@taimei-code/auth-client", async (importOriginal) => {
-  const sdk = await importOriginal<typeof import("@taimei-code/auth-client")>();
-  return {
-    ...sdk,
-    createServiceKeyInterceptor: vi.fn(sdk.createServiceKeyInterceptor),
-  };
-});
+const COMPANY = fixtureCompanyId("auth");
+const SESSION_URL = `https://taimei-auth${CONSUMER_API_PATH}/session`;
+const CHECK_MEMBERSHIPS_PATH = `${CONSUMER_API_PATH}/check-memberships`;
 
-const bindingEnv = (env: Partial<AuthEnv> = {}) => {
-  const binding = vi.fn<typeof fetch>(async () => new Response());
-  return {
-    binding,
-    env: {
-      AUTH: { fetch: binding },
-      AUTH_URL: "https://auth.example",
-      ...env,
-    },
-  };
+const answer: SessionAnswer = {
+  user: { id: "u_1", name: "山田 花子" },
+  currentCompany: { companyId: COMPANY, role: "ADMIN" },
+  members: [
+    { userId: "u_1", name: "山田 花子", email: "h@example.com", role: "ADMIN" },
+  ],
+  justSignedUp: false,
 };
 
-const ANY_URL = "https://taimei-auth/any";
+type FakeFetch = ReturnType<typeof fakeAuthHost>;
+
+const signedInHost = () =>
+  fakeAuthHost({ session: () => answer, checkMemberships: unreachable });
+
+const bindingEnv = (
+  binding: FakeFetch = signedInHost(),
+  env: Partial<AuthEnv> = {},
+) => ({
+  binding,
+  env: { AUTH: { fetch: binding }, AUTH_URL: "https://auth.example", ...env },
+});
+
+const sentUrl = (fetch: FakeFetch, call = 0) =>
+  String(fetch.mock.calls[call]?.[0]);
+
+const sentInit = (fetch: FakeFetch, call = 0) => fetch.mock.calls[call]?.[1];
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.mocked(createServiceKeyInterceptor).mockClear();
+  vi.useRealTimers();
 });
 
-describe("authTransportOptionsOf", () => {
-  it("AUTH_SERVICE_URL が無ければ、送り先は Service Binding が URL を使わない origin の taimei-auth の RPC の path", () => {
-    expect(authTransportOptionsOf(bindingEnv().env).baseUrl).toBe(
-      `https://taimei-auth${AUTH_RPC_PATH}`,
-    );
-  });
-
-  it("AUTH_SERVICE_URL があれば、送り先はその URL の taimei-auth の RPC の path", () => {
-    const { env } = bindingEnv({ AUTH_SERVICE_URL: "http://auth.local:3100" });
-
-    expect(authTransportOptionsOf(env).baseUrl).toBe(
-      `http://auth.local:3100${AUTH_RPC_PATH}`,
-    );
-  });
-
-  it("AUTH_SERVICE_URL が無ければ binding へ送り、redirect は workerd の fetch が受ける manual にする (connect-web は error を付ける)", async () => {
-    const globalFetch = vi.fn<typeof fetch>(async () => new Response());
+describe("sessionOf の送り先", () => {
+  it("AUTH_SERVICE_URL が無ければ、binding の fetch へ、binding が使わない origin の契約の session の path で送り、global の fetch を呼ばない", async () => {
+    const globalFetch = signedInHost();
     vi.stubGlobal("fetch", globalFetch);
     const { binding, env } = bindingEnv();
 
-    await authTransportOptionsOf(env).fetch(ANY_URL, { redirect: "error" });
+    await sessionOf(env, "c=1");
 
-    expect(binding).toHaveBeenCalledOnce();
-    expect(binding.mock.calls[0][1]?.redirect).toBe("manual");
+    expect(sentUrl(binding)).toBe(SESSION_URL);
     expect(globalFetch).not.toHaveBeenCalled();
   });
 
-  it("AUTH_SERVICE_URL があれば (手元と e2e の Bun の taimei-auth には Service Binding が届かない)、global の fetch へ redirect: manual で送り、binding を呼ばない", async () => {
-    const globalFetch = vi.fn<typeof fetch>(async () => new Response());
+  it("AUTH_SERVICE_URL があれば (手元と e2e の Bun の taimei-auth には binding が届かない)、global の fetch へその URL の契約の session の path で送り、binding を呼ばない", async () => {
+    const globalFetch = signedInHost();
     vi.stubGlobal("fetch", globalFetch);
-    const { binding, env } = bindingEnv({
+    const { binding, env } = bindingEnv(undefined, {
       AUTH_SERVICE_URL: "http://auth.local:3100",
     });
 
-    await authTransportOptionsOf(env).fetch(ANY_URL, { redirect: "error" });
+    await sessionOf(env, "c=1");
 
-    expect(globalFetch).toHaveBeenCalledOnce();
-    expect(globalFetch.mock.calls[0][1]?.redirect).toBe("manual");
+    expect(sentUrl(globalFetch)).toBe(
+      `http://auth.local:3100${CONSUMER_API_PATH}/session`,
+    );
     expect(binding).not.toHaveBeenCalled();
   });
 
-  it("10 秒で打ち切る", () => {
-    expect(authTransportOptionsOf(bindingEnv().env).defaultTimeoutMs).toBe(
-      10_000,
+  it("redirect: manual で送る (follow だと auth ホストの 302 を辿った先の応答を契約の応答として読む)", async () => {
+    const { binding, env } = bindingEnv();
+
+    await sessionOf(env, "c=1");
+
+    expect(sentInit(binding)?.redirect).toBe("manual");
+  });
+
+  it("要求の Cookie header を、名前も形も見ずにそのまま渡す", async () => {
+    const { binding, env } = bindingEnv();
+
+    await sessionOf(env, "a=1; taimei_session=opaque");
+
+    expect(new Headers(sentInit(binding)?.headers).get("cookie")).toBe(
+      "a=1; taimei_session=opaque",
     );
   });
 
-  it("AUTH_SERVICE_KEY があれば、その値で作った Service Key の interceptor だけを付ける", () => {
-    const { env } = bindingEnv({ AUTH_SERVICE_KEY: "key-1" });
+  it("Cookie header の無い要求は、auth ホストに問い合わせずに NotSignedIn (移行の前と同じく、匿名の要求で auth ホストを呼ばない)", async () => {
+    const { binding, env } = bindingEnv();
 
-    const { interceptors } = authTransportOptionsOf(env);
+    expect(await sessionOf(env, undefined)).toEqual({ _tag: "NotSignedIn" });
+    expect(binding).not.toHaveBeenCalled();
+  });
+});
 
-    expect(createServiceKeyInterceptor).toHaveBeenCalledExactlyOnceWith(
-      "key-1",
+describe("sessionOf の答え", () => {
+  it("契約の成功の応答は、その値を持つ SignedIn", async () => {
+    const { env } = bindingEnv();
+
+    expect(await sessionOf(env, "c=1")).toEqual({ _tag: "SignedIn", answer });
+  });
+
+  it("NotSignedIn の失敗は NotSignedIn (ログインしていない)", async () => {
+    const { env } = bindingEnv(
+      fakeAuthHost({
+        session: () => Effect.fail(new NotSignedIn()),
+        checkMemberships: unreachable,
+      }),
     );
-    expect(interceptors).toEqual([
-      vi.mocked(createServiceKeyInterceptor).mock.results[0].value,
-    ]);
+
+    expect(await sessionOf(env, "c=1")).toEqual({ _tag: "NotSignedIn" });
   });
 
-  it("AUTH_SERVICE_KEY が無ければ interceptor を付けない", () => {
-    expect(authTransportOptionsOf(bindingEnv().env).interceptors).toEqual([]);
+  it.each([
+    ["body の無い 401", () => new Response(null, { status: 401 })],
+    ["auth ホストの 500", () => new Response(null, { status: 500 })],
+    [
+      "auth ホストの 302",
+      () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://auth.example/auth/" },
+        }),
+    ],
+    [
+      "契約の知らない role",
+      () =>
+        outsideContract({
+          ...answer,
+          currentCompany: { companyId: COMPANY, role: "GUEST" },
+        }),
+    ],
+    [
+      "形の合わない事業所 id",
+      () =>
+        outsideContract({
+          ...answer,
+          currentCompany: { companyId: "not-a-company", role: "ADMIN" },
+        }),
+    ],
+  ])(
+    "%s は、原因を持つ Unverified (確かめられなかった) で、reject しない",
+    async (_, respond) => {
+      const { env } = bindingEnv(respondingWith(respond));
+
+      expect(await sessionOf(env, "c=1")).toMatchObject({
+        _tag: "Unverified",
+        cause: expect.anything(),
+      });
+    },
+  );
+
+  it("auth ホストが 10 秒応答しなければ、要求を abort して Unverified", async () => {
+    vi.useFakeTimers();
+    const hanging = fakeAuthHost({
+      session: () => Effect.never,
+      checkMemberships: unreachable,
+    });
+    const { env } = bindingEnv(hanging);
+
+    const verdict = sessionOf(env, "c=1");
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(sentInit(hanging)?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(await verdict).toMatchObject({ _tag: "Unverified" });
+    expect(sentInit(hanging)?.signal?.aborted).toBe(true);
+  });
+  it("auth ホストが応答の header の後で body を 10 秒止めても、諦めて Unverified", async () => {
+    vi.useFakeTimers();
+    const stalledBody = respondingWith(
+      () =>
+        new Response(new ReadableStream({ start: () => {} }), {
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const { env } = bindingEnv(stalledBody);
+
+    const verdict = sessionOf(env, "c=1");
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await verdict).toMatchObject({ _tag: "Unverified" });
   });
 });
 
-describe("authGuardOf", () => {
-  it("1 要求の getSession と listMembers で、要求の cookie を持って taimei-auth へ 1 回だけ送る", async () => {
-    const { binding, env } = bindingEnv();
-    const guard = authGuardOf(env, buildSessionCookieHeader("tok"));
-
-    await guard.getSession();
-    await guard.listMembers();
-
-    expect(binding).toHaveBeenCalledOnce();
+const membershipAnswering = (
+  respond: (userIds: readonly string[]) => MembershipAnswer,
+) => {
+  const sent: (readonly string[])[] = [];
+  const fetch = fakeAuthHost({
+    session: unreachable,
+    checkMemberships: ({ payload: { userIds } }) => {
+      sent.push(userIds);
+      return respond(userIds);
+    },
   });
-
-  it("別の要求の guard は結果を共有せず、それぞれ送る", async () => {
-    const { binding, env } = bindingEnv();
-
-    await authGuardOf(env, buildSessionCookieHeader("tok_a")).getSession();
-    await authGuardOf(env, buildSessionCookieHeader("tok_b")).getSession();
-
-    expect(binding).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("once", () => {
-  it("引数を見ずに最初の呼び出しの結果を返し続け、包んだ関数を 1 回だけ呼ぶ (SDK が cache で包むのは引数の無い関数だけ)", () => {
-    const fn = vi.fn(() => ({}));
-    const cached = once(fn);
-
-    const first = cached();
-    const second = cached();
-
-    expect(fn).toHaveBeenCalledOnce();
-    expect(second).toBe(first);
-  });
-
-  it("別々に包んだ関数は結果を共有しない", () => {
-    const a = once(() => "a");
-    const b = once(() => "b");
-
-    expect([a(), b()]).toEqual(["a", "b"]);
-  });
-});
+  return { fetch, sent };
+};
 
 describe("checkMembershipsOf", () => {
-  it("RPC の失敗は reject せず、原因を持つ Unknown に写す", async () => {
-    const { env } = bindingEnv();
-    env.AUTH.fetch = vi.fn<typeof fetch>(
-      async () => new Response(null, { status: 503 }),
-    );
+  it.each<[MembershipAnswer]>([
+    [{ _tag: "Active", memberUserIds: ["u_1"] }],
+    [{ _tag: "Deleted" }],
+    [{ _tag: "NotFound" }],
+  ])("契約の答え %o を、そのまま返す", async (contractAnswer) => {
+    const { fetch: binding } = membershipAnswering(() => contractAnswer);
+    const { env } = bindingEnv(binding);
 
-    const answer = await checkMembershipsOf(env)({
-      companyId: fixtureCompanyId("unknown"),
+    const check = await checkMembershipsOf(env)({
+      companyId: COMPANY,
       userIds: ["u_1"],
     });
 
-    expect(answer).toMatchObject({
-      _tag: "Unknown",
-      cause: expect.any(Error),
+    expect(check).toEqual(contractAnswer);
+    expect(sentUrl(binding)).toBe(
+      `https://taimei-auth${CHECK_MEMBERSHIPS_PATH}`,
+    );
+    expect(sentInit(binding)?.method).toBe("POST");
+  });
+
+  it("auth ホストの失敗は reject せず、原因を持つ Unknown", async () => {
+    const { env } = bindingEnv(failingWith(503));
+
+    const check = await checkMembershipsOf(env)({
+      companyId: COMPANY,
+      userIds: ["u_1"],
+    });
+
+    expect(check).toMatchObject({ _tag: "Unknown", cause: expect.anything() });
+  });
+
+  it("分けて送る途中で auth ホストが失敗すると、残りを送らずに Unknown (後ろの事業所の問い合わせの枠を使い切らない)", async () => {
+    const binding = failingWith(503);
+    const { env } = bindingEnv(binding);
+
+    const check = await checkMembershipsOf(env)({
+      companyId: COMPANY,
+      userIds: Array.from(
+        { length: MAX_CHECKED_USER_IDS * 2 + 1 },
+        (_, i) => `u_${i}`,
+      ),
+    });
+
+    expect(check).toMatchObject({ _tag: "Unknown" });
+    expect(binding).toHaveBeenCalledOnce();
+  });
+
+  it("userIds が空でも 1 回問い合わせる (事業所が削除済みかを知るため)", async () => {
+    const { fetch: binding, sent } = membershipAnswering(() => ({
+      _tag: "Deleted",
+    }));
+    const { env } = bindingEnv(binding);
+
+    const check = await checkMembershipsOf(env)({
+      companyId: COMPANY,
+      userIds: [],
+    });
+
+    expect(check).toEqual({ _tag: "Deleted" });
+    expect(sent).toEqual([[]]);
+  });
+
+  it("契約の上限を超える userIds は上限ずつに分けて送り、Active の所属する人を合わせる", async () => {
+    const userIds = Array.from(
+      { length: MAX_CHECKED_USER_IDS + 1 },
+      (_, i) => `u_${i}`,
+    );
+    const { fetch: binding, sent } = membershipAnswering((chunk) => ({
+      _tag: "Active",
+      memberUserIds: chunk.slice(0, 1),
+    }));
+    const { env } = bindingEnv(binding);
+
+    const check = await checkMembershipsOf(env)({
+      companyId: COMPANY,
+      userIds,
+    });
+
+    expect(sent.map((chunk) => chunk.length)).toEqual([
+      MAX_CHECKED_USER_IDS,
+      1,
+    ]);
+    expect(check).toEqual({
+      _tag: "Active",
+      memberUserIds: ["u_0", `u_${MAX_CHECKED_USER_IDS}`],
     });
   });
 });

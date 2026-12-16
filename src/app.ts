@@ -1,4 +1,3 @@
-import { Result as AuthResult } from "@taimei-code/auth-client";
 import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { Result } from "effect";
 import { HttpApi } from "effect/http-api";
@@ -19,14 +18,13 @@ import {
 import { type SessionCheck, spaApiResponder } from "@/src/spa-http-api";
 import {
   type AuthEnv,
-  type AuthGuard,
   accountLocation,
   afterSignInLocation,
   afterSignUpLocation,
   inviteMembersLocation,
   loginLocation,
-  once,
   requestSessionOf,
+  type SessionVerdict,
   sameOriginCallbackPath,
 } from "./auth";
 
@@ -46,25 +44,28 @@ export const companyTeamListOf = (env: Env, companyId: CompanyId) =>
     env.CF_VERSION_METADATA.id,
   );
 
-type AuthGuardOf = (env: Env, cookieHeader: string | undefined) => AuthGuard;
+type SessionOf = (
+  env: Env,
+  cookieHeader: string | undefined,
+) => Promise<SessionVerdict>;
 
-const reportingUncheckableSession = (guard: AuthGuard): AuthGuard => ({
-  ...guard,
-  getSession: once(async () => {
-    const result = await guard.getSession();
-    if (!result.ok && result.reason === AuthResult.UNSPECIFIED)
-      reportError(new Error("taimei-auth で session を確かめられなかった"));
-    return result;
-  }),
-});
+const reportingUnverified = (verdict: SessionVerdict) => {
+  if (verdict._tag === "Unverified")
+    reportError(
+      new Error("taimei-auth で session を確かめられなかった", {
+        cause: verdict.cause,
+      }),
+    );
+  return verdict;
+};
 
-const verifiedSessionOf = async (env: Env, guard: AuthGuard) => {
-  const verified = await guard.getSession();
-  const session = verified.ok
-    ? requestSessionOf(verified.data, guard.listMembers, (companyId) =>
-        companyTeamListOf(env, companyId),
-      )
-    : undefined;
+const verifiedSessionOf = (env: Env, verdict: SessionVerdict) => {
+  const session =
+    verdict._tag === "SignedIn"
+      ? requestSessionOf(verdict.answer, (companyId) =>
+          companyTeamListOf(env, companyId),
+        )
+      : undefined;
   if (!session) return undefined;
   const mark = `${session.companyId} ${session.userId} ${env.CF_VERSION_METADATA.id}`;
   return { session, mark };
@@ -92,9 +93,9 @@ const callbackPathValidator = validator("query", (query, c) => ({
 
 const respondSpaApi = spaApiResponder();
 
-export const createApp = (authGuardOf: AuthGuardOf) => {
-  const guardOfRequest = (c: Context<AppEnv>) =>
-    reportingUncheckableSession(authGuardOf(c.env, c.req.header("Cookie")));
+export const createApp = (sessionOf: SessionOf) => {
+  const sessionOfRequest = async (c: Context<AppEnv>) =>
+    reportingUnverified(await sessionOf(c.env, c.req.header("Cookie")));
   const app = new Hono<AppEnv>()
     .onError((error, c) => {
       if (error instanceof HTTPException) return error.getResponse();
@@ -114,7 +115,7 @@ export const createApp = (authGuardOf: AuthGuardOf) => {
     .get("/auth/after-signin", callbackPathValidator, async (c) =>
       c.redirect(
         afterSignInLocation(
-          await guardOfRequest(c).getSession(),
+          await sessionOfRequest(c),
           c.env.AUTH_URL,
           originOf(c.req.url),
           c.req.valid("query").callbackPath,
@@ -124,7 +125,7 @@ export const createApp = (authGuardOf: AuthGuardOf) => {
     .get("/auth/after-signup", async (c) =>
       c.redirect(
         afterSignUpLocation(
-          await guardOfRequest(c).getSession(),
+          await sessionOfRequest(c),
           c.env.AUTH_URL,
           originOf(c.req.url),
         ),
@@ -139,7 +140,7 @@ export const createApp = (authGuardOf: AuthGuardOf) => {
     onGroup: () => {},
     onEndpoint: ({ endpoint }) => {
       app.on(endpoint.method, endpoint.path, async (c) => {
-        const verified = await verifiedSessionOf(c.env, guardOfRequest(c));
+        const verified = verifiedSessionOf(c.env, await sessionOfRequest(c));
         const response = await respondSpaApi(
           c.req.raw,
           sessionCheckOf(c, verified),

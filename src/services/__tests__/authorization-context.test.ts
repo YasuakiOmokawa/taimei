@@ -6,7 +6,6 @@ it("OWNER と ADMIN は管理者", () => {
   expect(isManager("ADMIN")).toBe(true);
 });
 
-it("MEMBER と、SDK が role を返さない人は管理者でない", () => {
+it("MEMBER は管理者でない", () => {
   expect(isManager("MEMBER")).toBe(false);
-  expect(isManager(undefined)).toBe(false);
 });

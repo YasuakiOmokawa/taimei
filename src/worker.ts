@@ -9,13 +9,13 @@ import { runWithRequestPool } from "@/db/drizzle/pool";
 import { purgeDeparted } from "@/src/lib/purge-departed";
 import { sendErrorReportsTo } from "@/src/lib/report-error";
 import { companyTeamListOf, createApp, type Env } from "./app";
-import { authGuardOf, checkMembershipsOf } from "./auth";
+import { checkMembershipsOf, sessionOf } from "./auth";
 
 export { CompanyTeamListDurableObject } from "./company-team-list-durable-object";
 
 sendErrorReportsTo(Sentry.captureException);
 
-const app = createApp(authGuardOf);
+const app = createApp(sessionOf);
 
 const inRequestPool = <T>(
   env: Env,
