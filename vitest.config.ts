@@ -14,6 +14,7 @@ export default defineConfig({
       "**/e2e/**",
       "repos/**",
       ".claude/**",
+      ".code-proof/**",
     ],
     projects: [
       {
