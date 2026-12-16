@@ -188,7 +188,7 @@ const lintCopy = () => {
     writeInto(
       copy,
       BRAND_CAST,
-      'import type { CompanyId } from "@/db/company-id";\n\nexport const id = "c" as CompanyId;\n',
+      'import type { CompanyId } from "@taimei-code/auth-client/consumer-api";\n\nexport const id = "c" as CompanyId;\n',
     );
     writeInto(copy, RAW_COMPANY_FILTER, RAW_COMPANY_FILTER_SOURCE);
     writeInto(copy, COMPANY_FILTER_IN_TEST, RAW_COMPANY_FILTER_SOURCE);

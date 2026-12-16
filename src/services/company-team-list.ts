@@ -1,6 +1,6 @@
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { sql } from "drizzle-orm";
 import { Context, Effect, Result, Schema } from "effect";
-import type { CompanyId } from "@/db/company-id";
 import type { UnscopedDb } from "@/db/scoped";
 import { reportError } from "@/src/lib/report-error";
 import { writeInCompanyScope } from "./company-scope";

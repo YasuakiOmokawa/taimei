@@ -1,4 +1,4 @@
-import type { CompanyId } from "@/db/company-id";
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import type { AuthorizationContext } from "./authorization-context";
 import type { CompanyContext } from "./company-context";
 import type { CompanyMembers } from "./company-members-service";

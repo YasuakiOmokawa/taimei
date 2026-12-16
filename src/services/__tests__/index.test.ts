@@ -1,7 +1,7 @@
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { eq, sql } from "drizzle-orm";
 import { Effect, Result } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CompanyId } from "@/db/company-id";
 import { skills, teamAssignments, teams } from "@/db/drizzle/schema";
 import { NotManager, TeamNotFound } from "@/src/spa-contract";
 import {

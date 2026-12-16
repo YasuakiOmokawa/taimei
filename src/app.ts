@@ -1,11 +1,11 @@
 import { Result as AuthResult } from "@taimei-code/auth-client";
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { Result } from "effect";
 import { HttpApi } from "effect/http-api";
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
-import type { CompanyId } from "@/db/company-id";
 import { reportError } from "@/src/lib/report-error";
 import { CompanyTeamList } from "@/src/services/company-team-list";
 import type { RequestSession } from "@/src/services/request-session";

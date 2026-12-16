@@ -1,3 +1,4 @@
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -17,7 +18,6 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { LEVELS, NAME_MAX_LENGTH } from "../column-values";
-import type { CompanyId } from "../company-id";
 import type { SkillId, TeamId } from "../ids";
 
 const companyId = () => text("company_id").notNull().$type<CompanyId>();

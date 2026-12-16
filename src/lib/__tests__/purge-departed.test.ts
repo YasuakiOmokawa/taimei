@@ -1,6 +1,6 @@
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { count, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { CompanyId } from "@/db/company-id";
 import {
   memberSkills,
   skills,
