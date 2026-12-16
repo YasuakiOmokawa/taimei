@@ -75,3 +75,25 @@ it("SDK の root から COMPANY_ID_PATTERN を import すると、Biome が契�
     },
   ]);
 });
+
+it("試験でない file で CompanyId を作ると、Biome の plugin が session か DB から受け取るよう指摘する", () => {
+  expect(
+    pluginMessagesOf(
+      "src/services",
+      'import { CompanyId } from "@taimei-code/auth-client/consumer-api";\nimport { Schema } from "effect";\n\nexport const made = CompanyId.make("x");\nexport const maybe = CompanyId.makeOption("x");\nexport const decoded = Schema.decodeUnknownSync(CompanyId)("x");\n',
+    ),
+  ).toEqual([
+    expect.stringContaining("src/auth.ts"),
+    expect.stringContaining("src/auth.ts"),
+    expect.stringContaining("src/auth.ts"),
+  ]);
+});
+
+it("試験の file では CompanyId を作っても Biome の plugin は指摘しない (試験は fixture の id を作る)", () => {
+  expect(
+    pluginMessagesOf(
+      "src/services/__tests__",
+      'import { CompanyId } from "@taimei-code/auth-client/consumer-api";\n\nexport const made = CompanyId.make("x");\n',
+    ),
+  ).toEqual([]);
+});

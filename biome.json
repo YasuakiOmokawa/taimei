@@ -180,6 +180,16 @@
       ]
     },
     {
+      "path": "./biome-plugins/company-id-from-session-or-db.grit",
+      "includes": [
+        "**/src/**",
+        "**/db/**",
+        "!**/__tests__/**",
+        "!**/src/auth.ts",
+        "!**/src/lib/purge-departed.ts"
+      ]
+    },
+    {
       "path": "./biome-plugins/test-db-through-app-role.grit",
       "includes": ["**/__tests__/**", "!**/__tests__/db/test-db.ts"]
     },

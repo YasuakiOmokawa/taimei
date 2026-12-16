@@ -63,6 +63,14 @@
           {
             "group": ["@sentry/*"],
             "message": "Sentry の SDK は Worker の入口 (src/worker.ts) だけが使う。報告は src/lib/report-error.ts の reportError"
+          },
+          {
+            "group": [
+              "@taimei-code/auth-client",
+              "@taimei-code/auth-client/*",
+              "@taimei-code/auth-client-non-production"
+            ],
+            "message": "SPA (web/) は taimei-auth の SDK を import しない。CompanyId を作るのは Worker の src/auth.ts と src/lib/purge-departed.ts だけで、SPA は API の応答から受け取る"
           }
         ]
       }
