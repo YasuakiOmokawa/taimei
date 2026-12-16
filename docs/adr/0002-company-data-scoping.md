@@ -243,6 +243,8 @@ auth-coupled な sentinel (実 company id の埋め込み) は不要 (cross-DB �
 
 2026-10-21 追記: #644 で `company_id` の列を長さの無い `text` にした。事業所 id の形と長さは SDK の `COMPANY_ID_PATTERN` が決め、`db/company-id.ts` の `CompanyId` が確かめる。taimei-auth が id の形を変えても taimei の migration は要らない。
 
+2026-12-16 追記: #735 で `db/company-id.ts` を消した。taimei は SDK の consumer の API 契約 (`@taimei-code/auth-client/consumer-api`) が export する `CompanyId` を使い、事業所 id の形と長さはその `CompanyId` が決める。lint (`biome.json` の `noRestrictedImports` と `biome-plugins/no-local-company-id-brand.grit`) が止める書き方は、`lint/__tests__/biome-plugins.test.ts` の試験が示す。lint は SDK の root を名前空間で import して読む `COMPANY_ID_PATTERN` と、文字列の literal 以外 (定数、template literal、別名の関数) で書く brand を止めない。biome は `web/` を lint しないので、`web/` では `.oxlintrc.json` の `no-restricted-imports` が SDK の import を止める。
+
 ## Alternatives Considered
 
 | 案 | 採用しなかった理由 | 再評価トリガー |
