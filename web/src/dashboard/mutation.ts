@@ -10,7 +10,6 @@ import { ChangedByMutation } from "./changed-by-mutation";
 
 const Succeeded = {
   changed: ChangedByMutation,
-  maybeCreatedTeamId: Schema.Option(Schema.String),
 };
 
 export const Message = defineMessageUnion({
@@ -84,7 +83,6 @@ const CONFIRMED_MESSAGES = [
 const changedTeam = (teamId: string) => () =>
   Message.SucceededMutation({
     changed: ChangedByMutation.Team({ teamId }),
-    maybeCreatedTeamId: Option.none(),
   });
 
 const afterConfirmation = <Settled, Requirements>(
@@ -116,8 +114,7 @@ export const CreateTeam = Command.define("CreateTeam", {
       CREATE_TEAM_FAILED,
       ({ id }) =>
         Message.SucceededMutation({
-          changed: ChangedByMutation.TeamList(),
-          maybeCreatedTeamId: Option.some(id),
+          changed: ChangedByMutation.TeamCreated({ teamId: id }),
         }),
     ),
 });
@@ -143,7 +140,6 @@ export const SaveMyLevels = Command.define("SaveMyLevels", {
       () =>
         Message.SucceededMutation({
           changed: ChangedByMutation.MyLevels({ teamId, myUserId, entries }),
-          maybeCreatedTeamId: Option.none(),
         }),
     ),
 });
@@ -262,7 +258,6 @@ export const DeleteTeam = Command.define("DeleteTeam", {
         () =>
           Message.SucceededMutation({
             changed: ChangedByMutation.TeamDeleted({ teamId }),
-            maybeCreatedTeamId: Option.none(),
           }),
       ),
     ),
@@ -316,9 +311,9 @@ export const update = (model: Model, message: Message) =>
   Message.match<
     Update.ReturnWithOutMessage<Model, Message, OutMessage, SpaHttpClient>
   >(message, {
-    SucceededMutation: ({ changed, maybeCreatedTeamId }) => ({
+    SucceededMutation: ({ changed }) => ({
       model: Model.Idle(),
-      outMessage: OutMessage.SucceededMutation({ changed, maybeCreatedTeamId }),
+      outMessage: OutMessage.SucceededMutation({ changed }),
     }),
     FailedMutation: ({ message: rejection }) => ({
       model: Model.Rejected({ message: rejection }),

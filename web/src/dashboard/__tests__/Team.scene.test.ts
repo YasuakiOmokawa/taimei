@@ -93,7 +93,6 @@ const savedChange = {
     myUserId: ME.userId,
     entries: SAVED_ENTRIES,
   }),
-  maybeCreatedTeamId: Option.none(),
 };
 
 describe("星取表", () => {
