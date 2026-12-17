@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { servingVersionIds, workerMismatches } from "../check-worker";
 
 const settings = (
-  bindings: { name: string; type: string; entrypoint?: string | null }[],
+  bindings: {
+    name: string;
+    type: string;
+    service?: string;
+    entrypoint?: string | null;
+  }[],
   overrides: { workersDev?: boolean; observability?: boolean } = {},
 ) => ({ bindings, workersDev: false, observability: true, ...overrides });
 
@@ -61,6 +66,42 @@ describe("Worker の今の設定と定義の期待を比べる", () => {
       );
     },
   );
+
+  it("name・type・entrypoint が同じでも、別の Worker を指す service binding を、両側の差として報告する (entrypoint の名前だけでは AUTH が別の Worker に向いても通る)", () => {
+    expect(
+      workerMismatches(
+        settings([
+          {
+            name: "AUTH",
+            type: "service",
+            service: "taimei-auth-staging",
+            entrypoint: "ConsumerEntrypoint",
+          },
+        ]),
+        settings([
+          {
+            name: "AUTH",
+            type: "service",
+            service: "taimei-auth",
+            entrypoint: "ConsumerEntrypoint",
+          },
+        ]),
+      ),
+    ).toEqual([
+      "AUTH (service → taimei-auth-staging#ConsumerEntrypoint) is live but not declared",
+      "AUTH (service → taimei-auth#ConsumerEntrypoint) is declared but not live",
+    ]);
+  });
+
+  it("同じ Worker の同じ entrypoint を指す service binding は、差として報告しない", () => {
+    const auth = {
+      name: "AUTH",
+      type: "service",
+      service: "taimei-auth",
+      entrypoint: "ConsumerEntrypoint",
+    };
+    expect(workerMismatches(settings([auth]), settings([auth]))).toEqual([]);
+  });
 
   it("workers.dev と observability の違いを報告する", () => {
     expect(

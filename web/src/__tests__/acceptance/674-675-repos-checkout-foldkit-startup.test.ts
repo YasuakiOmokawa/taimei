@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -18,7 +17,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const WORKFLOWS_DIR = ".github/workflows";
-const BOUNDARY_TEST = "infra/__tests__/iac-boundaries.test.ts";
+const BOUNDARY_TEST = "infra/__tests__/deploy-workflow.test.ts";
+const BOUNDARY_TEST_FILES = [BOUNDARY_TEST, "infra/__tests__/git-grep.ts"];
 const VITE_CONFIG = path.join(REPO_ROOT, "web/vite.config.ts");
 const START_APPLICATION = "web/src/app/start-application.ts";
 const CRASH_TEXT = "画面を表示できませんでした。再読み込みしてください";
@@ -201,9 +201,11 @@ const boundaryTestExitCode = (
   rewriteWorkflow: (workflowSource: string) => string,
 ) => {
   const fixtureDir = temporaryDir("iac-boundaries");
-  cpSync(
-    path.join(REPO_ROOT, BOUNDARY_TEST),
-    path.join(fixtureDir, BOUNDARY_TEST),
+  writeFiles(
+    fixtureDir,
+    Object.fromEntries(
+      BOUNDARY_TEST_FILES.map((file) => [file, readRepoFile(file)]),
+    ),
   );
   writeFiles(
     fixtureDir,

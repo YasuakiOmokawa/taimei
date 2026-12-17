@@ -1,4 +1,9 @@
-import { ConsumerApi } from "@taimei-code/auth-client/consumer-api";
+import {
+  type CompanyId,
+  ConsumerApi,
+  type MembershipAnswer,
+  type SessionAnswer,
+} from "@taimei-code/auth-client/consumer-api";
 import { Effect, Layer } from "effect";
 // biome-ignore lint/style/noRestrictedImports: 試験の auth ホストは、通信の形を手で書かずに契約から組む
 import { HttpRouter, HttpServer } from "effect/http";
@@ -74,6 +79,32 @@ export const fakeAuthHost = (answers: Answers) => {
   return vi.fn<typeof fetch>((input, init) =>
     handler(new Request(input, init)),
   );
+};
+
+export const sessionAnswerOf = (companyId: CompanyId): SessionAnswer => ({
+  user: { id: "u_1", name: "山田 花子" },
+  currentCompany: { companyId, role: "ADMIN" },
+  members: [
+    { userId: "u_1", name: "山田 花子", email: "h@example.com", role: "ADMIN" },
+  ],
+  justSignedUp: false,
+});
+
+export const signedInHost = (answer: SessionAnswer) =>
+  fakeAuthHost({ session: () => answer, checkMemberships: unreachable });
+
+export const membershipAnsweringHost = (
+  respond: (userIds: readonly string[]) => MembershipAnswer,
+) => {
+  const sent: (readonly string[])[] = [];
+  const fetch = fakeAuthHost({
+    session: unreachable,
+    checkMemberships: ({ payload: { userIds } }) => {
+      sent.push(userIds);
+      return respond(userIds);
+    },
+  });
+  return { fetch, sent };
 };
 
 export const respondingWith = (respond: () => Response) =>

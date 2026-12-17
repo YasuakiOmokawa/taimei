@@ -53,6 +53,7 @@
         "noUselessTypeConstraint": "error"
       },
       "correctness": {
+        "noUnusedImports": "error",
         "noUnusedVariables": {
           "level": "warn",
           "options": {

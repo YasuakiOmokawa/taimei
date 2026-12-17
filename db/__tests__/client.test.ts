@@ -77,7 +77,7 @@ it("DATABASE_URL も runWithRequestPool の Pool も無ければ、query は明�
   );
 });
 
-it("workerd では DATABASE_URL があっても Pool を作らず、runWithRequestPool の外の query は明示的なエラーで失敗する", async () => {
+it("workerd は Worker の環境変数を process.env にも入れるので、DATABASE_URL があっても Pool を作らず、runWithRequestPool の外の query は明示的なエラーで失敗する", async () => {
   vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
   const { db } = await importClientWithDatabaseUrl(
     urlWithApplicationName("database_url"),
@@ -99,7 +99,7 @@ it("runWithRequestPool の中では要求の Pool に繋ぐ", async () => {
   ).toEqual({ name: "request" });
 });
 
-it("runWithRequestPool の外では、事業所スコープの transaction を DATABASE_URL の Pool の 1 本の接続に流す", async () => {
+it("runWithRequestPool の外では、事業所スコープの transaction を DATABASE_URL の Pool の 1 本の接続に流す (drizzle は Pool として扱える client のときだけ、transaction の接続を connect() で取る)", async () => {
   const { db } = await importClientWithDatabaseUrl(
     urlWithApplicationName("database_url"),
   );
@@ -111,7 +111,7 @@ it("runWithRequestPool の外では、事業所スコープの transaction を D
   });
 });
 
-it("runWithRequestPool の中では、事業所スコープの transaction を要求の Pool の 1 本の接続に流す", async () => {
+it("runWithRequestPool の中では、事業所スコープの transaction を要求の Pool の 1 本の接続に流す (drizzle は Pool として扱える client のときだけ、transaction の接続を connect() で取る)", async () => {
   const { db, insideRequestPool } = await importClientWithDatabaseUrl(
     urlWithApplicationName("database_url"),
   );
@@ -134,7 +134,7 @@ it("DATABASE_URL が無くても、runWithRequestPool の中では要求の Pool
   ).toEqual({ name: "request" });
 });
 
-it("要求の Pool は max 5 で作る", async () => {
+it("要求の Pool は max 5 で作る (Workers の同時接続は 6 本までで、Service Binding の呼び出しも同じ枠なので 1 本を残す)", async () => {
   const { currentPool, insideRequestPool } =
     await importClientWithDatabaseUrl(undefined);
 
@@ -180,7 +180,7 @@ it("fn が失敗しても、runWithRequestPool は要求の Pool を閉じる", 
   expect(requestPool?.ended).toBe(true);
 });
 
-it("idle の接続が切れて Pool が 'error' を出しても投げず、console.error に出す", async () => {
+it("idle の接続が切れて Pool が 'error' を出しても投げず、console.error に出す (listener の無い 'error' は uncaught exception になり、process が終了する)", async () => {
   const consoleError = vi
     .spyOn(console, "error")
     .mockImplementation(() => undefined);
@@ -197,7 +197,7 @@ it("idle の接続が切れて Pool が 'error' を出しても投げず、conso
   expect(consoleError).toHaveBeenCalledTimes(2);
 });
 
-it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋ぐ", async () => {
+it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋ぐ (workerd は別の request で開いた socket を使い回せない: taimei-auth #91)", async () => {
   const { db, insideRequestPool } =
     await importClientWithDatabaseUrl(undefined);
   const bothEntered = Promise.withResolvers<void>();

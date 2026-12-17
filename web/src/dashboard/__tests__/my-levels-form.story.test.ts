@@ -34,7 +34,6 @@ const submitted = Message.SubmittedMyLevelsForm(SAVE);
 
 const savedChange = {
   changed: ChangedByMutation.MyLevels(SAVE),
-  maybeCreatedTeamId: Option.none(),
 };
 
 const saved = Mutation.Message.SucceededMutation(savedChange);

@@ -3,17 +3,19 @@ import {
   MAX_CHECKED_USER_IDS,
   type MembershipAnswer,
   NotSignedIn,
-  type SessionAnswer,
 } from "@taimei-code/auth-client/consumer-api";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixtureCompanyId } from "@/src/services/__tests__/db/seed";
-import { type AuthEnv, checkMembershipsOf, sessionOf } from "../auth";
+import { checkMembershipsOf, sessionOf } from "../auth";
 import {
   failingWith,
   fakeAuthHost,
+  membershipAnsweringHost,
   outsideContract,
   respondingWith,
+  sessionAnswerOf,
+  signedInHost,
   unreachable,
 } from "./fake-auth-host";
 
@@ -21,26 +23,13 @@ const COMPANY = fixtureCompanyId("auth");
 const SESSION_URL = `https://taimei-auth${CONSUMER_API_PATH}/session`;
 const CHECK_MEMBERSHIPS_PATH = `${CONSUMER_API_PATH}/check-memberships`;
 
-const answer: SessionAnswer = {
-  user: { id: "u_1", name: "山田 花子" },
-  currentCompany: { companyId: COMPANY, role: "ADMIN" },
-  members: [
-    { userId: "u_1", name: "山田 花子", email: "h@example.com", role: "ADMIN" },
-  ],
-  justSignedUp: false,
-};
+const answer = sessionAnswerOf(COMPANY);
 
 type FakeFetch = ReturnType<typeof fakeAuthHost>;
 
-const signedInHost = () =>
-  fakeAuthHost({ session: () => answer, checkMemberships: unreachable });
-
-const bindingEnv = (
-  binding: FakeFetch = signedInHost(),
-  env: Partial<AuthEnv> = {},
-) => ({
+const bindingEnv = (binding: FakeFetch = signedInHost(answer)) => ({
   binding,
-  env: { AUTH: { fetch: binding }, AUTH_URL: "https://auth.example", ...env },
+  env: { AUTH: { fetch: binding }, AUTH_URL: "https://auth.example" },
 });
 
 const sentUrl = (fetch: FakeFetch, call = 0) =>
@@ -54,8 +43,8 @@ afterEach(() => {
 });
 
 describe("sessionOf の送り先", () => {
-  it("AUTH_SERVICE_URL が無ければ、binding の fetch へ、binding が使わない origin の契約の session の path で送り、global の fetch を呼ばない", async () => {
-    const globalFetch = signedInHost();
+  it("binding の fetch へ、binding が使わない origin の契約の session の path で送り、global の fetch を呼ばない", async () => {
+    const globalFetch = signedInHost(answer);
     vi.stubGlobal("fetch", globalFetch);
     const { binding, env } = bindingEnv();
 
@@ -63,21 +52,6 @@ describe("sessionOf の送り先", () => {
 
     expect(sentUrl(binding)).toBe(SESSION_URL);
     expect(globalFetch).not.toHaveBeenCalled();
-  });
-
-  it("AUTH_SERVICE_URL があれば (手元と e2e の Bun の taimei-auth には binding が届かない)、global の fetch へその URL の契約の session の path で送り、binding を呼ばない", async () => {
-    const globalFetch = signedInHost();
-    vi.stubGlobal("fetch", globalFetch);
-    const { binding, env } = bindingEnv(undefined, {
-      AUTH_SERVICE_URL: "http://auth.local:3100",
-    });
-
-    await sessionOf(env, "c=1");
-
-    expect(sentUrl(globalFetch)).toBe(
-      `http://auth.local:3100${CONSUMER_API_PATH}/session`,
-    );
-    expect(binding).not.toHaveBeenCalled();
   });
 
   it("redirect: manual で送る (follow だと auth ホストの 302 を辿った先の応答を契約の応答として読む)", async () => {
@@ -196,27 +170,13 @@ describe("sessionOf の答え", () => {
   });
 });
 
-const membershipAnswering = (
-  respond: (userIds: readonly string[]) => MembershipAnswer,
-) => {
-  const sent: (readonly string[])[] = [];
-  const fetch = fakeAuthHost({
-    session: unreachable,
-    checkMemberships: ({ payload: { userIds } }) => {
-      sent.push(userIds);
-      return respond(userIds);
-    },
-  });
-  return { fetch, sent };
-};
-
 describe("checkMembershipsOf", () => {
   it.each<[MembershipAnswer]>([
     [{ _tag: "Active", memberUserIds: ["u_1"] }],
     [{ _tag: "Deleted" }],
     [{ _tag: "NotFound" }],
   ])("契約の答え %o を、そのまま返す", async (contractAnswer) => {
-    const { fetch: binding } = membershipAnswering(() => contractAnswer);
+    const { fetch: binding } = membershipAnsweringHost(() => contractAnswer);
     const { env } = bindingEnv(binding);
 
     const check = await checkMembershipsOf(env)({
@@ -259,7 +219,7 @@ describe("checkMembershipsOf", () => {
   });
 
   it("userIds が空でも 1 回問い合わせる (事業所が削除済みかを知るため)", async () => {
-    const { fetch: binding, sent } = membershipAnswering(() => ({
+    const { fetch: binding, sent } = membershipAnsweringHost(() => ({
       _tag: "Deleted",
     }));
     const { env } = bindingEnv(binding);
@@ -278,7 +238,7 @@ describe("checkMembershipsOf", () => {
       { length: MAX_CHECKED_USER_IDS + 1 },
       (_, i) => `u_${i}`,
     );
-    const { fetch: binding, sent } = membershipAnswering((chunk) => ({
+    const { fetch: binding, sent } = membershipAnsweringHost((chunk) => ({
       _tag: "Active",
       memberUserIds: chunk.slice(0, 1),
     }));

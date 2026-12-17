@@ -240,15 +240,14 @@ const onRouteSlot = (
     NotFound: () => unchanged,
   });
 
+const navigating =
+  (navigation: Command.Command<DocumentNavigation.Message>): Step =>
+  (model) => ({ model, commands: [navigate(navigation)] });
+
 const replaceHomeWithTeams: Step = (model) =>
   DashboardRoute.guards.Home(model.route)
-    ? {
-        model,
-        commands: [
-          navigate(DocumentNavigation.ReplaceUrl({ href: teamsRouter() })),
-        ],
-      }
-    : { model };
+    ? navigating(DocumentNavigation.ReplaceUrl({ href: teamsRouter() }))(model)
+    : unchanged(model);
 
 const enterRoute: Step = (model) =>
   Update.combine(model, [
@@ -262,7 +261,7 @@ const prefetchRoute = (route: DashboardRoute) =>
 
 export const reflectChange = (changed: ChangedByMutation): Step =>
   ChangedByMutation.match<Step>(changed, {
-    TeamList: () => outdateSlot(teamsSlot),
+    TeamCreated: () => outdateSlot(teamsSlot),
     Team: ({ teamId }) =>
       Update.combine([outdateSlot(teamsSlot), refetchSlot(teamSlot(teamId))]),
     TeamDeleted: ({ teamId }) =>
@@ -275,49 +274,31 @@ export const reflectChange = (changed: ChangedByMutation): Step =>
       ),
   });
 
-const leaveToSignIn: Step = (model) => ({
-  model,
-  commands: [navigate(DocumentNavigation.LeaveToSignIn())],
-});
+const leaveToSignIn = navigating(DocumentNavigation.LeaveToSignIn());
 
-const reloadDocument: Step = (model) => ({
-  model,
-  commands: [navigate(DocumentNavigation.ReloadDocument())],
-});
+const reloadDocument = navigating(DocumentNavigation.ReloadDocument());
 
 const teamHref = (teamId: string) => teamRouter({ teamId });
 
-const openCreatedTeam =
-  (maybeCreatedTeamId: Option.Option<string>): Step =>
-  (model) => ({
-    model,
-    commands: Array.map(Array.fromOption(maybeCreatedTeamId), (teamId) =>
-      navigate(DocumentNavigation.NavigateInternal({ href: teamHref(teamId) })),
-    ),
+const goTo = (href: string) =>
+  navigating(DocumentNavigation.NavigateInternal({ href }));
+
+const goAfterChange = (changed: ChangedByMutation): Step =>
+  ChangedByMutation.match<Step>(changed, {
+    TeamCreated: ({ teamId }) => goTo(teamHref(teamId)),
+    Team: () => unchanged,
+    TeamDeleted:
+      ({ teamId }) =>
+      (model) =>
+        Equal.equals(model.route, DashboardRoute.Team({ teamId }))
+          ? goTo(teamsRouter())(model)
+          : unchanged(model),
+    MyLevels: () => unchanged,
   });
 
-const leaveDeletedTeam =
-  (changed: ChangedByMutation): Step =>
-  (model) =>
-    ChangedByMutation.guards.TeamDeleted(changed) &&
-    Equal.equals(model.route, DashboardRoute.Team({ teamId: changed.teamId }))
-      ? {
-          model,
-          commands: [
-            navigate(
-              DocumentNavigation.NavigateInternal({ href: teamsRouter() }),
-            ),
-          ],
-        }
-      : { model };
-
 const reflectMutationOutcome = Mutation.OutMessage.match<Step>({
-  SucceededMutation: ({ changed, maybeCreatedTeamId }) =>
-    Update.combine([
-      reflectChange(changed),
-      openCreatedTeam(maybeCreatedTeamId),
-      leaveDeletedTeam(changed),
-    ]),
+  SucceededMutation: ({ changed }) =>
+    Update.combine([reflectChange(changed), goAfterChange(changed)]),
   RequiredSignIn: () => leaveToSignIn,
   ChangedSession: () => reloadDocument,
 });

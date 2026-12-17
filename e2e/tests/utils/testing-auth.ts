@@ -1,9 +1,7 @@
-import type { Browser } from "@playwright/test";
 // biome-ignore-start lint/style/noRestrictedImports: e2e は試験 API で利用者を作る
 import {
   createTestingClient,
   type SetCurrentCompanyRequest,
-  type SignedInUser,
   type SignedInUserRequest,
 } from "@taimei-code/auth-client-non-production";
 
@@ -33,21 +31,9 @@ export const createUser = ({
   name?: string;
 } = {}) =>
   testing.createSignedInUser({
-    name,
+    ...(name === undefined ? {} : { name }),
     companies,
     returnTo: AFTER_SIGN_IN_URL,
   });
 
 export const companyOfNewOwner = async () => (await createUser()).companyIds[0];
-
-export const signIn = async (browser: Browser, user: SignedInUser) => {
-  const context = await browser.newContext();
-  const response = await context.request.get(user.loginUrl, {
-    maxRedirects: 0,
-  });
-  if (response.status() !== 302) {
-    await context.close();
-    throw new Error(`ログイン URL が ${response.status()}`);
-  }
-  return context;
-};

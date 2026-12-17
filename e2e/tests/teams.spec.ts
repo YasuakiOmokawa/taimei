@@ -1,22 +1,15 @@
-import {
-  type Browser,
-  expect,
-  type Page,
-  type Request,
-  type Route,
-  test,
-} from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import {
   assignMember,
   insertLevel,
   insertSkill,
   insertTeam,
 } from "../db/app-client";
+import { expect, type SignIn, test } from "./utils/fixtures";
 import {
   companyOfNewOwner,
   createUser,
   setCurrentCompany,
-  signIn,
 } from "./utils/testing-auth";
 
 const matrixRowOf = (page: Page, name: string) =>
@@ -34,14 +27,14 @@ const openTeams = async (page: Page) => {
 };
 
 test("自社のチームが一覧に出て、他の事業所のチームは画面にも API にも出ない", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser();
   const teamA = `A のチーム ${crypto.randomUUID()}`;
   const teamB = `B のチーム ${crypto.randomUUID()}`;
   const teamAId = await insertTeam(me.companyIds[0], teamA);
   const teamBId = await insertTeam(await companyOfNewOwner(), teamB);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
 
   await openTeams(page);
@@ -54,12 +47,10 @@ test("自社のチームが一覧に出て、他の事業所のチームは画�
   const body = await (await context.request.get("/api/teams")).text();
   expect(body).toContain(teamAId);
   expect(body).not.toContain(teamBId);
-
-  await context.close();
 });
 
 test("事業所を切り替えると、SPA の中の移動で受けた応答の session の変化で再読み込みし、切り替えた先の事業所のチームだけが出る (ADR-0004 の場面 5)", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser({
     companies: [{ role: "OWNER" }, { role: "OWNER" }],
@@ -69,7 +60,7 @@ test("事業所を切り替えると、SPA の中の移動で受けた応答の 
   const teamB = `B のチーム ${crypto.randomUUID()}`;
   await insertTeam(companyA, teamA);
   await insertTeam(companyB, teamB);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
   await expect(teamItem(page, teamA)).toHaveCount(1);
@@ -81,12 +72,10 @@ test("事業所を切り替えると、SPA の中の移動で受けた応答の 
 
   await expect(teamItem(page, teamB)).toHaveCount(1);
   await expect(teamItem(page, teamA)).toHaveCount(0);
-
-  await context.close();
 });
 
 test("別のタブで事業所を切り替えた後に古いタブでチームを作っても、切り替えた先の事業所に作らず再読み込みする", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser({
     companies: [{ role: "OWNER" }, { role: "OWNER" }],
@@ -94,7 +83,7 @@ test("別のタブで事業所を切り替えた後に古いタブでチーム�
   const companyB = me.companyIds[1];
   const teamB = `B のチーム ${crypto.randomUUID()}`;
   await insertTeam(companyB, teamB);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
   await expect(teamItem(page, teamB)).toHaveCount(0);
@@ -110,12 +99,10 @@ test("別のタブで事業所を切り替えた後に古いタブでチーム�
   const teamsOfB = await (await context.request.get("/api/teams")).text();
   expect(teamsOfB).toContain(teamB);
   expect(teamsOfB).not.toContain(notCreated);
-
-  await context.close();
 });
 
 test("割り当てられたメンバーは一覧からチームを開き、自分と同僚の記入を星取表で見られる", async ({
-  browser,
+  signIn,
 }) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const myName = `自分 ${crypto.randomUUID()}`;
@@ -130,7 +117,7 @@ test("割り当てられたメンバーは一覧からチームを開き、自�
   const skillId = await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, me.userId);
   await assignMember(companyId, teamId, colleague.userId);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   await insertLevel(companyId, teamId, skillId, me.userId, 2);
   await insertLevel(companyId, teamId, skillId, colleague.userId, 3);
   const page = await context.newPage();
@@ -142,11 +129,9 @@ test("割り当てられたメンバーは一覧からチームを開き、自�
   await expect(page.getByRole("heading", { name: teamName })).toBeVisible();
   await expect(matrixRowOf(page, myName)).toContainText("○");
   await expect(matrixRowOf(page, colleagueName)).toContainText("◎");
-
-  await context.close();
 });
 
-const openMyTeamWithLevel = async (browser: Browser, level: number) => {
+const openMyTeamWithLevel = async (signIn: SignIn, level: number) => {
   const myName = `自分 ${crypto.randomUUID()}`;
   const companyId = await companyOfNewOwner();
   const me = await createUser({
@@ -157,14 +142,13 @@ const openMyTeamWithLevel = async (browser: Browser, level: number) => {
   const skillId = await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, me.userId);
   await insertLevel(companyId, teamId, skillId, me.userId, level);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await page.goto(`/dashboard/teams/${teamId}`);
   await expect(
     page.getByRole("heading", { name: "自分のレベル", exact: true }),
   ).toBeVisible();
   return {
-    context,
     page,
     teamId,
     myRow: matrixRowOf(page, myName),
@@ -175,10 +159,10 @@ const openMyTeamWithLevel = async (browser: Browser, level: number) => {
 };
 
 test("自分のレベルは保存を押した時点で星取表に出て、保存に失敗すると前の値に戻り、失敗の文言を出す", async ({
-  browser,
+  signIn,
 }) => {
-  const { context, page, myRow, levelSelect, wantsToLearn, saveButton } =
-    await openMyTeamWithLevel(browser, 2);
+  const { page, myRow, levelSelect, wantsToLearn, saveButton } =
+    await openMyTeamWithLevel(signIn, 2);
   const heldSave = Promise.withResolvers<Route>();
   await page.route("**/api/teams/*/my-levels", heldSave.resolve);
 
@@ -203,22 +187,13 @@ test("自分のレベルは保存を押した時点で星取表に出て、保�
   );
   await expect(levelSelect).toHaveValue("3");
   await expect(wantsToLearn).toBeChecked();
-
-  await context.close();
 });
 
 test("保存した自分のレベルは、チームを取り直さずに星取表に残り、再読み込みしても残る", async ({
-  browser,
+  signIn,
 }) => {
-  const {
-    context,
-    page,
-    teamId,
-    myRow,
-    levelSelect,
-    wantsToLearn,
-    saveButton,
-  } = await openMyTeamWithLevel(browser, 2);
+  const { page, teamId, myRow, levelSelect, wantsToLearn, saveButton } =
+    await openMyTeamWithLevel(signIn, 2);
   await expect(levelSelect.locator("option")).toHaveText([
     "空欄: 未経験",
     "△: 支援があればできる",
@@ -255,8 +230,6 @@ test("保存した自分のレベルは、チームを取り直さずに星取�
 
   await expect(myRow).toContainText("◎");
   await expect(myRow).toContainText("学");
-
-  await context.close();
 });
 
 const teamTitle = (page: Page, name: string) =>
@@ -265,13 +238,13 @@ const teamTitle = (page: Page, name: string) =>
 const STALE_LIST_WOULD_RENDER_WITHIN_MS = 500;
 
 test("管理者は一覧でチームを作り、チームの画面で名前を変え、確認の後に消せて、消した後は一覧の取り直しを待つ間も消す前の一覧を出さない", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const existingName = `既存 ${crypto.randomUUID()}`;
   await insertTeam(companyId, existingName);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   const deleteRequests: string[] = [];
   page.on("request", (request) => {
@@ -382,19 +355,17 @@ test("管理者は一覧でチームを作り、チームの画面で名前を�
   await expect(teamItem(page, existingName)).toBeVisible();
   await expect(teamItem(page, renamed)).toHaveCount(0);
   expect(deleteRequests).toHaveLength(1);
-
-  await context.close();
 });
 
 test("チームの名前を変えた後の一覧は、取り直しを待つ間も変える前の名前を出さない", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const before = `変える前 ${crypto.randomUUID()}`;
   const after = `変えた後 ${crypto.randomUUID()}`;
   const teamId = await insertTeam(companyId, before);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
   await teamItem(page, before).click();
@@ -415,12 +386,10 @@ test("チームの名前を変えた後の一覧は、取り直しを待つ間�
     "href",
     `/dashboard/teams/${teamId}`,
   );
-
-  await context.close();
 });
 
 test("メンバーにはチームの管理の部品が出ず、API を直に呼んでも 403 で、チームは変わらない", async ({
-  browser,
+  signIn,
 }) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const companyId = await companyOfNewOwner();
@@ -428,7 +397,7 @@ test("メンバーにはチームの管理の部品が出ず、API を直に呼�
   const teamId = await insertTeam(companyId, teamName);
   const skillId = await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, me.userId);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
 
@@ -471,8 +440,6 @@ test("メンバーにはチームの管理の部品が出ず、API を直に呼�
   expect(team.name).toBe(teamName);
   expect(team.skills).toEqual([{ id: skillId, name: "設計" }]);
   expect(team.assignedUserIds).toEqual([me.userId]);
-
-  await context.close();
 });
 
 const nextDialog = (page: Page, answer: "accept" | "dismiss") => {
@@ -485,7 +452,7 @@ const nextDialog = (page: Page, answer: "accept" | "dismiss") => {
 };
 
 test("管理者はチームの画面でスキルを足し・消し、メンバーを割り当て・外せる", async ({
-  browser,
+  signIn,
 }) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const candidateName = `候補 ${crypto.randomUUID()}`;
@@ -500,7 +467,7 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
   await insertSkill(companyId, teamId, "設計");
   await assignMember(companyId, teamId, departedId);
   await assignMember(companyId, teamId, assigned.userId);
-  const context = await signIn(browser, candidate);
+  const context = await signIn(candidate);
   const page = await context.newPage();
   await page.goto(`/dashboard/teams/${teamId}`);
   await expect(teamTitle(page, teamName)).toBeVisible();
@@ -579,8 +546,6 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
   await departedMessage;
 
   await expect(page.getByText(departedId)).toHaveCount(0);
-
-  await context.close();
 });
 
 const collectApiRequests = (page: Page) => {
@@ -602,13 +567,13 @@ const collectApiRequests = (page: Page) => {
 };
 
 test("最初の表示では、JS を待たずに始めた API の応答を SPA が使い、画面の API を 1 回ずつしか呼ばない", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const teamName = `開発 ${crypto.randomUUID()}`;
   const teamId = await insertTeam(companyId, teamName);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
 
   const listPage = await context.newPage();
   const list = collectApiRequests(listPage);
@@ -625,18 +590,16 @@ test("最初の表示では、JS を待たずに始めた API の応答を SPA �
 
   expect(await team.countOf("/api/me")).toBe(1);
   expect(await team.countOf(`/api/teams/${teamId}`)).toBe(1);
-
-  await context.close();
 });
 
 test("チームの link にカーソルを乗せると先読みし、click で取り直さずにチームの画面を出す", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const teamName = `開発 ${crypto.randomUUID()}`;
   const teamId = await insertTeam(companyId, teamName);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
   const { countOf } = collectApiRequests(page);
@@ -650,20 +613,18 @@ test("チームの link にカーソルを乗せると先読みし、click で�
 
   await expect(teamTitle(page, teamName)).toBeVisible();
   expect(await countOf(`/api/teams/${teamId}`)).toBe(1);
-
-  await context.close();
 });
 
 const CACHED_LIST_SHOWN_WITHIN_MS = 500;
 
 test("2 回目の一覧は、取り直しの応答を待たずに前に見た一覧を出す", async ({
-  browser,
+  signIn,
 }) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const teamName = `開発 ${crypto.randomUUID()}`;
   await insertTeam(companyId, teamName);
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
   await teamItem(page, teamName).click();
@@ -678,18 +639,16 @@ test("2 回目の一覧は、取り直しの応答を待たずに前に見た一
   });
   await expect(page).toHaveURL(/\/dashboard\/teams$/);
   await (await heldList.promise).continue();
-
-  await context.close();
 });
 
 test("他の事業所のチームの URL を開いても、見つからないと出し、API も 404 を返す", async ({
-  browser,
+  signIn,
 }) => {
   const otherTeamId = await insertTeam(
     await companyOfNewOwner(),
     `B のチーム ${crypto.randomUUID()}`,
   );
-  const context = await signIn(browser, await createUser());
+  const context = await signIn(await createUser());
   const page = await context.newPage();
 
   await page.goto(`/dashboard/teams/${otherTeamId}`);
@@ -698,14 +657,12 @@ test("他の事業所のチームの URL を開いても、見つからないと
   expect(
     (await context.request.get(`/api/teams/${otherTeamId}`)).status(),
   ).toBe(404);
-
-  await context.close();
 });
 
 test("header の設定は taimei-auth の設定を新しいタブで開く", async ({
-  browser,
+  signIn,
 }) => {
-  const context = await signIn(browser, await createUser());
+  const context = await signIn(await createUser());
   const page = await context.newPage();
   await openTeams(page);
 
@@ -716,14 +673,12 @@ test("header の設定は taimei-auth の設定を新しいタブで開く", asy
   await expect(
     page.getByRole("link", { name: "チーム", exact: true }),
   ).not.toHaveClass(/(^| )text-muted-foreground/);
-
-  await context.close();
 });
 
 test("チームの無い事業所の管理者には、チームを作る案内を出す", async ({
-  browser,
+  signIn,
 }) => {
-  const context = await signIn(browser, await createUser());
+  const context = await signIn(await createUser());
   const page = await context.newPage();
 
   await openTeams(page);
@@ -733,15 +688,12 @@ test("チームの無い事業所の管理者には、チームを作る案内�
       "まだチームがありません。チームを作ると、スキルを足してメンバーを割り当てられます",
     ),
   ).toBeVisible();
-
-  await context.close();
 });
 
 test("どのチームにも割り当てられていないメンバーには、割り当てを頼む案内を出す", async ({
-  browser,
+  signIn,
 }) => {
   const context = await signIn(
-    browser,
     await createUser({
       companies: [{ companyId: await companyOfNewOwner(), role: "MEMBER" }],
     }),
@@ -755,24 +707,20 @@ test("どのチームにも割り当てられていないメンバーには、�
       "まだどのチームにも割り当てられていません。管理者に割り当てを頼んでください",
     ),
   ).toBeVisible();
-
-  await context.close();
 });
 
-test("チームを取得できないときは、その旨を出す", async ({ browser }) => {
-  const context = await signIn(browser, await createUser());
+test("チームを取得できないときは、その旨を出す", async ({ signIn }) => {
+  const context = await signIn(await createUser());
   const page = await context.newPage();
   await page.route("**/api/teams", (route) => route.fulfill({ status: 500 }));
 
   await page.goto("/dashboard/teams");
 
   await expect(page.getByText("チームを取得できませんでした")).toBeVisible();
-
-  await context.close();
 });
 
-test("自分の情報を取得できないときは、その旨を出す", async ({ browser }) => {
-  const context = await signIn(browser, await createUser());
+test("自分の情報を取得できないときは、その旨を出す", async ({ signIn }) => {
+  const context = await signIn(await createUser());
   const page = await context.newPage();
   await page.route("**/api/me", (route) =>
     route.fulfill({ status: 500, body: "Internal Server Error" }),
@@ -781,8 +729,6 @@ test("自分の情報を取得できないときは、その旨を出す", async
   await page.goto("/dashboard/teams");
 
   await expect(page.getByText("画面を読み込めませんでした")).toBeVisible();
-
-  await context.close();
 });
 
 test.describe("SPA の JS が描く前の表示", () => {

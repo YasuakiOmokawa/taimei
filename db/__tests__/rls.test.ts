@@ -138,7 +138,7 @@ describe("RLS (BYPASSRLS の無い role)", () => {
       });
     }));
 
-  it("withCompanyScope の中から、他社の行は INSERT できない", () =>
+  it("withCompanyScope の中から、他社の行は INSERT できない (RLS の policy の違反は制約名を持たず、権限の不足と同じ 42501 で返り、routine の ExecWithCheckOptions だけが分かれる)", () =>
     withRollback(async (tx) => {
       const insertOtherCompany = asAppRole(tx, (app) =>
         withCompanyScope(app, COMPANY_A, (scoped) =>
@@ -150,7 +150,11 @@ describe("RLS (BYPASSRLS の無い role)", () => {
       );
 
       await expect(insertOtherCompany).rejects.toMatchObject({
-        cause: { code: "42501" },
+        cause: {
+          code: "42501",
+          routine: "ExecWithCheckOptions",
+          constraint: undefined,
+        },
       });
     }));
 

@@ -355,7 +355,7 @@ describe("application dashboard の route に入る時の cache", () => {
     dashboard.enter(TEAMS_ROUTE);
     await vi.waitFor(() => expect(api.getCountOf(TEAMS_PATH)).toBe(2));
     await dashboard.reflect(({ ChangedByMutation }) =>
-      ChangedByMutation.TeamList(),
+      ChangedByMutation.TeamCreated({ teamId: TEAM_ID }),
     );
     dashboard.enter(MEMBERS_ROUTE);
     dashboard.enter(TEAMS_ROUTE);
@@ -557,7 +557,7 @@ describe("application dashboard が、更新が変えたものを cache に反�
     const getsBefore = api.getPaths();
 
     await dashboard.reflect(({ ChangedByMutation }) =>
-      ChangedByMutation.TeamList(),
+      ChangedByMutation.TeamCreated({ teamId: TEAM_ID }),
     );
     await dashboard.idle();
 

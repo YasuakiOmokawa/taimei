@@ -26,25 +26,21 @@ import type { RequestSession } from "@/src/services/request-session";
 export type AuthEnv = {
   readonly AUTH: { fetch: typeof fetch };
   readonly AUTH_URL: string;
-  readonly AUTH_SERVICE_URL?: string;
   readonly AUTH_SERVICE_KEY?: string;
 };
 
 const AUTH_TIMEOUT = Duration.seconds(10);
 const SERVICE_BINDING_UNUSED_ORIGIN = "https://taimei-auth";
 
-const fetchToAuthOf = (env: AuthEnv): typeof fetch =>
-  env.AUTH_SERVICE_URL
-    ? (input, init) => fetch(input, init)
-    : (input, init) => env.AUTH.fetch(input, init);
-
 const consumerApiOf = (env: AuthEnv) =>
   Effect.runSync(
     HttpApiClient.make(ConsumerApi, {
-      baseUrl: env.AUTH_SERVICE_URL ?? SERVICE_BINDING_UNUSED_ORIGIN,
+      baseUrl: SERVICE_BINDING_UNUSED_ORIGIN,
     }).pipe(
       Effect.provide(FetchHttpClient.layer),
-      Effect.provideService(FetchHttpClient.Fetch, fetchToAuthOf(env)),
+      Effect.provideService(FetchHttpClient.Fetch, (input, init) =>
+        env.AUTH.fetch(input, init),
+      ),
       Effect.provideService(FetchHttpClient.RequestInit, {
         redirect: "manual",
       }),

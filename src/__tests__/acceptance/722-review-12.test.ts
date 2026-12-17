@@ -81,13 +81,21 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
     ({ custom_domain }) => custom_domain,
   )?.pattern;
   const productionAuthUrl = production.vars.AUTH_URL;
-  const BINDINGS_BUT_SECRETS = [
+  const productionAuth = production.services.find(
+    ({ binding }) => binding === "AUTH",
+  );
+  const bindingsButSecretsOf = (authService: string | undefined) => [
     { name: "ASSETS", type: "assets" },
     { name: "HYPERDRIVE", type: "hyperdrive" },
     { name: "COMPANY_TEAM_LIST", type: "durable_object_namespace" },
     { name: "CF_VERSION_METADATA", type: "version_metadata" },
-    { name: "AUTH", type: "service", entrypoint: "ConsumerEntrypoint" },
     { name: "AUTH_URL", type: "plain_text" },
+    {
+      name: "AUTH",
+      type: "service",
+      service: authService,
+      entrypoint: "ConsumerEntrypoint",
+    },
   ];
 
   it("staging の Worker の名前・URL・auth の URL・入口の行と、drift の検出が期待する binding と workers.dev は今と同じ", () => {
@@ -103,7 +111,7 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
       ].join("\n"),
       settings: {
         bindings: [
-          ...BINDINGS_BUT_SECRETS,
+          ...bindingsButSecretsOf("taimei-auth-staging"),
           { name: "AUTH_SERVICE_KEY", type: "secrets_store_secret" },
         ],
         workersDev: true,
@@ -125,7 +133,7 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
       ].join("\n"),
       settings: {
         bindings: [
-          ...BINDINGS_BUT_SECRETS,
+          ...bindingsButSecretsOf(productionAuth?.service),
           { name: "AUTH_SERVICE_KEY", type: "secret_text" },
           { name: "SENTRY_DSN", type: "secret_text" },
         ],

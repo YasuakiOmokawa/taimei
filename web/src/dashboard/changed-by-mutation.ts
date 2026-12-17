@@ -3,7 +3,7 @@ import { defineTaggedUnion } from "foldkit/schema";
 import { SkillLevel } from "../../../src/spa-contract";
 
 export const ChangedByMutation = defineTaggedUnion({
-  TeamList: {},
+  TeamCreated: { teamId: Schema.String },
   Team: { teamId: Schema.String },
   TeamDeleted: { teamId: Schema.String },
   MyLevels: {

@@ -10,9 +10,9 @@
 
 ## Decision
 
-- 本番以外の振る舞いは `testing/worker.ts` が本番の入口 `src/worker.ts` の default を包んで足す。`testing/worker.ts` は `GET /dev-home` だけを自分で返し、ほかの要求を本番の入口に渡す。Durable Object の class は本番の入口から再 export する
+- 本番以外の振る舞いは、本番以外の入口が本番の入口 `src/worker.ts` の default を包んで足す。`testing/worker.ts` は `GET /dev-home` だけを自分で返し、ほかの要求を、env に触れずに本番の入口へ渡す。`testing/local-worker.ts` は `testing/worker.ts` を包んで `wrangler dev` で使い、環境変数 `AUTH_SERVICE_URL` がある時は、`fetch` と `scheduled` のどちらでも、auth ホストへの Service Binding (`AUTH`) を、その URL の origin へ要求を送る fetch に差し替えた env を渡す。手元と e2e の taimei-auth は Bun で動き、Service Binding が届かないためである。`AUTH_SERVICE_URL` が無い時は受けた env をそのまま渡す。staging の入口は `testing/worker.ts` を包み、差し替えを持たない。Durable Object の class はどの入口も本番の入口から再 export する
 - `src`・`db` は環境変数や設定で本番以外の振る舞いを出し分けず、`testing/` を import しない。その import は `.fallowrc.json` の boundaries の zone `non-production` が止める
-- `wrangler dev` (`scripts/wrangler-dev.sh`) は本番以外の入口で起動し、本番の deploy は `wrangler.jsonc` の `main` (`src/worker.ts`) を使う。`main` は試験で固定する
+- `wrangler dev` (`scripts/wrangler-dev.sh`) は `testing/local-worker.ts` で起動し、本番の deploy は `wrangler.jsonc` の `main` (`src/worker.ts`) を使う。`main` は試験で固定する
 - config は `wrangler.jsonc` を共有する。本番の Worker も `run_worker_first` の `/dev-home` を受け、404 を返す
 
 ## Considered Options

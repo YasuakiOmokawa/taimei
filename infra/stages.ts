@@ -9,10 +9,9 @@ type BindingKind =
   | "version_metadata"
   | "service"
   | "plain_text"
-  | "secret"
-  | "local_only";
+  | "secret";
 
-export const AUTH_SERVICE_BINDING = "AUTH";
+const AUTH_SERVICE_BINDING = "AUTH";
 
 const ENV_BINDINGS = {
   HYPERDRIVE: "hyperdrive",
@@ -22,7 +21,6 @@ const ENV_BINDINGS = {
   AUTH_URL: "plain_text",
   AUTH_SERVICE_KEY: "secret",
   SENTRY_DSN: "secret",
-  AUTH_SERVICE_URL: "local_only",
 } as const satisfies Record<keyof Env, BindingKind>;
 
 type EnvBindingOf<Kind extends BindingKind> = {
@@ -35,6 +33,20 @@ const envBindingsOf = <Kind extends BindingKind>(kind: Kind) =>
   Object.entries(ENV_BINDINGS)
     .filter(([, declared]) => declared === kind)
     .map(([name]) => name) as EnvBindingOf<Kind>[];
+
+export type DurableObjectBindingName = EnvBindingOf<"durable_object_namespace">;
+
+const KINDS_BOUND_OUTSIDE_DEFINITION_ENV = [
+  "service",
+  "secret",
+] as const satisfies readonly BindingKind[];
+
+export type DefinitionEnvBindings = Record<
+  EnvBindingOf<
+    Exclude<BindingKind, (typeof KINDS_BOUND_OUTSIDE_DEFINITION_ENV)[number]>
+  >,
+  unknown
+>;
 
 type ProductionEntry = WranglerConfig["main"];
 
@@ -172,21 +184,41 @@ export const stageOutputs = (stage: StageConfig) =>
 export type WorkerBinding = {
   readonly name: string;
   readonly type: string;
+  readonly service?: string;
   readonly entrypoint?: string | null;
 };
 
 export const boundSecretsOf = ({ secrets }: StageConfig) =>
   envBindingsOf("secret").filter((name) => secrets.bound[name]);
 
+export const serviceBindingsOf = (
+  stage: StageConfig,
+): Record<
+  EnvBindingOf<"service">,
+  {
+    readonly type: "service";
+    readonly name: EnvBindingOf<"service">;
+    readonly service: string;
+    readonly entrypoint: StageConfig["authEntrypoint"];
+  }
+> => ({
+  [AUTH_SERVICE_BINDING]: {
+    type: "service",
+    name: AUTH_SERVICE_BINDING,
+    service: stage.authWorkerName,
+    entrypoint: stage.authEntrypoint,
+  },
+});
+
 const expectedBindings = (stage: StageConfig): WorkerBinding[] => [
   { name: "ASSETS", type: "assets" },
   ...Object.entries(ENV_BINDINGS)
-    .filter(([, kind]) => kind !== "secret" && kind !== "local_only")
-    .map(([name, type]) =>
-      name === AUTH_SERVICE_BINDING
-        ? { name, type, entrypoint: stage.authEntrypoint }
-        : { name, type },
-    ),
+    .filter(
+      ([, kind]) =>
+        !KINDS_BOUND_OUTSIDE_DEFINITION_ENV.some((outside) => outside === kind),
+    )
+    .map(([name, type]) => ({ name, type })),
+  ...Object.values(serviceBindingsOf(stage)),
   ...boundSecretsOf(stage).map((name) => ({
     name,
     type: secretTypeOf(stage),

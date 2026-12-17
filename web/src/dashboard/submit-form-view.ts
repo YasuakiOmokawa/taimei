@@ -3,18 +3,28 @@ import type { Submission } from "../shared/submission";
 import { rejectionAlertView } from "../shared/ui/alert-text-view";
 import { buttonView } from "../shared/ui/button-view";
 
+export type FormSubmit<Message> =
+  | Readonly<{ _tag: "Ready"; onSubmit: Message }>
+  | Readonly<{ _tag: "Blocked"; onSubmitWhileBlocked: Message }>;
+
 export const submitFormView = <Message>(
   config: Readonly<{
     control: Html;
     submitLabel: string;
     submission: Submission;
-    isBlocked: boolean;
-    onSubmit: Message;
+    submit: FormSubmit<Message>;
   }>,
   h: HtmlBuilder<Message>,
 ): Html =>
   h.form(
-    [h.Class("space-y-1"), h.OnSubmit(config.onSubmit)],
+    [
+      h.Class("space-y-1"),
+      h.OnSubmit(
+        config.submit._tag === "Blocked"
+          ? config.submit.onSubmitWhileBlocked
+          : config.submit.onSubmit,
+      ),
+    ],
     [
       h.div(
         [h.Class("flex flex-wrap items-center gap-2")],
@@ -26,7 +36,7 @@ export const submitFormView = <Message>(
               type: "submit",
               label: config.submitLabel,
               submission: config.submission,
-              isBlocked: config.isBlocked,
+              isBlocked: config.submit._tag === "Blocked",
             },
             h,
           ),

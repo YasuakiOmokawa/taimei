@@ -1,4 +1,3 @@
-import { Option } from "effect";
 import { AsyncData } from "foldkit";
 import {
   all,
@@ -170,8 +169,7 @@ describe("チームの作成の form", () => {
       Command.resolve(
         Mutation.CreateTeam,
         Mutation.Message.SucceededMutation({
-          changed: ChangedByMutation.TeamList(),
-          maybeCreatedTeamId: Option.some("t_new"),
+          changed: ChangedByMutation.TeamCreated({ teamId: "t_new" }),
         }),
       ),
       expect(nameInput).toHaveValue(""),

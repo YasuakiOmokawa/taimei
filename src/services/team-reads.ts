@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { Team, TeamDetail, TeamNotFound } from "@/src/spa-contract";
 import { AuthorizationContext, isManager } from "./authorization-context";
 import { CompanyContext } from "./company-context";
-import { CompanyTeamList, decodeTeamListSnapshot } from "./company-team-list";
+import { CompanyTeamList } from "./company-team-list";
 import { ReadDb } from "./db-service";
 import { type DbFailure, TeamServiceError } from "./failures";
 import { decodeTeamId, runQuery } from "./team-queries";
@@ -11,6 +11,15 @@ import { decodeTeamId, runQuery } from "./team-queries";
 type TeamDetail = typeof TeamDetail.Type;
 
 const decodeTeamDetail = Schema.decodeUnknownEffect(Schema.NullOr(TeamDetail));
+
+const schemaDisagreeingWithMigrationIsDbFailure = <A, E, R>(
+  effect: Effect.Effect<A, E | Schema.SchemaError, R>,
+) =>
+  effect.pipe(
+    Effect.catchTag("SchemaError", (cause) =>
+      Effect.fail(new TeamServiceError({ cause })),
+    ),
+  );
 
 type RequestContext = CompanyContext | AuthorizationContext;
 
@@ -33,20 +42,10 @@ export class TeamReads extends Context.Service<
       const db = yield* ReadDb;
       const teamList = yield* CompanyTeamList;
 
-      // 関数の値が schema に合わないのは migration と schema の食い違いなので、DB の失敗と同じに扱う
-      const selectFunctionResult = <A>(
-        call: SQL,
-        decode: (value: unknown) => Effect.Effect<A, Schema.SchemaError>,
-      ) =>
+      const functionResultOf = (call: SQL) =>
         runQuery(() =>
           db.execute<{ result: unknown }>(sql`select ${call} as result`),
-        ).pipe(
-          Effect.flatMap(({ rows }) =>
-            decode(rows[0]?.result).pipe(
-              Effect.mapError((cause) => new TeamServiceError({ cause })),
-            ),
-          ),
-        );
+        ).pipe(Effect.map(({ rows }) => rows[0]?.result));
 
       const requester = Effect.gen(function* () {
         const { companyId } = yield* CompanyContext;
@@ -57,15 +56,9 @@ export class TeamReads extends Context.Service<
       return TeamReads.of({
         listTeams: Effect.gen(function* () {
           const { companyId, userId, isManager } = yield* requester;
-          const stored = yield* teamList.read;
-          const snapshot =
-            stored._tag === "Stored"
-              ? stored.snapshot
-              : yield* selectFunctionResult(
-                  sql`company_team_list(${companyId})`,
-                  decodeTeamListSnapshot,
-                );
-          if (stored._tag === "Missing") yield* teamList.replace(snapshot);
+          const snapshot = yield* teamList
+            .snapshotOr(functionResultOf(sql`company_team_list(${companyId})`))
+            .pipe(schemaDisagreeingWithMigrationIsDbFailure);
           return snapshot.teams.filter(
             (team) => isManager || team.assignedUserIds.includes(userId),
           );
@@ -74,9 +67,11 @@ export class TeamReads extends Context.Service<
         getTeam: Effect.fn("TeamReads.getTeam")(function* (teamId: string) {
           const id = yield* decodeTeamId(teamId);
           const { companyId, userId, isManager } = yield* requester;
-          const team = yield* selectFunctionResult(
+          const team = yield* functionResultOf(
             sql`team_matrix(${companyId}, ${id}, ${userId}, ${isManager})`,
-            decodeTeamDetail,
+          ).pipe(
+            Effect.flatMap(decodeTeamDetail),
+            schemaDisagreeingWithMigrationIsDbFailure,
           );
           if (!team) return yield* new TeamNotFound({ teamId });
           return team;

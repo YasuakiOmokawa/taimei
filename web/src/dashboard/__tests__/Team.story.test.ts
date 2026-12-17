@@ -23,7 +23,6 @@ const SAVE = { teamId: TEAM_ID, myUserId: "u_1", entries: [] };
 
 const savedChange = {
   changed: ChangedByMutation.MyLevels(SAVE),
-  maybeCreatedTeamId: Option.none(),
 };
 
 const submittedMyLevels = Message.GotMyLevelsFormMessage({
@@ -72,7 +71,6 @@ describe("チームの page と自分のレベルの記入", () => {
 
 const teamChanged = {
   changed: ChangedByMutation.Team({ teamId: TEAM_ID }),
-  maybeCreatedTeamId: Option.none(),
 };
 
 const ADD_SKILL = { teamId: TEAM_ID, name: "テスト" };

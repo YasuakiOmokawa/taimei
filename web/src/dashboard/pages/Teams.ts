@@ -70,7 +70,8 @@ const creationChild = {
 
 const foldCreationSubmit = Update.foldChild({
   ...creationChild,
-  update: Mutation.submitCreateTeam,
+  update: (creation: Mutation.Model, name: string) =>
+    Mutation.submit(creation, Mutation.Sent.CreateTeam({ name })),
 });
 
 const unchanged: Update.Step<Model, Message> = (model) => ({ model });
@@ -126,8 +127,10 @@ const createTeamFormView = (model: Model, h: HtmlBuilder<Message>): Html =>
           ),
           submitLabel: "チームを作る",
           submission: model.creation,
-          isBlocked: false,
-          onSubmit: Message.SubmittedCreateTeamForm(),
+          submit: {
+            _tag: "Ready",
+            onSubmit: Message.SubmittedCreateTeamForm(),
+          },
         },
         h,
       ),

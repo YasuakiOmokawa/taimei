@@ -9,6 +9,7 @@ import { SESSION_HEADER } from "../../../../src/spa-contract";
 import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
 import * as Mutation from "../../dashboard/mutation";
 import * as Team from "../../dashboard/pages/Team";
+import * as Teams from "../../dashboard/pages/Teams";
 import { SpaHttpClient } from "../../shared/spa-http-client";
 import {
   init,
@@ -35,6 +36,7 @@ const ORIGIN = "https://app.example.com";
 const TEAM_ID = TeamId.make("00000000-0000-4000-8000-0000000000aa");
 const SKILL_ID = SkillId.make("00000000-0000-4000-8000-000000000001");
 const MY_USER_ID = "u_1";
+const CREATED_TEAM_ID = TeamId.make("00000000-0000-4000-8000-0000000000cc");
 
 const TEAMS_ROUTE = "/dashboard/teams";
 const TEAM_ROUTE = `/dashboard/teams/${TEAM_ID}`;
@@ -64,6 +66,9 @@ const SAVED_LEVEL_3 = {
   level: 3,
   wantsToLearn: true,
 } as const;
+const TEAM_CREATED = ChangedByMutation.TeamCreated({
+  teamId: CREATED_TEAM_ID,
+});
 const SAVED_MY_LEVELS = ChangedByMutation.MyLevels({
   teamId: TEAM_ID,
   myUserId: MY_USER_ID,
@@ -195,10 +200,7 @@ describe("route に入る時の cache", () => {
   });
 
   it("更新で古くした route に入ると、古くする前の値を持たず、取り直した値を持つ", () => {
-    const outdated = reflected(
-      teamsShownThenLeft,
-      ChangedByMutation.TeamList(),
-    ).model;
+    const outdated = reflected(teamsShownThenLeft, TEAM_CREATED).model;
 
     story(
       update,
@@ -217,7 +219,7 @@ describe("route に入る時の cache", () => {
 
   it("古くした route の取り直しを待つ間にもう一度入っても、取り直しを足さず、前の値を持たない", () => {
     const waiting = received(
-      reflected(teamsShownThenLeft, ChangedByMutation.TeamList()).model,
+      reflected(teamsShownThenLeft, TEAM_CREATED).model,
       entered(TEAMS_ROUTE),
       entered(MEMBERS_ROUTE),
     );
@@ -236,7 +238,7 @@ describe("route に入る時の cache", () => {
   it("古くする前に始まった取得が進行中でも、古くした後に入ると取り直し、前に始まった取得の応答を捨てる", () => {
     const refetching = received(teamsShownThenLeft, entered(TEAMS_ROUTE));
     const outdatedWhileRefetching = received(
-      reflected(refetching, ChangedByMutation.TeamList()).model,
+      reflected(refetching, TEAM_CREATED).model,
       entered(MEMBERS_ROUTE),
     );
 
@@ -260,7 +262,7 @@ describe("route に入る時の cache", () => {
     const afterLaterResponse = received(
       reflected(
         received(teamsShownThenLeft, entered(TEAMS_ROUTE)),
-        ChangedByMutation.TeamList(),
+        TEAM_CREATED,
       ).model,
       entered(MEMBERS_ROUTE),
       entered(TEAMS_ROUTE),
@@ -279,11 +281,11 @@ describe("route に入る時の cache", () => {
 
   it("取り直しを待つ間に古くし直すと、届いた値を持ち、次に入る時も取り直しを待つ", () => {
     const waiting = received(
-      reflected(teamsShownThenLeft, ChangedByMutation.TeamList()).model,
+      reflected(teamsShownThenLeft, TEAM_CREATED).model,
       entered(TEAMS_ROUTE),
     );
     const outdatedAgain = received(
-      reflected(waiting, ChangedByMutation.TeamList()).model,
+      reflected(waiting, TEAM_CREATED).model,
       teamsLoaded(2, "古くし直す前に始まった取得"),
       entered(MEMBERS_ROUTE),
     );
@@ -482,7 +484,7 @@ describe("link に hover した時の先読み", () => {
     ["値の在る route", teamShown, hovered],
     [
       "更新が古くした route",
-      reflected(teamShown, ChangedByMutation.TeamList()).model,
+      reflected(teamShown, TEAM_CREATED).model,
       Message.HoveredLink({ route: DashboardRoute.Teams() }),
     ],
     [
@@ -499,7 +501,7 @@ describe("link に hover した時の先読み", () => {
 
 describe("更新が変えたものを cache に反映する", () => {
   it("一覧を変えた更新を反映すると、一覧を取り直さず、チームも取り直さず、次に一覧へ入る時に取り直しを待つ", () => {
-    const reflection = reflected(teamShown, ChangedByMutation.TeamList());
+    const reflection = reflected(teamShown, TEAM_CREATED);
 
     expect(issuedBy(reflection)).toEqual([]);
     expect(teamsOf(reflection.model)).toEqual(teamsNamed("前の一覧"));
@@ -984,6 +986,30 @@ describe("取得の Command", () => {
   });
 });
 
+describe("チームの作成の成功", () => {
+  const teamCreated = Message.GotTeamsPageMessage({
+    message: Teams.Message.GotCreationMessage({
+      message: Mutation.Message.SucceededMutation({
+        changed: TEAM_CREATED,
+      }),
+    }),
+  });
+
+  it("作ったチームの画面へ移る", () => {
+    expect(
+      issuedBy(update(teamsShown, teamCreated)).filter(
+        ({ name }) => name === NavigateInternal.name,
+      ),
+    ).toEqual(
+      issuedBy({
+        commands: [
+          NavigateInternal({ href: `/dashboard/teams/${CREATED_TEAM_ID}` }),
+        ],
+      }),
+    );
+  });
+});
+
 describe("チームの削除の成功", () => {
   const teamDeleted = Message.GotTeamPageMessage({
     teamId: TEAM_ID,
@@ -991,7 +1017,6 @@ describe("チームの削除の成功", () => {
       slotId: "deleting",
       message: Mutation.Message.SucceededMutation({
         changed: ChangedByMutation.TeamDeleted({ teamId: TEAM_ID }),
-        maybeCreatedTeamId: Option.none(),
       }),
     }),
   });

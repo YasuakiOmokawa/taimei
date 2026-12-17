@@ -8,8 +8,15 @@ import {
 
 const ADDED_BY_ALCHEMY = "ALCHEMY_";
 
-const keyOf = ({ name, type, entrypoint }: WorkerBinding) =>
-  entrypoint ? `${name} (${type} → ${entrypoint})` : `${name} (${type})`;
+const targetOf = ({ service, entrypoint }: WorkerBinding) =>
+  [service, entrypoint].filter((part) => part).join("#");
+
+const keyOf = (binding: WorkerBinding) => {
+  const target = targetOf(binding);
+  return target
+    ? `${binding.name} (${binding.type} → ${target})`
+    : `${binding.name} (${binding.type})`;
+};
 
 const comparedKeys = (bindings: readonly WorkerBinding[]) =>
   new Set(

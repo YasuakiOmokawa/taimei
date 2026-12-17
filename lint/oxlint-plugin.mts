@@ -156,7 +156,7 @@ const mutationEndpointOnlyInMutationModule = {
       if (typeof group === "string" && MUTATION_ENDPOINT_GROUPS.has(group)) {
         context.report({
           node,
-          message: `更新の endpoint (client.${group}) を呼ぶのは web/src/dashboard/mutation.ts の Command だけ。page は Mutation の submit* を fold し、成功の OutMessage を application に渡す`,
+          message: `更新の endpoint (client.${group}) を呼ぶのは web/src/dashboard/mutation.ts の Command だけ。page は Mutation の submit を fold し、成功の OutMessage を application に渡す`,
         });
       }
     };
@@ -285,7 +285,7 @@ const MUTATION_MODULE = /(^|\/)mutation$/;
 const STARTS_WITH_UPPERCASE = /^[A-Z]/;
 
 const MUTATION_START_MESSAGE =
-  "更新の Command を作るのは web/src/dashboard/mutation.ts の submit* だけ。page は Mutation の submit* を fold する (送信中の二度目を submit* が捨てる)";
+  "更新の Command を作るのは web/src/dashboard/mutation.ts の submit だけ。page は Mutation の submit を fold する (送信中の二度目を submit が捨てる)";
 
 const MUTATION_NAMESPACE_MESSAGE =
   "更新の module は import * as Mutation で読み、別名・分割代入・名前の import で取り出さない (取り出した Command の呼び出しを lint が見つけられなくなる)";

@@ -8,7 +8,6 @@ class WriteDefect {
   constructor(readonly defect: unknown) {}
 }
 
-// drizzle は callback が throw した時にしか rollback しない
 class WriteFailure<E> {
   constructor(readonly failure: E) {}
 }

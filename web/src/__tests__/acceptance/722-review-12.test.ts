@@ -355,7 +355,9 @@ const dashboard = async (pathname: string) => {
       ),
     outdateTeams: () =>
       apply(
-        application.reflectChange(changes.ChangedByMutation.TeamList())(model),
+        application.reflectChange(
+          changes.ChangedByMutation.TeamCreated({ teamId: TEAM_ID }),
+        )(model),
       ),
     saveMyLevel: (level: 0 | 1 | 2 | 3) =>
       apply(
@@ -668,7 +670,6 @@ describe("#722 12-4 送信中だけ意味のある値", () => {
           myUserId: MY_USER_ID,
           entries: SENT,
         }),
-        maybeCreatedTeamId: Option.none(),
       }),
     );
 
@@ -940,7 +941,7 @@ describe("#722 12-7 事業所の scope が付いた接続", () => {
 });
 
 const DEPLOY_WORKFLOW = ".github/workflows/deploy.yml";
-const INFRA_TEST = "infra/__tests__/iac-boundaries.test.ts";
+const INFRA_TEST = "infra/__tests__/deploy-workflow.test.ts";
 
 const infraTestsWithDeployEdit = (
   edit: (workflow: string) => string,

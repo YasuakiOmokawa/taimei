@@ -88,7 +88,9 @@ export class TeamManagement extends Context.Service<
       const { role } = yield* AuthorizationContext;
       if (!isManager(role)) return yield* new NotManager();
       const db = yield* Db;
-      const companyMembers = yield* CompanyMembers;
+      const taimeiAuthMemberList = yield* CompanyMembers;
+      const isInTaimeiAuthMemberList = (userId: string) =>
+        taimeiAuthMemberList.some((member) => member.userId === userId);
 
       return TeamManagement.of({
         createTeam: Effect.fn("TeamManagement.createTeam")(function* (
@@ -179,8 +181,7 @@ export class TeamManagement extends Context.Service<
           userId: string,
         ) {
           const team = yield* findTeam(db, teamId);
-          // taimei に membership の表は無いので、帰属は taimei-auth の一覧で確かめる (ADR-0002 D2 の外部参照の検証)
-          if (!companyMembers.some((member) => member.userId === userId))
+          if (!isInTaimeiAuthMemberList(userId))
             return yield* new NotCompanyMember({ userId });
           const { companyId } = yield* CompanyContext;
           yield* runWrite(

@@ -1,16 +1,10 @@
 import { eq, sql } from "drizzle-orm";
-import { Effect, Exit, Result } from "effect";
+import { Effect, Result } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { teams } from "@/db/drizzle/schema";
 import { TeamId } from "@/db/ids";
-import { sendErrorReportsTo } from "@/src/lib/report-error";
 import { writeInCompanyScope } from "../company-scope";
-import {
-  CompanyTeamList,
-  decodeTeamListSnapshot,
-  rewriteTeamList,
-  writeTeamList,
-} from "../company-team-list";
+import { CompanyTeamList, writeTeamList } from "../company-team-list";
 import type { Db } from "../db-service";
 import { DbUnavailable } from "../failures";
 import {
@@ -21,7 +15,6 @@ import {
 import { fixtureCompanyId } from "./db/seed";
 import {
   asAppRole,
-  functionValue,
   type TestDb,
   teamListVersion,
   testDb,
@@ -31,7 +24,6 @@ import {
   captureReports,
   companyTeamListBackedBy,
   readReplaceClearCounts,
-  type TeamListStubSpy,
   teamListStubOf,
 } from "./request";
 import { sqliteStorage } from "./sqlite-storage";
@@ -186,75 +178,157 @@ describe("CompanyTeamList", () => {
     replace: vi.fn(),
     clear: vi.fn(),
   });
+  const loading = (value: unknown) => vi.fn(() => value);
+  const snapshotOrOf = <E>(
+    teamStub: ReturnType<typeof stub>,
+    load: Effect.Effect<unknown, E>,
+  ) => CompanyTeamList.fromStub(() => teamStub, "w1").snapshotOr(load);
+  const snapshotOrLoaded = (
+    teamStub: ReturnType<typeof stub>,
+    load: () => unknown,
+  ) => Effect.runPromise(snapshotOrOf(teamStub, Effect.sync(load)));
+  const snapshotOrFailure = <E>(
+    teamStub: ReturnType<typeof stub>,
+    load: Effect.Effect<unknown, E>,
+  ) => Effect.runPromise(Effect.flip(snapshotOrOf(teamStub, load)));
 
-  it("DO が空なら Missing を返す", async () => {
-    const empty = stub();
-    empty.read.mockImplementation(() => undefined);
+  it("DO に一覧がある時の snapshotOr は、load を流さず、置いてある一覧を返し、置き直さない", async () => {
+    const stored = stub();
+    const load = loading(snapshotOf(6));
 
-    const read = await Effect.runPromise(
-      CompanyTeamList.fromStub(() => empty, "w1").read,
-    );
+    const snapshot = await snapshotOrLoaded(stored, load);
 
-    expect(read).toEqual({ _tag: "Missing" });
+    expect(snapshot).toEqual(snapshotOf(5));
+    expect(load).not.toHaveBeenCalled();
+    expect(stored.replace).not.toHaveBeenCalled();
   });
 
-  it("DO の読み取りが失敗すると Unreachable を返し、1 回報告する", async () => {
+  it("DO が空の時の snapshotOr は、load の値を返し、その値を Worker の version と一緒に DO に置く", async () => {
+    const empty = stub();
+    empty.read.mockImplementation(() => undefined);
+    const load = loading(snapshotOf(6));
+
+    const snapshot = await snapshotOrLoaded(empty, load);
+
+    expect(snapshot).toEqual(snapshotOf(6));
+    expect(load).toHaveBeenCalledOnce();
+    expect(empty.replace).toHaveBeenCalledExactlyOnceWith("w1", snapshotOf(6));
+  });
+
+  it("DO の読み取りが失敗した時の snapshotOr は、load の値を返し、DO に置きに行かず、1 回報告する", async () => {
     const reports = captureReports();
     const failing = stub();
     failing.read.mockImplementation(() => {
       throw new Error("DO に届かない");
     });
+    const load = loading(snapshotOf(6));
 
-    const read = await Effect.runPromise(
-      CompanyTeamList.fromStub(() => failing, "w1").read,
-    );
+    const snapshot = await snapshotOrLoaded(failing, load);
 
-    expect(read).toEqual({ _tag: "Unreachable" });
+    expect(snapshot).toEqual(snapshotOf(6));
+    expect(failing.replace).not.toHaveBeenCalled();
     expect(reports).toHaveBeenCalledOnce();
   });
 
-  it("DO の読み取りが 1 秒を超えても返らないと Unreachable を返し、1 回報告する", async () => {
+  it("DO の読み取りが 1 秒を超えても返らない時の snapshotOr は、load の値を返し、DO に置きに行かず、1 回報告する", async () => {
     const reports = captureReports();
     const hanging = stub();
     hanging.read.mockImplementation(() => new Promise(() => {}) as never);
+    const load = loading(snapshotOf(6));
 
-    const read = await Effect.runPromise(
-      CompanyTeamList.fromStub(() => hanging, "w1").read,
-    );
+    const snapshot = await snapshotOrLoaded(hanging, load);
 
-    expect(read).toEqual({ _tag: "Unreachable" });
+    expect(snapshot).toEqual(snapshotOf(6));
+    expect(hanging.replace).not.toHaveBeenCalled();
     expect(reports).toHaveBeenCalledOnce();
   });
 
-  it("置き換えが 1 回目に失敗しても、もう 1 回試して置ければ報告しない", async () => {
+  it.each<[string, (teamStub: ReturnType<typeof stub>) => void]>([
+    [
+      "空",
+      (teamStub) => {
+        teamStub.read.mockImplementation(() => undefined);
+      },
+    ],
+    [
+      "読めない",
+      (teamStub) => {
+        teamStub.read.mockImplementation(() => {
+          throw new Error("DO に届かない");
+        });
+      },
+    ],
+  ])(
+    "DO が%s時に load の値が schema に合わないと、snapshotOr は SchemaError で失敗し、DO に置かない",
+    async (_, arrange) => {
+      captureReports();
+      const teamStub = stub();
+      arrange(teamStub);
+
+      const failure = await snapshotOrFailure(
+        teamStub,
+        Effect.succeed({ version: Number.POSITIVE_INFINITY, teams: [] }),
+      );
+
+      expect(failure._tag).toBe("SchemaError");
+      expect(teamStub.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("DO が空で load が失敗した時の snapshotOr は、その失敗で失敗し、DO に置かない", async () => {
+    const empty = stub();
+    empty.read.mockImplementation(() => undefined);
+    const loadFailure = new Error("DB に届かない");
+
+    const failure = await snapshotOrFailure(empty, Effect.fail(loadFailure));
+
+    expect(failure).toBe(loadFailure);
+    expect(empty.replace).not.toHaveBeenCalled();
+  });
+
+  it("DO に置くのが 1 回目に失敗しても、もう 1 回試して置ければ報告せず、load の値を返す", async () => {
     const reports = captureReports();
     const flaky = stub();
+    flaky.read.mockImplementation(() => undefined);
     flaky.replace.mockImplementationOnce(() => {
       throw new Error("DO に届かない");
     });
 
-    await Effect.runPromise(
-      CompanyTeamList.fromStub(() => flaky, "w1").replace(snapshotOf(6)),
-    );
+    const snapshot = await snapshotOrLoaded(flaky, loading(snapshotOf(6)));
 
+    expect(snapshot).toEqual(snapshotOf(6));
     expect(flaky.replace).toHaveBeenCalledTimes(2);
     expect(flaky.replace).toHaveBeenLastCalledWith("w1", snapshotOf(6));
     expect(reports).not.toHaveBeenCalled();
   });
 
-  it("置き換えが 2 回とも失敗すると、1 回報告する", async () => {
+  it("DO に置くのが 2 回とも失敗しても load の値を返し、1 回報告する", async () => {
     const reports = captureReports();
     const failing = stub();
+    failing.read.mockImplementation(() => undefined);
     failing.replace.mockImplementation(() => {
       throw new Error("DO に届かない");
     });
 
-    await Effect.runPromise(
-      CompanyTeamList.fromStub(() => failing, "w1").replace(snapshotOf(6)),
-    );
+    const snapshot = await snapshotOrLoaded(failing, loading(snapshotOf(6)));
 
+    expect(snapshot).toEqual(snapshotOf(6));
     expect(failing.replace).toHaveBeenCalledTimes(2);
     expect(reports).toHaveBeenCalledOnce();
+  });
+
+  it("書き込みの後の書き直しが届けば、増えた版の一覧を置き、消さない", async () => {
+    const reachable = stub();
+
+    await Effect.runPromise(
+      CompanyTeamList.fromStub(() => reachable, "w1").rewrite(snapshotOf(6)),
+    );
+
+    expect(reachable.replace).toHaveBeenCalledExactlyOnceWith(
+      "w1",
+      snapshotOf(6),
+    );
+    expect(reachable.clear).not.toHaveBeenCalled();
   });
 
   it("書き込みの後の書き直しが 2 回とも届かないと、DO の一覧を消す", async () => {
@@ -265,13 +339,26 @@ describe("CompanyTeamList", () => {
     });
 
     await Effect.runPromise(
-      rewriteTeamList(
-        CompanyTeamList.fromStub(() => failing, "w1"),
-        snapshotOf(6),
-      ),
+      CompanyTeamList.fromStub(() => failing, "w1").rewrite(snapshotOf(6)),
     );
 
     expect(failing.clear).toHaveBeenCalledOnce();
+  });
+
+  it("書き込みの後の書き直しの値が schema に合わないと、置かずに 1 回報告して DO の一覧を消す", async () => {
+    const reports = captureReports();
+    const reachable = stub();
+
+    await Effect.runPromise(
+      CompanyTeamList.fromStub(() => reachable, "w1").rewrite({
+        version: Number.POSITIVE_INFINITY,
+        teams: [],
+      }),
+    );
+
+    expect(reachable.replace).not.toHaveBeenCalled();
+    expect(reachable.clear).toHaveBeenCalledOnce();
+    expect(reports).toHaveBeenCalledOnce();
   });
 
   it("消すのが 2 回とも失敗すると、1 回報告する", async () => {
@@ -287,16 +374,6 @@ describe("CompanyTeamList", () => {
 
     expect(failing.clear).toHaveBeenCalledTimes(2);
     expect(reports).toHaveBeenCalledOnce();
-  });
-});
-
-describe("decodeTeamListSnapshot", () => {
-  it("有限でない版の一覧は読まない", async () => {
-    const decoded = await Effect.runPromiseExit(
-      decodeTeamListSnapshot({ version: Number.POSITIVE_INFINITY, teams: [] }),
-    );
-
-    expect(Exit.isFailure(decoded)).toBe(true);
   });
 });
 

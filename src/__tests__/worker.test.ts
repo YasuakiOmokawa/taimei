@@ -281,7 +281,7 @@ it("定期処理が purgeDeparted に渡す teamListOf は、その事業所の�
   const [{ teamListOf }] = vi.mocked(purgeDeparted).mock.calls[0];
 
   await Effect.runPromise(
-    teamListOf(COMPANY_X).replace({ version: 2, teams: [] }),
+    teamListOf(COMPANY_X).rewrite({ version: 2, teams: [] }),
   );
 
   expect(getByName).toHaveBeenCalledExactlyOnceWith(COMPANY_X);

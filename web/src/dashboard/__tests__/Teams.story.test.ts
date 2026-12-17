@@ -1,4 +1,3 @@
-import { Option } from "effect";
 import {
   Command,
   expectNoOutMessage,
@@ -27,8 +26,7 @@ const named = (nameDraft: string): Model =>
   update(init(), Message.UpdatedTeamName({ value: nameDraft })).model;
 
 const CREATED_TEAM = {
-  changed: ChangedByMutation.TeamList(),
-  maybeCreatedTeamId: Option.some(CREATED_TEAM_ID),
+  changed: ChangedByMutation.TeamCreated({ teamId: CREATED_TEAM_ID }),
 };
 
 const created = Mutation.Message.SucceededMutation(CREATED_TEAM);

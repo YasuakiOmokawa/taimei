@@ -7,7 +7,6 @@ import {
   type CompanyTeamList,
   writeTeamList,
 } from "@/src/services/company-team-list";
-import type { Db } from "@/src/services/db-service";
 import type { CheckMemberships } from "./membership-answer";
 import { reportError } from "./report-error";
 

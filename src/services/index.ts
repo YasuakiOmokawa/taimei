@@ -31,7 +31,6 @@ const provideSession =
       Effect.provideService(CompanyMembers, session.companyMembers),
     );
 
-// SQL を流さない本体に、transaction の接続と BEGIN・set_config・COMMIT を払わせない
 export const runServiceWithoutDb = <A, E extends TeamFailure>(
   session: RequestSession,
   body: () => Effect.Effect<A, E, ProvidedPerRequest>,

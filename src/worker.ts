@@ -1,6 +1,5 @@
 // biome-ignore lint/style/noRestrictedImports: Sentry の SDK を使うのは Worker の入口だけ
 import * as Sentry from "@sentry/cloudflare";
-import { Effect } from "effect";
 import type { ExecutionContext } from "hono";
 // biome-ignore lint/style/noRestrictedImports: 定期処理に接続を渡すのは Worker の入口だけ
 import { db } from "@/db/drizzle/client";
@@ -48,10 +47,11 @@ const PARAMS_IN_DRIZZLE_ERROR_MESSAGE = /\nparams: [\s\S]*/;
 
 const withoutQueryParams = (event: Sentry.ErrorEvent) => {
   for (const exception of event.exception?.values ?? [])
-    exception.value = exception.value?.replace(
-      PARAMS_IN_DRIZZLE_ERROR_MESSAGE,
-      "",
-    );
+    if (exception.value !== undefined)
+      exception.value = exception.value.replace(
+        PARAMS_IN_DRIZZLE_ERROR_MESSAGE,
+        "",
+      );
   return event;
 };
 

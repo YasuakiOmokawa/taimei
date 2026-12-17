@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
-import { createUser, signIn } from "./utils/testing-auth";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./utils/fixtures";
+import { createUser } from "./utils/testing-auth";
 
 const openMembers = async (page: Page) => {
   await page.goto("/dashboard/members");
@@ -12,11 +13,11 @@ const inviteLink = (page: Page) =>
   page.getByRole("link", { name: /メンバーを招待.*新しいタブで開きます/ });
 
 test("自社のメンバーが出て、別の事業所の人は画面にも API にも出ない", async ({
-  browser,
+  signIn,
 }) => {
   const otherCompany = await createUser();
   const me = await createUser({ name: "E2E Test User" });
-  const context = await signIn(browser, me);
+  const context = await signIn(me);
   const page = await context.newPage();
 
   await openMembers(page);
@@ -28,14 +29,12 @@ test("自社のメンバーが出て、別の事業所の人は画面にも API 
   const body = await (await context.request.get("/api/members")).text();
   expect(body).toContain(me.email);
   expect(body).not.toContain(otherCompany.email);
-
-  await context.close();
 });
 
 test("header のメンバーからメンバー画面に移り、招待は taimei-auth を新しいタブで開く", async ({
-  browser,
+  signIn,
 }) => {
-  const context = await signIn(browser, await createUser());
+  const context = await signIn(await createUser());
   const page = await context.newPage();
   await page.goto("/dashboard/teams");
 
@@ -50,6 +49,4 @@ test("header のメンバーからメンバー画面に移り、招待は taimei
   );
   await expect(inviteLink(page)).toHaveAttribute("target", "_blank");
   await expect(inviteLink(page)).toHaveAttribute("rel", "noopener noreferrer");
-
-  await context.close();
 });

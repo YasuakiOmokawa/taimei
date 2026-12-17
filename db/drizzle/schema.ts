@@ -32,7 +32,6 @@ export const SKILLS_TEAM_FK =
 export const TEAM_ASSIGNMENTS_TEAM_FK =
   "team_assignments_team_id_company_id_teams_id_company_id_fk";
 
-// docs/adr/0005
 const companyIsolation = (table: { companyId: PgColumn }) => {
   const sameCompany = sql`${table.companyId} = current_setting(${sql.raw(`'${COMPANY_ID_SETTING}'`)}, true)`;
   return pgPolicy("company_isolation", {
@@ -126,7 +125,6 @@ export const memberSkills = pgTable(
     index("member_skills_team_id_user_id_idx").on(table.teamId, table.userId),
     check("member_skills_level_range", sql`${table.level} BETWEEN 0 AND 3`),
     companyIsolation(table),
-    // drizzle-kit の既定の名前は PostgreSQL の識別子の上限 (63 バイト) を超える
     foreignKey({
       name: MEMBER_SKILLS_ASSIGNMENT_FK,
       columns: [table.teamId, table.userId],

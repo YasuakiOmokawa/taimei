@@ -34,13 +34,11 @@ export const defectOf = (failure: UnexpectedFailure): unknown =>
 
 export type DbFailure = TeamServiceError | DbUnavailable;
 
-// drizzle は pg のエラーを cause に包む
 export const pgErrorOf = (cause: unknown) =>
   cause instanceof Error && cause.cause instanceof DatabaseError
     ? cause.cause
     : undefined;
 
-// DB が答えた失敗は commit していない。他は接続の失敗で、commit したか分からない
 export const failureOfDbError = (cause: unknown): DbFailure =>
   pgErrorOf(cause)
     ? new TeamServiceError({ cause })

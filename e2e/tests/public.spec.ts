@@ -55,7 +55,7 @@ for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
     baseURL,
   }) => {
     const withoutScript = await browser.newContext({
-      baseURL,
+      ...(baseURL === undefined ? {} : { baseURL }),
       javaScriptEnabled: false,
       viewport: page.viewportSize(),
     });

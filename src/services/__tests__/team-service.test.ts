@@ -377,7 +377,7 @@ describe("assign", () => {
 
   it.each([
     [
-      "事業所の一覧にいない人",
+      "taimei-auth の member の一覧にいない人 (taimei に membership の表は無く、帰属はその一覧で確かめる)",
       { ...ADMIN, companyMemberIds: ["u_2"] },
       COMPANY_A,
       "NotCompanyMember",
@@ -681,7 +681,7 @@ describe("saveMyLevels", () => {
       expect(await memberSkillRows(tx)).toEqual([]);
     }));
 
-  it("別チームのスキルの行を持つ人がそのスキルを含めて保存しても、別チームの行は変わらない", () =>
+  it("別チームのスキルの行を持つ人がそのスキルを含めて保存しても、ON CONFLICT の UPDATE が team_id を書き直して FK が検査されるので、別チームの行は変わらない", () =>
     withRollback(async (tx) => {
       const x = await seedTeam(tx, COMPANY_A, "X");
       const y = await seedTeam(tx, COMPANY_A, "Y");
@@ -707,7 +707,7 @@ describe("saveMyLevels", () => {
       expect(await memberSkillRows(tx)).toEqual(before);
     }));
 
-  it("別の事業所で行を持つスキルを含める保存は form の書き換えでしか起きないので、RLS の下でも予期しない失敗ではなく見つからないにし、その行は変わらない", () =>
+  it("別の事業所で行を持つスキルを含める保存は form の書き換えでしか起きないので、別の事業所の行と主キーが重なる ON CONFLICT が RLS で行を見えず policy の違反になっても、予期しない失敗ではなく見つからないにし、その行は変わらない", () =>
     withRollback(async (tx) => {
       const teamId = await seedTeam(tx, COMPANY_A, "X");
       await seedAssignment(tx, COMPANY_A, teamId, MEMBER.userId);
@@ -842,25 +842,27 @@ describe("saveMyLevels", () => {
   it.each([
     ["同じ表記", (id: string) => id],
     ["大文字の表記", (id: string) => id.toUpperCase()],
-  ])("同じスキルが 2 回 (%s) あれば、どの値も保存しない", (_, formatSkillId) =>
-    withRollback(async (tx) => {
-      const teamId = await seedTeam(tx, COMPANY_A, "X");
-      const skillId = await seedSkill(tx, COMPANY_A, teamId, "設計");
-      await seedAssignment(tx, COMPANY_A, teamId, MEMBER.userId);
+  ])(
+    "同じスキルが 2 回 (%s) あれば、1 文の ON CONFLICT が同じ行を 2 回更新して PostgreSQL が 21000 で拒否する前に InvalidLevel で止め、どの値も保存しない",
+    (_, formatSkillId) =>
+      withRollback(async (tx) => {
+        const teamId = await seedTeam(tx, COMPANY_A, "X");
+        const skillId = await seedSkill(tx, COMPANY_A, teamId, "設計");
+        await seedAssignment(tx, COMPANY_A, teamId, MEMBER.userId);
 
-      const result = await runAs(
-        tx,
-        MEMBER,
-      )((s) =>
-        s.saveMyLevels(teamId, [
-          { skillId, level: 1, wantsToLearn: false },
-          { skillId: formatSkillId(skillId), level: 3, wantsToLearn: true },
-        ]),
-      );
+        const result = await runAs(
+          tx,
+          MEMBER,
+        )((s) =>
+          s.saveMyLevels(teamId, [
+            { skillId, level: 1, wantsToLearn: false },
+            { skillId: formatSkillId(skillId), level: 3, wantsToLearn: true },
+          ]),
+        );
 
-      expect(failureTag(result)).toBe("InvalidLevel");
-      expect(await memberSkillRows(tx)).toEqual([]);
-    }),
+        expect(failureTag(result)).toBe("InvalidLevel");
+        expect(await memberSkillRows(tx)).toEqual([]);
+      }),
   );
 
   it("レベルとスキルの両方が不正なら、レベルの失敗を返す", () =>
@@ -1009,6 +1011,83 @@ describe("評価の行の整合は DB が守る", () => {
           }),
         ),
       );
+    }));
+
+  it("同じスキルと人の行を 2 つ含む 1 文の ON CONFLICT DO UPDATE は、PostgreSQL が同じ行を 2 回更新できず 21000 で拒否する", () =>
+    withRollback(async (tx) => {
+      const x = await seedTeam(tx, COMPANY_A, "X");
+      const skillId = await seedSkill(tx, COMPANY_A, x, "設計");
+      await seedAssignment(tx, COMPANY_A, x, "u_1");
+      const row = {
+        companyId: COMPANY_A,
+        teamId: x,
+        skillId,
+        userId: "u_1",
+        level: 1 as Level,
+        wantsToLearn: false,
+      };
+
+      await violation("21000", () =>
+        tx.transaction((sp) =>
+          sp
+            .insert(memberSkills)
+            .values([row, row])
+            .onConflictDoUpdate({
+              target: [memberSkills.skillId, memberSkills.userId],
+              set: { level: sql.raw(`excluded.${memberSkills.level.name}`) },
+            }),
+        ),
+      );
+    }));
+
+  it("キー列を変えない ON CONFLICT DO UPDATE は FK を検査せず別チームの行を上書きでき、team_id も書き直す UPDATE は FK が 23503 で止める", () =>
+    withRollback(async (tx) => {
+      const x = await seedTeam(tx, COMPANY_A, "X");
+      const y = await seedTeam(tx, COMPANY_A, "Y");
+      const ySkill = await seedSkill(tx, COMPANY_A, y, "設計");
+      await seedAssignment(tx, COMPANY_A, x, "u_1");
+      await seedAssignment(tx, COMPANY_A, y, "u_1");
+      await seedLevel(tx, {
+        companyId: COMPANY_A,
+        teamId: y,
+        skillId: ySkill,
+        userId: "u_1",
+        level: 1,
+      });
+      const upsertFromTeamX = (set: Record<string, unknown>) =>
+        tx.transaction((sp) =>
+          sp
+            .insert(memberSkills)
+            .values({
+              companyId: COMPANY_A,
+              teamId: x,
+              skillId: ySkill,
+              userId: "u_1",
+              level: 3,
+              wantsToLearn: true,
+            })
+            .onConflictDoUpdate({
+              target: [memberSkills.skillId, memberSkills.userId],
+              set,
+            }),
+        );
+
+      await violation("23503", () =>
+        upsertFromTeamX({
+          teamId: sql.raw(`excluded.${memberSkills.teamId.name}`),
+          level: sql.raw(`excluded.${memberSkills.level.name}`),
+        }),
+      );
+      expect(await memberSkillRows(tx)).toMatchObject([
+        { teamId: y, level: 1 },
+      ]);
+
+      await upsertFromTeamX({
+        level: sql.raw(`excluded.${memberSkills.level.name}`),
+      });
+      expect(await memberSkillRows(tx)).toMatchObject([
+        { teamId: y, level: 3 },
+      ]);
     }));
 
   it("レベルが 0〜3 でない行", () =>

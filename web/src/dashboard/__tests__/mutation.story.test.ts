@@ -1,4 +1,4 @@
-import { type Effect, ManagedRuntime, Option } from "effect";
+import { type Effect, ManagedRuntime } from "effect";
 import type { CommandDefinition } from "foldkit/command";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SkillId } from "../../../../db/ids";
@@ -84,17 +84,15 @@ const deleteTeam = (teamId = TEAM_ID) =>
 
 const teamChanged = Mutation.Message.SucceededMutation({
   changed: ChangedByMutation.Team({ teamId: TEAM_ID }),
-  maybeCreatedTeamId: Option.none(),
 });
 
 describe("チームの作成の Command", () => {
-  it("成功すると、一覧を変えたことと、応答の id を返す", async () => {
+  it("成功すると、応答の id のチームを作ったことを返す", async () => {
     replyWith({ id: CREATED_TEAM_ID });
 
     await expect(create("開発")).resolves.toEqual(
       Mutation.Message.SucceededMutation({
-        changed: ChangedByMutation.TeamList(),
-        maybeCreatedTeamId: Option.some(CREATED_TEAM_ID),
+        changed: ChangedByMutation.TeamCreated({ teamId: CREATED_TEAM_ID }),
       }),
     );
   });
@@ -130,8 +128,10 @@ describe("チームの作成の Command", () => {
     expect(
       (await settled).map((result) =>
         Mutation.Message.match(result, {
-          SucceededMutation: ({ maybeCreatedTeamId }) =>
-            Option.getOrUndefined(maybeCreatedTeamId),
+          SucceededMutation: ({ changed }) =>
+            ChangedByMutation.guards.TeamCreated(changed)
+              ? changed.teamId
+              : undefined,
           FailedMutation: () => undefined,
           CanceledMutation: () => undefined,
           RequiredSignIn: () => undefined,
@@ -143,7 +143,7 @@ describe("チームの作成の Command", () => {
 });
 
 describe("自分のレベルの保存の Command", () => {
-  it("成功すると、そのチームの自分のレベルを送った値に変えたことを返し、新しいチームの id は持たない", async () => {
+  it("成功すると、そのチームの自分のレベルを送った値に変えたことを返す", async () => {
     replyWith({});
 
     await expect(save()).resolves.toEqual(
@@ -153,7 +153,6 @@ describe("自分のレベルの保存の Command", () => {
           myUserId: MY_USER_ID,
           entries: ENTRIES,
         }),
-        maybeCreatedTeamId: Option.none(),
       }),
     );
   });
@@ -255,7 +254,6 @@ describe("チームの管理の Command", () => {
     await expect(run(deleteTeam())).resolves.toEqual(
       Mutation.Message.SucceededMutation({
         changed: ChangedByMutation.TeamDeleted({ teamId: TEAM_ID }),
-        maybeCreatedTeamId: Option.none(),
       }),
     );
     expect(confirm).toHaveBeenCalledWith(CONFIRMATION);

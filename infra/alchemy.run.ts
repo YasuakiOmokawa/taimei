@@ -2,13 +2,15 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect, Match } from "effect";
 import {
-  AUTH_SERVICE_BINDING,
   boundSecretsOf,
   bundleMainOf,
+  type DefinitionEnvBindings,
+  type DurableObjectBindingName,
   entryOf,
   parseAccountId,
   STATE_STORE_WORKER_NAME,
   type StageConfig,
+  serviceBindingsOf,
   stageOf,
   WORKER_OBSERVABILITY,
 } from "./stages";
@@ -16,14 +18,22 @@ import { readWorkerRuntime } from "./wrangler-config";
 
 const productionWorkerRuntime = readWorkerRuntime();
 
-const durableObjects = Object.fromEntries(
-  productionWorkerRuntime.durable_objects.bindings.map(
-    ({ name, class_name }) => [
-      name,
-      Cloudflare.DurableObject(class_name, { className: class_name }),
-    ],
-  ),
-);
+const durableObjectOf = (bindingName: DurableObjectBindingName) => {
+  const declared = productionWorkerRuntime.durable_objects.bindings.find(
+    ({ name }) => name === bindingName,
+  );
+  if (declared)
+    return Cloudflare.DurableObject(declared.class_name, {
+      className: declared.class_name,
+    });
+  throw new Error(
+    `wrangler.jsonc の durable_objects に binding ${bindingName} が無い`,
+  );
+};
+
+const durableObjects = {
+  COMPANY_TEAM_LIST: durableObjectOf("COMPANY_TEAM_LIST"),
+};
 
 const servedAtProps = ({ servedAt, workerName }: StageConfig) =>
   Match.valueTags(servedAt, {
@@ -83,7 +93,7 @@ const App = Cloudflare.Worker(
           name: stage.hyperdriveName,
         }),
         ...stage.vars,
-      },
+      } satisfies DefinitionEnvBindings,
     };
   }),
 );
@@ -116,16 +126,9 @@ export default Alchemy.Stack(
           }
         }),
     });
-    yield* worker.bind(AUTH_SERVICE_BINDING, {
-      bindings: [
-        {
-          type: "service",
-          name: AUTH_SERVICE_BINDING,
-          service: stage.authWorkerName,
-          entrypoint: stage.authEntrypoint,
-        },
-      ],
-    });
+    for (const binding of Object.values(serviceBindingsOf(stage))) {
+      yield* worker.bind(binding.name, { bindings: [binding] });
+    }
     return { url: worker.url.as<string>() };
   }),
 );
