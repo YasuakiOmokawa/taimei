@@ -67,19 +67,6 @@
         "noRestrictedImports": {
           "level": "error",
           "options": {
-            "paths": {
-              "@taimei-code/auth-client": {
-                "allowImportNames": [
-                  "AUTH_ERROR_REASONS",
-                  "buildAccountUrl",
-                  "buildAuthErrorUrl",
-                  "buildAuthLoginUrl",
-                  "buildCompanySignupUrl",
-                  "buildMembersUrl"
-                ],
-                "message": "SDK の root から使えるのは taimei-auth の画面の URL builder だけ。auth ホストへの問い合わせ・型・事業所 id の brand は契約 (@taimei-code/auth-client/consumer-api) を使う"
-              }
-            },
             "patterns": [
               {
                 "group": ["**/drizzle/pool", "./pool"],
@@ -94,14 +81,8 @@
                 "message": "handler は契約が decode した値を受け、成功の値を返す。effect/http を使えるのは、契約の web handler を組む src/spa-http-api.ts、SPA の契約の client を作る web/src/shared/spa-http-client.ts、auth ホストへの契約の client を作る src/auth.ts だけ (ADR-0007)"
               },
               {
-                "group": [
-                  "@connectrpc/*",
-                  "@bufbuild/*",
-                  "@taimei-code/auth-client/server",
-                  "@taimei-code/auth-client/guard",
-                  "@taimei-code/auth-client/cookie"
-                ],
-                "message": "auth ホストは契約 (@taimei-code/auth-client/consumer-api) の client で呼ぶ (src/auth.ts)。Connect の transport・guard・cookie の helper は使わない"
+                "group": ["@connectrpc/*", "@bufbuild/*"],
+                "message": "auth ホストは契約 (@taimei-code/auth-client/consumer-api) の client で呼ぶ (src/auth.ts)。Connect の transport は使わない"
               },
               {
                 "group": ["@taimei-code/auth-client-non-production"],
