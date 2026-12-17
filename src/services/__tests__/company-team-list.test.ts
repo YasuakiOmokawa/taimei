@@ -3,7 +3,6 @@ import { Effect, Result } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { teams } from "@/db/drizzle/schema";
 import { TeamId } from "@/db/ids";
-import { sendErrorReportsTo } from "@/src/lib/report-error";
 import { writeInCompanyScope } from "../company-scope";
 import { CompanyTeamList, writeTeamList } from "../company-team-list";
 import type { Db } from "../db-service";
@@ -16,7 +15,6 @@ import {
 import { fixtureCompanyId } from "./db/seed";
 import {
   asAppRole,
-  functionValue,
   type TestDb,
   teamListVersion,
   testDb,
@@ -26,7 +24,6 @@ import {
   captureReports,
   companyTeamListBackedBy,
   readReplaceClearCounts,
-  type TeamListStubSpy,
   teamListStubOf,
 } from "./request";
 import { sqliteStorage } from "./sqlite-storage";

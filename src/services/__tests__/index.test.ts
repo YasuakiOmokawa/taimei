@@ -36,10 +36,8 @@ import {
 } from "./db/test-db";
 import {
   companyTeamListBackedBy,
-  emptyTeamListStore,
   failureTag,
   readReplaceClearCounts,
-  type TeamListStubSpy,
   teamListStubOf,
 } from "./request";
 

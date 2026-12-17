@@ -10,7 +10,6 @@ import {
 import { fixtureCompanyId } from "@/src/services/__tests__/db/seed";
 import {
   asAppRole,
-  functionValue,
   type TestDb,
   teamListVersion,
   withRollback,
@@ -24,7 +23,6 @@ import {
 } from "@/src/services/__tests__/request";
 import { type CheckMemberships, MembershipCheck } from "../membership-answer";
 import { purgeDeparted } from "../purge-departed";
-import { sendErrorReportsTo } from "../report-error";
 
 const COMPANY_ACTIVE = fixtureCompanyId("active");
 const COMPANY_ALSO_GONE = fixtureCompanyId("also_gone");
