@@ -4,7 +4,6 @@ import { Pool } from "pg";
 import { currentPool } from "./pool";
 import * as schema from "./schema";
 
-// drizzle は instanceof Pool のときだけ transaction の接続を connect() で取る
 class RoutingPool extends Pool {
   override query = ((...args: Parameters<Pool["query"]>) =>
     currentPool().query(...args)) as Pool["query"];

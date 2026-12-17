@@ -105,7 +105,6 @@ export const TeamPage = Schema.Struct({
 });
 export type TeamPage = typeof TeamPage.Type;
 
-// 1 文の INSERT の bind parameter は PostgreSQL の上限 65535 個 (1 entry に 6 個) を超えられない
 export const MAX_LEVEL_ENTRIES_PER_SAVE = 1000;
 
 export const LevelEntry = Schema.Struct({

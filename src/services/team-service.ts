@@ -77,7 +77,6 @@ export class TeamService extends Context.Service<
           const skillIds = yield* Effect.forEach(entries, (entry) =>
             decodeSkillId(entry.skillId),
           );
-          // 同じスキルを 2 回送ると、1 文の ON CONFLICT が同じ行を 2 回更新できず、名前の無い違反 (21000) になる
           if (
             new Set(skillIds.map((id) => id.toLowerCase())).size <
             skillIds.length
@@ -117,7 +116,6 @@ export class TeamService extends Context.Service<
                 .onConflictDoUpdate({
                   target: [memberSkills.skillId, memberSkills.userId],
                   set: {
-                    // キー列が変わらない UPDATE は FK を検査しないので、team_id を書き直して別チームの行の上書きを FK で止める
                     teamId: sql.raw(`excluded.${memberSkills.teamId.name}`),
                     level: sql.raw(`excluded.${memberSkills.level.name}`),
                     wantsToLearn: sql.raw(

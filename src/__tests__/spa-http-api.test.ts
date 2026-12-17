@@ -4,11 +4,17 @@ import { runTeamManagement, runTeamReads } from "@/src/services";
 import { TeamService } from "@/src/services/team-service";
 import {
   LevelEntry,
+  SessionChanged,
   TeamManagementGroup,
   TeamsGroup,
   Unauthenticated,
 } from "@/src/spa-contract";
-import { handledBy, SpaApiLive, spaApiResponder } from "@/src/spa-http-api";
+import {
+  handledBy,
+  type SessionCheck,
+  SpaApiLive,
+  spaApiResponder,
+} from "@/src/spa-http-api";
 
 const unreached = () => Effect.die("型だけを見る");
 const managementHandlers = {
@@ -71,6 +77,18 @@ it("web handler は作った時には組まず、最初の要求で 1 回組み�
   await request();
 
   expect([beforeRequest, afterFirst, builds]).toEqual([0, 1, 1]);
+});
+
+it("1 つの web handler は、要求ごとに渡した session の検査で答える (middleware の要求は layer を組む時にしか満たせないので、要求ごとの値は Reference で渡す)", async () => {
+  const respond = spaApiResponder();
+  const statusWith = async (check: SessionCheck) =>
+    (await respond(new Request("http://app.example/api/me"), check)).status;
+
+  expect([
+    await statusWith(Result.fail(new Unauthenticated())),
+    await statusWith(Result.fail(new SessionChanged())),
+    await statusWith(Result.fail(new Unauthenticated())),
+  ]).toEqual([401, 409, 401]);
 });
 
 it("契約は有限でないレベルを decode しない", () => {

@@ -1,4 +1,3 @@
-// @cloudflare/workers-types を入れずに、使う型だけを書く
 declare module "cloudflare:workers" {
   type DurableObjectContext =
     import("@/src/services/team-list-store").DurableObjectContext;

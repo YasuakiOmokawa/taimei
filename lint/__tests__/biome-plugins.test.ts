@@ -102,6 +102,15 @@ it.each([
   },
 );
 
+it("src の Service が eq(table.companyId, ...) を直に書くと、Biome の plugin が companyFilter を通すよう指摘する", () => {
+  expect(
+    pluginMessagesOf(
+      "src/services",
+      'import { eq } from "drizzle-orm";\n\nexport const filter = (table: { companyId: unknown }, id: string) => eq(table.companyId, id);\n',
+    ),
+  ).toEqual([expect.stringContaining("companyFilter")]);
+});
+
 it("SDK の root の、taimei-auth の画面の URL builder は import できる", () => {
   expect(
     diagnosticsOf(

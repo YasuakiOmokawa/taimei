@@ -104,7 +104,7 @@ describe("runServiceWithoutDb", () => {
     expect(Result.getOrThrow(result)).toEqual(sessionMembers);
   });
 
-  it("transaction を開かない (db を使えない状態でも成功する)", async () => {
+  it("transaction を開かない (db を使えない状態でも成功する。SQL を流さない本体に、transaction の接続と BEGIN・set_config・COMMIT を払わせない)", async () => {
     const result = await runServiceWithoutDb(session, () =>
       Effect.succeed("ok"),
     );
@@ -280,7 +280,7 @@ describe("runTeamService", () => {
     ]).toHaveLength(3);
   });
 
-  it("本体が書いた後に失敗すると、その失敗を返し、書いた行を戻す", () =>
+  it("本体が書いた後に失敗すると、その失敗を返し、書いた行を戻す (drizzle は callback が throw した時にしか rollback しない)", () =>
     withRollbackDb(async (tx) => {
       const failure = new TeamNotFound({ teamId: "t" });
 

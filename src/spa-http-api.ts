@@ -52,14 +52,16 @@ export type SessionCheck = Result.Result<
   Unauthenticated | SessionChanged
 >;
 
-// middleware の要求は layer を組む時にしか満たせないので、要求ごとの値は Reference で渡す
-const SessionCheckRef = Context.Reference<SessionCheck>("taimei/SessionCheck", {
-  defaultValue: () => Result.fail(new Unauthenticated()),
-});
+const PerRequestSessionCheck = Context.Reference<SessionCheck>(
+  "taimei/SessionCheck",
+  {
+    defaultValue: () => Result.fail(new Unauthenticated()),
+  },
+);
 
 const AuthenticatedLive = Layer.succeed(Authenticated, (httpEffect) =>
   Effect.gen(function* () {
-    const session = yield* Effect.fromResult(yield* SessionCheckRef);
+    const session = yield* Effect.fromResult(yield* PerRequestSessionCheck);
     return yield* Effect.provideService(httpEffect, CurrentSession, session);
   }),
 );
@@ -90,7 +92,7 @@ type DecodedHandlers<Group> = {
 const runServiceForCurrentSession = <A, E extends TeamFailure>(
   run: (session: RequestSession) => Promise<Result.Result<A, E>>,
 ) =>
-  CurrentSession.use(() => SessionCheckRef).pipe(
+  CurrentSession.use(() => PerRequestSessionCheck).pipe(
     Effect.flatMap(Effect.fromResult),
     Effect.orDie,
     Effect.flatMap((session) => Effect.promise(() => run(session))),
@@ -278,6 +280,6 @@ export const spaApiResponder = (live = SpaApiLive) => {
   let respond: ReturnType<typeof webHandlerOf> | undefined;
   return (request: Request, check: SessionCheck) => {
     respond ??= webHandlerOf(live);
-    return respond(request, Context.make(SessionCheckRef, check));
+    return respond(request, Context.make(PerRequestSessionCheck, check));
   };
 };

@@ -36,7 +36,6 @@ export const decodeSkillId = (skillId: string) =>
 export const runQuery = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: failureOfDbError });
 
-// RLS の policy の違反は制約名を持たない。PostgreSQL は権限の不足と同じ 42501 で返し、翻訳されない routine (関数名) だけが分かれる
 export const RLS_POLICY_VIOLATION = Symbol("rls_policy_violation");
 const INSUFFICIENT_PRIVILEGE = "42501";
 const RLS_POLICY_VIOLATION_ROUTINE = "ExecWithCheckOptions";
@@ -50,7 +49,6 @@ type FailureByViolation = {
   [TEAM_ASSIGNMENTS_TEAM_FK]: TeamNotFound;
   [MEMBER_SKILLS_ASSIGNMENT_FK]: NotAssigned;
   [MEMBER_SKILLS_SKILL_FK]: SkillNotFound;
-  // 別の事業所の行と主キーが重なる ON CONFLICT は、その行が RLS で見えず policy の違反になる
   [RLS_POLICY_VIOLATION]: SkillNotFound;
 };
 type ViolationName = keyof FailureByViolation;
