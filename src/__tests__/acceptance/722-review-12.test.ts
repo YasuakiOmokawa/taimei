@@ -110,10 +110,7 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
         "entry=testing/staging-worker.ts",
       ].join("\n"),
       settings: {
-        bindings: [
-          ...bindingsButSecretsOf("taimei-auth-staging"),
-          { name: "AUTH_SERVICE_KEY", type: "secrets_store_secret" },
-        ],
+        bindings: bindingsButSecretsOf("taimei-auth-staging"),
         workersDev: true,
         observability: true,
       },
@@ -134,7 +131,6 @@ describe("#722 12-3 workflow と drift の検出が読む stage の値", () => {
       settings: {
         bindings: [
           ...bindingsButSecretsOf(productionAuth?.service),
-          { name: "AUTH_SERVICE_KEY", type: "secret_text" },
           { name: "SENTRY_DSN", type: "secret_text" },
         ],
         workersDev: false,

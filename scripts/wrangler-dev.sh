@@ -5,7 +5,6 @@ cd "$(dirname "$0")/.."
 
 env_file=".wrangler/dev.env"
 mkdir -p .wrangler
-# AUTH_SERVICE_KEY などの秘密が入るので本人だけが読める
 rm -f "$env_file"
 (umask 077 && : >"$env_file")
 # single quote で囲まないと dotenv-expand が `$` を展開し、` #` 以降を落とす

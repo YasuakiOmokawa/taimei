@@ -33,7 +33,8 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 - 資源と binding の変更は `infra/` か `wrangler.jsonc` を変える PR で行い、main の push の Deploy が staging、本番の順に 100% で出す。Durable Object の追加・改名・削除も同じ経路で出る。DO の binding を `wrangler.jsonc` から消すと、データごと namespace が消える
 - `wrangler deploy` と `wrangler versions upload` を本番に使わない。定義を通らない version ができ、alchemy の所有の印が外れうる
 - `alchemy destroy --stage production` を使わない。DO のデータごと消える
-- secret の値は `bunx wrangler secret put <名前> --name taimei` で変える。新しい version がすぐ出るので、古い値を持つ isolate は残らない。`AUTH_SERVICE_KEY` を回す順は taimei-auth の `docs/runbook/service-key-rotation.md` に従う (taimei は consumer の側)。taimei は今この key を送らない。secret は auth ホストの `/rpc` を Connect で呼ぶ版に戻す時のために残している
+- secret の値は `bunx wrangler secret put <名前> --name taimei` で変える。新しい version がすぐ出るので、古い値を持つ isolate は残らない
+- secret を `Env` と `infra/stages.ts` の表から消す PR は、本番のコードがその secret を読まなくなってから merge する。alchemy の deploy は `wrangler secret put` で入れた secret を消さないので、merge 後の Deploy の最後の step と `IaC drift` は `<名前> (secret_text) is live but not declared` で落ちる。本番の token で `bunx wrangler secret delete <名前> --name taimei` を流し、`bun infra/check-worker.ts production` が通るのを確かめる (Deploy の job の re-run でもよい)
 - auth の binding の `entrypoint` (`wrangler.jsonc`) を足すか変える PR は、auth ホストの staging と本番がその名前を export する version になってから merge する。auth ホストに無い名前を指すと、taimei は session を確かめられず、全ての要求が 401 になる。main の push は staging の smoke が通ると人の承認なしで本番まで出し、smoke はこの 401 をログインしていない要求の 401 と見分けられない
 - 本番に 0% の gate (`version: { traffic: 0 }`) を足す前に、secret の置き場を決め直す。gate は `secret_text` を落とす (理由は ADR-0011 の「#648 で足したこと」)
 - `wrangler rollback` で戻した後は、次の main の push の deploy で定義に戻るまで `IaC drift` が差を報告する
@@ -46,7 +47,7 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 
 | もの | 理由 |
 |---|---|
-| secret の値 (`AUTH_SERVICE_KEY`・`SENTRY_DSN`、`secret_text`) | 値を定義・state・CI に通さない |
+| secret の値 (`SENTRY_DSN`、`secret_text`) | 値を定義・state・CI に通さない |
 | Hyperdrive `taimei` | 接続の password を state に入れない。定義は名前で引く |
 | Neon の project・DB・role `taimei_app` | project を作れる key は本番の DB にも届くので CI に置かない |
 | zone `taimei-code.com` の custom domain 以外の DNS | Worker の資源ではなく、taimei-auth と共有している |

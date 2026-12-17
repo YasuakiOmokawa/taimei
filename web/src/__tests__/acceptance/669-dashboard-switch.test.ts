@@ -44,9 +44,8 @@ const CONTRACT_MODULES = [
   "db/column-values.ts",
 ].map((file) => path.join(REPO_ROOT, file));
 const SERVER_ONLY_PACKAGE_PATH =
-  /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client(?:-non-production)?|@connectrpc\/[^/]+|@bufbuild\/[^/]+)\//;
+  /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client(?:-non-production)?)\//;
 const SECRET_NAMES = [
-  "AUTH_SERVICE_KEY",
   "AUTH_SERVICE_URL",
   "HYPERDRIVE",
   "DATABASE_URL",

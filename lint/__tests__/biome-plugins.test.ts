@@ -62,45 +62,14 @@ it("事業所 id の brand を taimei で作ると、Biome の plugin が契約�
   ).toEqual([expect.stringContaining("@taimei-code/auth-client/consumer-api")]);
 });
 
-it("SDK の root から COMPANY_ID_PATTERN を import すると、Biome が契約の CompanyId を使うよう指摘する", () => {
+it("Connect の transport を import すると、Biome が契約の client を使うよう指摘する", () => {
   expect(
     diagnosticsOf(
       "src/lib",
-      'import { COMPANY_ID_PATTERN } from "@taimei-code/auth-client";\n\nexport const pattern = COMPANY_ID_PATTERN;\n',
-    ).map(({ category, message }) => ({ category, message })),
-  ).toEqual([
-    {
-      category: "lint/style/noRestrictedImports",
-      message: expect.stringContaining("@taimei-code/auth-client/consumer-api"),
-    },
-  ]);
+      'import { createConnectTransport } from "@connectrpc/connect-web";\n\nexport const transport = createConnectTransport;\n',
+    ).map(({ category }) => category),
+  ).toEqual(["lint/style/noRestrictedImports"]);
 });
-
-it.each([
-  [
-    "SDK の root の guard",
-    'import { createAuthGuard } from "@taimei-code/auth-client";\n\nexport const guard = createAuthGuard;\n',
-  ],
-  [
-    "SDK の root の cookie の helper",
-    'import { extractSessionTokenFromCookieHeader } from "@taimei-code/auth-client";\n\nexport const read = extractSessionTokenFromCookieHeader;\n',
-  ],
-  [
-    "Connect の transport",
-    'import { createConnectTransport } from "@connectrpc/connect-web";\n\nexport const transport = createConnectTransport;\n',
-  ],
-  [
-    "SDK の guard の subpath",
-    'import * as guard from "@taimei-code/auth-client/guard";\n\nexport const g = guard;\n',
-  ],
-])(
-  "%s を import すると、Biome が契約の client を使うよう指摘する",
-  (_, source) => {
-    expect(
-      diagnosticsOf("src/lib", source).map(({ category }) => category),
-    ).toEqual(["lint/style/noRestrictedImports"]);
-  },
-);
 
 it("src の Service が eq(table.companyId, ...) を直に書くと、Biome の plugin が companyFilter を通すよう指摘する", () => {
   expect(
@@ -109,15 +78,6 @@ it("src の Service が eq(table.companyId, ...) を直に書くと、Biome の 
       'import { eq } from "drizzle-orm";\n\nexport const filter = (table: { companyId: unknown }, id: string) => eq(table.companyId, id);\n',
     ),
   ).toEqual([expect.stringContaining("companyFilter")]);
-});
-
-it("SDK の root の、taimei-auth の画面の URL builder は import できる", () => {
-  expect(
-    diagnosticsOf(
-      "src/lib",
-      'import { buildAccountUrl } from "@taimei-code/auth-client";\n\nexport const url = buildAccountUrl;\n',
-    ),
-  ).toEqual([]);
 });
 
 it("試験でない file で CompanyId を作ると、Biome の plugin が session か DB から受け取るよう指摘する", () => {

@@ -26,7 +26,6 @@ import type { RequestSession } from "@/src/services/request-session";
 export type AuthEnv = {
   readonly AUTH: { fetch: typeof fetch };
   readonly AUTH_URL: string;
-  readonly AUTH_SERVICE_KEY?: string;
 };
 
 const AUTH_TIMEOUT = Duration.seconds(10);

@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type { Env } from "../../src/app";
 import {
+  type BindingKindsOf,
   bundleMainOf,
+  type EnvBindingKinds,
   expectedWorkerSettings,
   parseAccountId,
   parseStage,
@@ -210,24 +213,32 @@ describe("drift の検出が期待する Worker の設定", () => {
 
   it("本番の secret は wrangler secret put の secret_text (100% の full deploy だけで出すので deploy で消えない)", () => {
     expect(bindingTypeByName("production")).toMatchObject({
-      AUTH_SERVICE_KEY: "secret_text",
       SENTRY_DSN: "secret_text",
     });
   });
 
-  it("staging の secret は Secrets Store の AUTH_SERVICE_KEY だけで、Sentry に送らない", () => {
-    expect(bindingTypeByName("staging")).toMatchObject({
-      AUTH_SERVICE_KEY: "secrets_store_secret",
-    });
-    expect(bindingTypeByName("staging")).not.toHaveProperty("SENTRY_DSN");
+  it("staging は secret を持たず、Sentry に送らない", () => {
+    expect(
+      expectedWorkerSettings(STAGES.staging).bindings.filter(({ type }) =>
+        type.includes("secret"),
+      ),
+    ).toEqual([]);
   });
 
-  it("secret を渡すかは、全ての secret について stage ごとに決める (Env に secret を足すと、決めるまで型エラーになる)", () => {
-    const undecided: StageConfig["secrets"] = {
-      // @ts-expect-error SENTRY_DSN を渡すかを決めていない
-      bound: { AUTH_SERVICE_KEY: true },
+  it("Env の secret は optional でしか書けない (staging は secret を持たないので、必須の secret は staging で undefined になる)", () => {
+    const kinds: BindingKindsOf<{
+      readonly REQUIRED: string;
+      readonly OPTIONAL?: string;
+    }> = {
+      // @ts-expect-error 必須の値を secret にすると、staging で undefined になる
+      REQUIRED: "secret",
+      OPTIONAL: "secret",
     };
-    expect(undecided.bound.AUTH_SERVICE_KEY).toBe(true);
+    expect(kinds.OPTIONAL).toBe("secret");
+  });
+
+  it("本物の ENV_BINDINGS も、Env の必須の値を secret にしていない (ENV_BINDINGS の satisfies を弱めても、この型の確かめが落ちる)", () => {
+    expectTypeOf<EnvBindingKinds>().toExtend<BindingKindsOf<Env>>();
   });
 
   it("Durable Object の binding は wrangler.jsonc のものと同じ (Env と ENV_BINDINGS に足した Durable Object を wrangler.jsonc に足し忘れると、deploy が作らない)", () => {
@@ -269,22 +280,14 @@ it("state の置き場の Worker 名は、alchemy beta.84 が name の taimei �
   expect(STATE_STORE_WORKER_NAME).toBe("alchemy-state-store-taimei");
 });
 
-describe("stage の表は、入口・配信のされ方・secret の置き場を一緒に動く形でだけ書ける", () => {
-  it("custom domain で出す stage に、本番以外の入口と Secrets Store の secret は書けない (staging の入口は Secrets Store の secret の .get() を呼ぶので、Worker の secret の stage では最初の要求で落ちる)", () => {
+describe("stage の表は、入口と配信のされ方を一緒に動く形でだけ書ける", () => {
+  it("custom domain で出す stage に、本番以外の入口は書けない", () => {
     const withStagingEntry: StageConfig = {
       ...STAGES.production,
       // @ts-expect-error 入口は配信のされ方の形が持ち、custom domain の入口は wrangler.jsonc の main だけ
       entry: "testing/staging-worker.ts",
     };
-    const withSecretsStore: StageConfig = {
-      ...STAGES.production,
-      secrets: {
-        ...STAGES.production.secrets,
-        // @ts-expect-error secret の置き場は配信のされ方から決まる
-        type: "secrets_store_secret",
-      },
-    };
-    expect([withStagingEntry, withSecretsStore]).toHaveLength(2);
+    expect(withStagingEntry.servedAt._tag).toBe("customDomain");
   });
 
   it("custom domain の入口は、wrangler.jsonc の main から作ったものしか書けない", () => {
