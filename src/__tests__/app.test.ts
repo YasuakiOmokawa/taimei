@@ -140,7 +140,7 @@ const sendSameOriginRequest = (
         Origin: ORIGIN,
         ...(body === undefined ? {} : { "Content-Type": contentType }),
       },
-      body,
+      ...(body === undefined ? {} : { body }),
     },
     session,
   );

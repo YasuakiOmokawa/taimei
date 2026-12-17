@@ -84,7 +84,7 @@ const submittingButtonView = <Message>(
   Button.view(
     {
       type: config.type,
-      onClick: config.type === "button" ? config.onClick : undefined,
+      ...(config.type === "button" ? { onClick: config.onClick } : {}),
       isDisabled:
         config.isBlocked || Submission.guards.Submitting(config.submission),
       toView: (attributes) =>

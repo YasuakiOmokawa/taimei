@@ -31,7 +31,7 @@ export const createUser = ({
   name?: string;
 } = {}) =>
   testing.createSignedInUser({
-    name,
+    ...(name === undefined ? {} : { name }),
     companies,
     returnTo: AFTER_SIGN_IN_URL,
   });

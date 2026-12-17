@@ -125,10 +125,9 @@ const stubLocation = () => {
   return location;
 };
 
-const sessionMarkOf = ([input, init]: readonly [
-  RequestInfo | URL,
-  RequestInit?,
-]) => new Request(input, init).headers.get(SESSION_HEADER);
+const sessionMarkOf = ([input, init]: Parameters<
+  ReturnType<typeof stubFetch>
+>) => new Request(input, init).headers.get(SESSION_HEADER);
 
 const startMeClient = async () => {
   const { SpaHttpClient } = await import("../../shared/spa-http-client");
