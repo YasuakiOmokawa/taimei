@@ -1,9 +1,9 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./utils/fixtures";
 import {
   AFTER_SIGN_IN_URL,
   AUTH_BASE_URL,
   createUser,
-  signIn,
 } from "./utils/testing-auth";
 
 const isAuthHost = (url: URL) => url.origin === new URL(AUTH_BASE_URL).origin;
@@ -55,9 +55,9 @@ test("ランディングページのログインは、taimei に戻る taimei-au
 });
 
 test("事業所の無い利用者が /dashboard を開くと、チーム一覧に戻る taimei-auth の事業所登録へ送られる", async ({
-  browser,
+  signIn,
 }) => {
-  const context = await signIn(browser, await createUser({ companies: [] }));
+  const context = await signIn(await createUser({ companies: [] }));
   const page = await context.newPage();
   const [signInUrl] = await Promise.all([
     requestToAuth(page),
@@ -75,6 +75,4 @@ test("事業所の無い利用者が /dashboard を開くと、チーム一覧�
   expect([...companySignupUrl.searchParams.values()]).toContain(
     new URL("/dashboard/teams", AFTER_SIGN_IN_URL).toString(),
   );
-
-  await context.close();
 });
