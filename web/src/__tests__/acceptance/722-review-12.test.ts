@@ -941,7 +941,7 @@ describe("#722 12-7 事業所の scope が付いた接続", () => {
 });
 
 const DEPLOY_WORKFLOW = ".github/workflows/deploy.yml";
-const INFRA_TEST = "infra/__tests__/iac-boundaries.test.ts";
+const INFRA_TEST = "infra/__tests__/deploy-workflow.test.ts";
 
 const infraTestsWithDeployEdit = (
   edit: (workflow: string) => string,
