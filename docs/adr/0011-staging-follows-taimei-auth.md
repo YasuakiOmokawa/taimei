@@ -47,3 +47,9 @@ taimei-auth と違うところがある。taimei の本番の deploy は `wrangl
 - taimei-auth が SDK 8.0.0 で Service Key を無くしたので、taimei は `AUTH_SERVICE_KEY` を持たない。staging の入口は Secrets Store の値を解かず、印の表を確かめるだけになった。確かめ終えた isolate は確かめ直さない。確認が失敗すると、その要求だけが失敗し、同時に来たほかの要求はそれぞれ自分で確かめる
 - staging は secret を持たない。定義は Secrets Store を引かない。secret を持つのは custom domain で出す stage (本番) だけで、drift の検出 (`infra/check-worker.ts`) はその stage に `Env` の secret が全て `secret_text` であることを期待する。staging に無い値を必須と書けないよう、`Env` の secret は optional でしか宣言できない (`infra/stages.ts` の `BindingKindsOf`)。stage の差は入口と secret の有無になった
 - 本番の secret は `SENTRY_DSN` だけになった。上の「本番の secret は `secret_text` のまま」の理由は変わらない
+
+## #744 で足したこと (2026-12-17)
+
+- smoke は Access の token に加えて捨ての Cookie (`scripts/staging-smoke.sh`) を付けた `/api/teams` を叩く。Cookie が 1 つでもあれば taimei は auth ホストに binding で問い合わせ、auth ホストは session の無い要求に `NotSignedIn` を返すので、401 `Unauthenticated` が返れば binding が通っている。503 `SessionUnverified` (binding の entrypoint の名前の違い、auth ホストの契約の handler の故障、auth ホストの停止) と 401 以外では落ちる。Cookie を付けない `/api/teams` の確認は、binding を通らず新しい故障を捕まえないので捨てた。version を待つ loop も同じ要求で回す
+- 結果として、auth ホストの staging が落ちている間は、taimei の本番にも出せない (smoke が落ち、本番の job に進まない)。直るまで待つか、auth ホストの staging を直す
+- smoke の振る舞いは `scripts/__tests__/staging-smoke.test.ts` が固定する
