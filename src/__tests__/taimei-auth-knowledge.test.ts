@@ -27,35 +27,46 @@ describe("auth を偽にする試験", () => {
 const TAIMEI_AUTH_INTERNAL_TERMS =
   /service_name|redirect_url|reason=|\/auth\/error|\/auth\/signup\/|AUTH_URL\}\/|"\/account|5 \* 60|300_000|\/rpc\b|\/api\/auth\/|\/api\/account\/|\/testing\/v1|auth-schema|verification|session_token|db:migrate|src\/index\.ts|testing\/server\.ts|target: dev|\bAUTH_COOKIE_DOMAIN|\bAUTH_TRUSTED_ORIGINS|\bAUTH_SECRET|\bAPP_ENV|\bAPP_NAME|MFA_TOTP|\bAUTH_DATABASE_URL|auth-postgres|cmp_|taimei-network|\.\.\/taimei-auth/;
 
-const scannedPaths = execFileSync(
-  "git",
-  [
-    "ls-files",
-    "-z",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "src",
-    "db",
-    "e2e",
-    "scripts",
-    "testing",
-    "docker-compose*.yml",
-    "README.md",
-    ".github",
-  ],
-  { encoding: "utf8" },
-)
-  .split("\0")
-  .filter(
-    (path) =>
-      existsSync(path) &&
-      path !== "src/__tests__/taimei-auth-knowledge.test.ts",
-  );
+const trackedFilesIn = (paths: readonly string[]) =>
+  execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...paths],
+    { encoding: "utf8" },
+  )
+    .split("\0")
+    .filter(
+      (path) =>
+        existsSync(path) &&
+        path !== "src/__tests__/taimei-auth-knowledge.test.ts",
+    );
+
+const scannedPaths = trackedFilesIn([
+  "src",
+  "db",
+  "e2e",
+  "scripts",
+  "testing",
+  "docker-compose*.yml",
+  "README.md",
+  ".github",
+]);
+
+const keyScannedPaths = trackedFilesIn([
+  ...scannedPaths,
+  "infra",
+  "web",
+  "package.json",
+  "wrangler.jsonc",
+  "biome.json",
+  ".oxlintrc.json",
+  "Dockerfile",
+  "bunfig.toml",
+]);
 
 const scannedPathsAndManifest = [...scannedPaths, "package.json"];
 
-const TAIMEI_AUTH_KEY_TERMS = /SERVICE_KEY=|TAIMEI_AUTH_(?:SERVICE_KEY|SECRET)/;
+const TAIMEI_AUTH_KEY_TERMS =
+  /SERVICE_KEY|service-key|serviceKey|TAIMEI_AUTH_SECRET/i;
 
 const INSTALLED_FILE_PATH =
   /node_modules\/@taimei-code\/[\w.-]+\/[\w./-]*[\w/]/g;
@@ -174,8 +185,8 @@ it.each(scannedPaths)(
   },
 );
 
-it.each(scannedPathsAndManifest)(
-  "%s は、taimei-auth の service key と試験の環境の secret を書かない (service key は本番以外の package の service-key.env が持ち、断片は TAIMEI_AUTH_SERVICE_KEY を読まない。secret は断片の既定値が持つ)",
+it.each(keyScannedPaths)(
+  "%s は、taimei-auth の service key と試験の環境の secret を書かない (taimei-auth は SDK 8.0.0 で service key を無くした。secret は断片の既定値が持つ)",
   (path) => {
     expect(linesMatching(path, TAIMEI_AUTH_KEY_TERMS)).toEqual([]);
   },

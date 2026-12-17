@@ -28,6 +28,8 @@ const ENV_BINDINGS = {
   SENTRY_DSN: "secret",
 } as const satisfies BindingKindsOf<Env>;
 
+export type EnvBindingKinds = typeof ENV_BINDINGS;
+
 type EnvBindingOf<Kind extends BindingKind> = {
   [Name in keyof typeof ENV_BINDINGS]: (typeof ENV_BINDINGS)[Name] extends Kind
     ? Name

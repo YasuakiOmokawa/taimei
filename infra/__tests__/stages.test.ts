@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type { Env } from "../../src/app";
 import {
   type BindingKindsOf,
   bundleMainOf,
+  type EnvBindingKinds,
   expectedWorkerSettings,
   parseAccountId,
   parseStage,
@@ -233,6 +235,10 @@ describe("drift の検出が期待する Worker の設定", () => {
       OPTIONAL: "secret",
     };
     expect(kinds.OPTIONAL).toBe("secret");
+  });
+
+  it("本物の ENV_BINDINGS も、Env の必須の値を secret にしていない (ENV_BINDINGS の satisfies を弱めても、この型の確かめが落ちる)", () => {
+    expectTypeOf<EnvBindingKinds>().toExtend<BindingKindsOf<Env>>();
   });
 
   it("Durable Object の binding は wrangler.jsonc のものと同じ (Env と ENV_BINDINGS に足した Durable Object を wrangler.jsonc に足し忘れると、deploy が作らない)", () => {
