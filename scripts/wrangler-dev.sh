@@ -15,4 +15,4 @@ export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="${DATABASE_URL:
 export WRANGLER_SEND_METRICS=false
 port="${PORT:-3001}"
 
-exec node node_modules/wrangler/bin/wrangler.js dev testing/worker.ts "$@" --ip 0.0.0.0 --port "$port" --local-upstream "${LOCAL_UPSTREAM:-localhost:$port}" --env-file "$env_file"
+exec node node_modules/wrangler/bin/wrangler.js dev testing/local-worker.ts "$@" --ip 0.0.0.0 --port "$port" --local-upstream "${LOCAL_UPSTREAM:-localhost:$port}" --env-file "$env_file"

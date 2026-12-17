@@ -3,6 +3,7 @@
   "entry": [
     "web/src/main.ts",
     "testing/worker.ts",
+    "testing/local-worker.ts",
     "testing/staging-worker.ts",
     "testing/check-staging-database.ts",
     "infra/stage-outputs.ts",

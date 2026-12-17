@@ -18,6 +18,13 @@ it("wrangler dev は bun の上では要求に応答せず、bunx は node が�
   );
 });
 
+it("wrangler dev は、AUTH_SERVICE_URL を扱う入口 testing/local-worker.ts で起動し、ほかの入口では起動しない", () => {
+  expect(wranglerDev).toMatch(/ dev testing\/local-worker\.ts /);
+  expect(wranglerDev.match(/testing\/[\w-]+\.ts/g)).toEqual([
+    "testing/local-worker.ts",
+  ]);
+});
+
 it("wrangler dev に --local-upstream を渡す (無いと routes の host app.taimei-code.com が request.url と Origin になり、手元の URL と食い違う)", () => {
   expect(wranglerDev).toContain("--local-upstream ");
 });

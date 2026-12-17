@@ -1,7 +1,10 @@
 import type { ExecutionContext } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { membershipAnsweringHost } from "@/src/__tests__/fake-auth-host";
 import type { Env } from "@/src/app";
+import { checkMembershipsOf } from "@/src/auth";
 import { TEST_DATABASE_URL } from "@/src/services/__tests__/db/global-setup";
+import { fixtureCompanyId } from "@/src/services/__tests__/db/seed";
 import { testDb } from "@/src/services/__tests__/db/test-db";
 import { emptyTeamListStore } from "@/src/services/__tests__/request";
 
@@ -51,11 +54,15 @@ const markDatabase = () =>
 const unmarkDatabase = () =>
   testDb.execute("DROP TABLE IF EXISTS non_production_database");
 
+const COMPANY = fixtureCompanyId("staging-worker");
+const AUTH_SERVICE_URL = "http://auth.local:3100";
+
 const devHome = () => new Request(`${ORIGIN}/dev-home`);
 
 beforeEach(unmarkDatabase);
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   await unmarkDatabase();
 });
 
@@ -144,6 +151,76 @@ it("staging の入口の応答は、smoke が新しい version を見分ける T
   await settled();
 
   expect(response.headers.get("Taimei-Staging-Version")).toBe(VERSION_ID);
+});
+
+it("staging の入口の fetch は、AUTH_SERVICE_URL を持つ env の AUTH を差し替えずに本番の入口に渡し、本番の入口が所属を確かめると binding の fetch が呼ばれ、global の fetch は呼ばれない", async () => {
+  await markDatabase();
+  const { staging, production } = await loadEntries();
+  const { fetch: authBinding, sent } = membershipAnsweringHost(() => ({
+    _tag: "Deleted",
+  }));
+  const globalFetch = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", globalFetch);
+  const env = {
+    ...stagingEnv(async () => "service-key"),
+    AUTH: { fetch: authBinding },
+    AUTH_SERVICE_URL,
+  };
+  const outcome = Promise.withResolvers<{ reached: Env; check: unknown }>();
+  vi.spyOn(production.default, "fetch").mockImplementation(
+    async (_, reached) => {
+      outcome.resolve({
+        reached,
+        check: await checkMembershipsOf(reached)({
+          companyId: COMPANY,
+          userIds: ["u_1"],
+        }),
+      });
+      return new Response();
+    },
+  );
+  const { ctx, settled } = collectingContext();
+
+  await staging.default.fetch(new Request(`${ORIGIN}/`), env, ctx);
+  await settled();
+
+  const { reached, check } = await outcome.promise;
+  expect(reached.AUTH).toBe(env.AUTH);
+  expect(check).toEqual({ _tag: "Deleted" });
+  expect(sent).toEqual([["u_1"]]);
+  expect(authBinding).toHaveBeenCalledOnce();
+  expect(globalFetch).not.toHaveBeenCalled();
+});
+
+it("staging の入口の定期処理は、AUTH_SERVICE_URL を持つ env の AUTH を差し替えずに本番の入口に渡し、本番の入口が所属を確かめると binding の fetch が呼ばれ、global の fetch は呼ばれない", async () => {
+  await markDatabase();
+  const { staging, purgeDeparted } = await loadEntries();
+  const { fetch: authBinding, sent } = membershipAnsweringHost(() => ({
+    _tag: "Deleted",
+  }));
+  const globalFetch = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", globalFetch);
+  vi.mocked(purgeDeparted).mockImplementation(async ({ checkMemberships }) => {
+    await checkMemberships({ companyId: COMPANY, userIds: ["u_1"] });
+    return {
+      deletedCompanyIds: [],
+      removedAssignments: 0,
+      skippedCompanyIds: [],
+    };
+  });
+  const env = {
+    ...stagingEnv(async () => "service-key"),
+    AUTH: { fetch: authBinding },
+    AUTH_SERVICE_URL,
+  };
+  const { ctx, settled } = collectingContext();
+
+  await staging.default.scheduled({}, env, ctx);
+  await settled();
+
+  expect(sent).toEqual([["u_1"]]);
+  expect(authBinding).toHaveBeenCalledOnce();
+  expect(globalFetch).not.toHaveBeenCalled();
 });
 
 it("staging の入口の module は handler と本番の入口と同じ Durable Object の class だけを export する (ほかの値を export すると workerd が起動しない)", async () => {

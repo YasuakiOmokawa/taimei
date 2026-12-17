@@ -36,7 +36,7 @@ describe("本番以外の stage は、本番の Worker と auth を名指せな�
   );
 
   it.each(nonProductionStages)(
-    "%s の vars の key は wrangler.jsonc の vars の key と同じ (AUTH_SERVICE_URL を足すと Service Binding を通らずに公開 URL へ届く)",
+    "%s の vars の key は wrangler.jsonc の vars の key と同じ (stage ごとに変数を足さない)",
     (_, stage) => {
       expect(Object.keys(stage.vars).sort()).toEqual(
         Object.keys(production.vars).sort(),
