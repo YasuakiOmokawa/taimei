@@ -44,7 +44,7 @@ it("更新の結果を受け取らない fold は書けない (bun run typecheck
 it("更新の Command は、そのままでは page の Command として返せない (bun run typecheck で見る)", () => {
   const bypassing = (page: Page): Update.Return<Page, PageMessage> => ({
     model: page,
-    // @ts-expect-error 更新の Command の結果は Mutation の Message で、page の Message ではない。page は submit* を fold する
+    // @ts-expect-error 更新の Command の結果は Mutation の Message で、page の Message ではない。page は submit を fold する
     commands: [Mutation.CreateTeam({ name: "開発" })],
   });
 

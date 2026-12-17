@@ -378,7 +378,7 @@ describe("#688 web/src の構造の検査", () => {
 const LINT_FIXTURE = "web/src/dashboard/pages/AcceptanceFixtureMutation.ts";
 const LINT_FIXTURE_SOURCE = `import * as Mutation from "../mutation";
 export const started = Mutation.RenameTeam({ teamId: "t", name: "n" });
-export const submitted = Mutation.submitRenameTeam(Mutation.init(), { teamId: "t", name: "n" });
+export const submitted = Mutation.submit(Mutation.init(), Mutation.Sent.RenameTeam({ teamId: "t", name: "n" }));
 `;
 
 type OxlintReport = {

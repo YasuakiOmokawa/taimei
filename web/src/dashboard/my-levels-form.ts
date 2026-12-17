@@ -100,7 +100,10 @@ const savingChild = {
 
 const foldSave = Update.foldChild({
   ...savingChild,
-  update: Mutation.submitSaveMyLevels,
+  update: (
+    saving: Mutation.Model,
+    save: Schema.Struct.Type<typeof Mutation.SaveMyLevelsArgs>,
+  ) => Mutation.submit(saving, Mutation.Sent.SaveMyLevels(save)),
 });
 
 const foldSettled = Update.foldChild({

@@ -325,7 +325,7 @@ export const update = (model: Model, message: Message) =>
     ChangedSession: () => ({ model, outMessage: OutMessage.ChangedSession() }),
   });
 
-const submitWith = (
+export const submit = (
   model: Model,
   sent: Sent,
 ): Update.Return<Model, Message, SpaHttpClient> =>
@@ -335,41 +335,3 @@ const submitWith = (
         model: Model.Submitting({ sent, restoredOnCancel: model }),
         commands: [commandOf(sent)],
       };
-
-export const submitCreateTeam = (model: Model, name: string) =>
-  submitWith(model, Sent.CreateTeam({ name }));
-
-export const submitSaveMyLevels = (
-  model: Model,
-  save: Schema.Struct.Type<typeof SaveMyLevelsArgs>,
-) => submitWith(model, Sent.SaveMyLevels(save));
-
-export const submitRenameTeam = (
-  model: Model,
-  rename: Schema.Struct.Type<typeof RenameTeamArgs>,
-) => submitWith(model, Sent.RenameTeam(rename));
-
-export const submitAddSkill = (
-  model: Model,
-  add: Schema.Struct.Type<typeof AddSkillArgs>,
-) => submitWith(model, Sent.AddSkill(add));
-
-export const submitAssignMember = (
-  model: Model,
-  assign: Schema.Struct.Type<typeof AssignMemberArgs>,
-) => submitWith(model, Sent.AssignMember(assign));
-
-export const submitRemoveSkill = (
-  model: Model,
-  remove: Schema.Struct.Type<typeof RemoveSkillArgs>,
-) => submitWith(model, Sent.RemoveSkill(remove));
-
-export const submitUnassignMember = (
-  model: Model,
-  unassign: Schema.Struct.Type<typeof UnassignMemberArgs>,
-) => submitWith(model, Sent.UnassignMember(unassign));
-
-export const submitDeleteTeam = (
-  model: Model,
-  remove: Schema.Struct.Type<typeof DeleteTeamArgs>,
-) => submitWith(model, Sent.DeleteTeam(remove));

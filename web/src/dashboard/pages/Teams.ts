@@ -70,7 +70,8 @@ const creationChild = {
 
 const foldCreationSubmit = Update.foldChild({
   ...creationChild,
-  update: Mutation.submitCreateTeam,
+  update: (creation: Mutation.Model, name: string) =>
+    Mutation.submit(creation, Mutation.Sent.CreateTeam({ name })),
 });
 
 const unchanged: Update.Step<Model, Message> = (model) => ({ model });

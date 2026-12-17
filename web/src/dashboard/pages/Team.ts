@@ -1,4 +1,4 @@
-import { Array, Option, Schema } from "effect";
+import { Array, identity, Option, Record, Schema, Struct } from "effect";
 import { AsyncData, Submodel, Update } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
@@ -27,35 +27,49 @@ import {
 import { skillMatrixSectionView } from "../skill-matrix-view";
 import { submitFormView } from "../submit-form-view";
 
-const SUBMISSION_SLOTS = [
-  "renaming",
-  "deleting",
-  "addingSkill",
-  "removingSkill",
-  "assigning",
-  "unassigning",
-] as const;
+const SLOT_OF = {
+  RenameTeam: "renaming",
+  DeleteTeam: "deleting",
+  AddSkill: "addingSkill",
+  RemoveSkill: "removingSkill",
+  AssignMember: "assigning",
+  UnassignMember: "unassigning",
+} as const satisfies Partial<Record<Mutation.Sent["_tag"], string>>;
 
-const SubmissionSlot = Schema.Literals(SUBMISSION_SLOTS);
-type SubmissionSlot = typeof SubmissionSlot.Type;
+type TeamSent = Extract<Mutation.Sent, { _tag: keyof typeof SLOT_OF }>;
+type SubmissionSlot = (typeof SLOT_OF)[keyof typeof SLOT_OF];
 
 const RenameDraft = Schema.Struct({
   value: Schema.String,
   editedFrom: Schema.String,
 });
 
-export const Model = Schema.Struct({
+const DraftFields = {
   myLevelsForm: MyLevelsForm.Model,
   maybeRenameDraft: Schema.Option(RenameDraft),
   skillNameDraft: Schema.String,
   maybeAssigneeDraft: Schema.Option(Schema.String),
-  renaming: Mutation.Model,
-  deleting: Mutation.Model,
-  addingSkill: Mutation.Model,
-  removingSkill: Mutation.Model,
-  assigning: Mutation.Model,
-  unassigning: Mutation.Model,
-});
+};
+
+type Drafts = Schema.Struct.Type<typeof DraftFields>;
+
+const DRAFTS_AFTER_SUCCESS: Record<SubmissionSlot, (drafts: Drafts) => Drafts> =
+  {
+    renaming: identity,
+    deleting: identity,
+    addingSkill: (drafts) => ({ ...drafts, skillNameDraft: "" }),
+    removingSkill: identity,
+    assigning: (drafts) => ({ ...drafts, maybeAssigneeDraft: Option.none() }),
+    unassigning: identity,
+  };
+
+const SUBMISSION_SLOTS = Struct.keys(DRAFTS_AFTER_SUCCESS);
+
+const SubmissionSlot = Schema.Literals(SUBMISSION_SLOTS);
+
+const slotFields = Record.map(DRAFTS_AFTER_SUCCESS, () => Mutation.Model);
+
+export const Model = Schema.Struct({ ...DraftFields, ...slotFields });
 export type Model = typeof Model.Type;
 
 export const Message = defineMessageUnion({
@@ -100,23 +114,18 @@ export const init = (): Model => ({
   maybeRenameDraft: Option.none(),
   skillNameDraft: "",
   maybeAssigneeDraft: Option.none(),
-  renaming: Mutation.init(),
-  deleting: Mutation.init(),
-  addingSkill: Mutation.init(),
-  removingSkill: Mutation.init(),
-  assigning: Mutation.init(),
-  unassigning: Mutation.init(),
+  ...Record.map(DRAFTS_AFTER_SUCCESS, () => Mutation.init()),
 });
+
+type Step = Update.Step<Model, Message>;
+
+const unchanged: Step = (model) => ({ model });
 
 export const isSubmitting = (model: Model) =>
   MyLevelsForm.isSaving(model.myLevelsForm) ||
   Array.some(SUBMISSION_SLOTS, (slotId) =>
     Mutation.Model.guards.Submitting(model[slotId]),
   );
-
-type Step = Update.Step<Model, Message>;
-
-const unchanged: Step = (model) => ({ model });
 
 const mutationChild = (slotId: SubmissionSlot) => ({
   read: (model: Model) => Option.some(model[slotId]),
@@ -128,30 +137,11 @@ const mutationChild = (slotId: SubmissionSlot) => ({
     Message.GotMutationMessage({ slotId, message }),
 });
 
-const foldSubmit = <Args>(
-  slotId: SubmissionSlot,
-  submit: (
-    submission: Mutation.Model,
-    args: Args,
-  ) => Update.Return<Mutation.Model, Mutation.Message, SpaHttpClient>,
-) => Update.foldChild({ ...mutationChild(slotId), update: submit });
-
-const clearSkillNameDraft: Step = (model) => ({
-  model: modifyFields(model, { skillNameDraft: () => "" }),
-});
-
-const clearAssigneeDraft: Step = (model) => ({
-  model: modifyFields(model, { maybeAssigneeDraft: () => Option.none() }),
-});
-
-const AFTER_SUCCESS: Record<SubmissionSlot, Step> = {
-  renaming: unchanged,
-  deleting: unchanged,
-  addingSkill: clearSkillNameDraft,
-  removingSkill: unchanged,
-  assigning: clearAssigneeDraft,
-  unassigning: unchanged,
-};
+const submit = (model: Model, sent: TeamSent) =>
+  Update.foldChild({
+    ...mutationChild(SLOT_OF[sent._tag]),
+    update: Mutation.submit,
+  })(model, sent);
 
 const foldSettled = (slotId: SubmissionSlot) =>
   Update.foldChild({
@@ -160,7 +150,9 @@ const foldSettled = (slotId: SubmissionSlot) =>
     toParentOutMessage: (outcome: Mutation.OutMessage) =>
       OutMessage.FinishedMutation({ outcome }),
     foldOutMessage: Mutation.OutMessage.match<Step>({
-      SucceededMutation: () => AFTER_SUCCESS[slotId],
+      SucceededMutation: () => (model) => ({
+        model: { ...model, ...DRAFTS_AFTER_SUCCESS[slotId](model) },
+      }),
       RequiredSignIn: () => unchanged,
       ChangedSession: () => unchanged,
     }),
@@ -218,38 +210,39 @@ export const update = (model: Model, message: Message) =>
       }),
     }),
     SubmittedRenameForm: ({ teamId, teamName }) =>
-      foldSubmit("renaming", Mutation.submitRenameTeam)(model, {
-        teamId,
-        name: shownTeamNameOf(model, teamName),
-      }),
+      submit(
+        model,
+        Mutation.Sent.RenameTeam({
+          teamId,
+          name: shownTeamNameOf(model, teamName),
+        }),
+      ),
     SubmittedAddSkillForm: ({ teamId }) =>
-      foldSubmit("addingSkill", Mutation.submitAddSkill)(model, {
-        teamId,
-        name: model.skillNameDraft,
-      }),
+      submit(
+        model,
+        Mutation.Sent.AddSkill({ teamId, name: model.skillNameDraft }),
+      ),
     SubmittedAssignForm: ({ teamId, candidateUserIds }) =>
-      foldSubmit("assigning", Mutation.submitAssignMember)(model, {
-        teamId,
-        userId: assigneeOf(model, candidateUserIds),
-      }),
+      submit(
+        model,
+        Mutation.Sent.AssignMember({
+          teamId,
+          userId: assigneeOf(model, candidateUserIds),
+        }),
+      ),
     SubmittedWhileRefreshing: () => ({ model }),
     ClickedRemoveSkill: ({ teamId, skillId, confirmation }) =>
-      foldSubmit("removingSkill", Mutation.submitRemoveSkill)(model, {
-        teamId,
-        skillId,
-        confirmation,
-      }),
+      submit(
+        model,
+        Mutation.Sent.RemoveSkill({ teamId, skillId, confirmation }),
+      ),
     ClickedUnassign: ({ teamId, userId, confirmation }) =>
-      foldSubmit("unassigning", Mutation.submitUnassignMember)(model, {
-        teamId,
-        userId,
-        confirmation,
-      }),
+      submit(
+        model,
+        Mutation.Sent.UnassignMember({ teamId, userId, confirmation }),
+      ),
     ClickedDeleteTeam: ({ teamId, confirmation }) =>
-      foldSubmit("deleting", Mutation.submitDeleteTeam)(model, {
-        teamId,
-        confirmation,
-      }),
+      submit(model, Mutation.Sent.DeleteTeam({ teamId, confirmation })),
     GotMutationMessage: ({ slotId, message: mutationMessage }) =>
       foldSettled(slotId)(model, mutationMessage),
   });
