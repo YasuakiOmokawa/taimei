@@ -41,6 +41,7 @@ import {
   MyLevelsGroup,
   NotManager,
   type SessionChanged,
+  type SessionUnverified,
   SpaApi,
   TeamManagementGroup,
   TeamsGroup,
@@ -49,7 +50,7 @@ import {
 
 export type SessionCheck = Result.Result<
   RequestSession,
-  Unauthenticated | SessionChanged
+  Unauthenticated | SessionChanged | SessionUnverified
 >;
 
 const PerRequestSessionCheck = Context.Reference<SessionCheck>(

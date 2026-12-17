@@ -3,13 +3,16 @@ import { NAME_MAX_LENGTH } from "../../../db/column-values";
 import type {
   OperationFailure,
   SessionChanged,
+  SessionUnverified,
   Unauthenticated,
 } from "../../../src/spa-contract";
 
-type ShownFailure = OperationFailure | Unauthenticated | SessionChanged;
+type MessagedFailure = OperationFailure | SessionUnverified;
+
+type ShownFailure = MessagedFailure | Unauthenticated | SessionChanged;
 
 const FAILURE_MESSAGES: {
-  readonly [Tag in OperationFailure["_tag"]]: string;
+  readonly [Tag in MessagedFailure["_tag"]]: string;
 } = {
   NotManager: "管理者だけが操作できます",
   TeamNotFound: "チームが見つかりません",
@@ -19,6 +22,8 @@ const FAILURE_MESSAGES: {
   DuplicateName: "同じ名前がすでにあります",
   NotAssigned: "チームに割り当てられた人だけが記入できます",
   InvalidLevel: "レベルの値が正しくありません",
+  SessionUnverified:
+    "ログインの状態を確かめられませんでした。時間をおいてもう一度お試しください",
 };
 
 export const failureMessageOf = (

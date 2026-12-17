@@ -5,6 +5,7 @@ import { TeamService } from "@/src/services/team-service";
 import {
   LevelEntry,
   SessionChanged,
+  SessionUnverified,
   TeamManagementGroup,
   TeamsGroup,
   Unauthenticated,
@@ -87,8 +88,9 @@ it("1 つの web handler は、要求ごとに渡した session の検査で答�
   expect([
     await statusWith(Result.fail(new Unauthenticated())),
     await statusWith(Result.fail(new SessionChanged())),
+    await statusWith(Result.fail(new SessionUnverified())),
     await statusWith(Result.fail(new Unauthenticated())),
-  ]).toEqual([401, 409, 401]);
+  ]).toEqual([401, 409, 503, 401]);
 });
 
 it("契約は有限でないレベルを decode しない", () => {

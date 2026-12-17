@@ -16,6 +16,7 @@ base="${base%/}"
 auth_base="${auth_base%/}"
 access_headers=(-H "CF-Access-Client-Id: $ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $ACCESS_CLIENT_SECRET")
 version_wait_seconds=60
+unsigned_cookie="taimei-staging-smoke=not-a-session"
 body_file=$(mktemp)
 headers_file=$(mktemp)
 trap 'rm -f "$body_file" "$headers_file"' EXIT
@@ -27,7 +28,7 @@ fail() {
 }
 
 probe() {
-  curl -sS --max-time 30 "${access_headers[@]}" -D "$headers_file" -o "$body_file" -w '%{http_code}' "$base$1" 2>/dev/null
+  curl -sS --max-time 30 "${access_headers[@]}" "${@:2}" -D "$headers_file" -o "$body_file" -w '%{http_code}' "$base$1" 2>/dev/null
 }
 
 header_value() {
@@ -38,7 +39,7 @@ echo "staging smoke: $base (version $version)"
 
 deadline=$((SECONDS + version_wait_seconds))
 while :; do
-  status=$(probe /api/teams)
+  status=$(probe /api/teams -H "Cookie: $unsigned_cookie")
   served=$(header_value Taimei-Staging-Version)
   if [ "$served" = "$version" ]; then
     echo "/api/teams is served by $version"
@@ -53,9 +54,11 @@ done
 
 body=$(tr -d '\n' <"$body_file")
 if [ "$status" = "401" ] && [ "$body" = '{"_tag":"Unauthenticated"}' ]; then
-  echo "/api/teams (no cookie): 401 $body"
+  echo "/api/teams (throwaway cookie): 401 $body"
+elif [ "$status" = "503" ] && [ "$body" = '{"_tag":"SessionUnverified"}' ]; then
+  fail "/api/teams (throwaway cookie) -> 503 $body: the auth host could not verify the session through the binding (check the entrypoint name, the auth contract handler and the auth host)"
 else
-  fail "/api/teams (no cookie) -> $status $body (expected 401 {\"_tag\":\"Unauthenticated\"})"
+  fail "/api/teams (throwaway cookie) -> $status $body (expected 401 {\"_tag\":\"Unauthenticated\"})"
 fi
 
 status=$(probe /auth)

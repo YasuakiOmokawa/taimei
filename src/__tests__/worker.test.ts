@@ -134,7 +134,7 @@ it("定期処理の照合は taimei-auth の Service Binding へ送る", async (
   expect(binding).toHaveBeenCalledOnce();
 });
 
-it("Worker の fetch は要求の Cookie header を taimei-auth の binding へ渡して session を確かめ、確かめられなければ 401 で、1 回報告する", async () => {
+it("Worker の fetch は要求の Cookie header を taimei-auth の binding へ渡して session を確かめ、確かめられなければ 503 で、1 回報告する", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   sentry.captureException.mockClear();
   const binding = failingWith(500);
@@ -149,7 +149,7 @@ it("Worker の fetch は要求の Cookie header を taimei-auth の binding へ�
   );
   await Promise.all(waited);
 
-  expect(response.status).toBe(401);
+  expect(response.status).toBe(503);
   expect(binding).toHaveBeenCalledOnce();
   expect(new Headers(binding.mock.calls[0][1]?.headers).get("cookie")).toBe(
     "session=opaque",

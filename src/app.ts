@@ -1,5 +1,5 @@
 import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
-import { Result } from "effect";
+import { Match, Result } from "effect";
 import { HttpApi } from "effect/http-api";
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
@@ -7,11 +7,11 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { reportError } from "@/src/lib/report-error";
 import { CompanyTeamList } from "@/src/services/company-team-list";
-import type { RequestSession } from "@/src/services/request-session";
 import type { TeamListStub } from "@/src/services/team-list-store";
 import {
   SESSION_HEADER,
   SessionChanged,
+  SessionUnverified,
   SpaApi,
   Unauthenticated,
 } from "@/src/spa-contract";
@@ -59,28 +59,33 @@ const reportingUnverified = (verdict: SessionVerdict) => {
   return verdict;
 };
 
-const verifiedSessionOf = (env: Env, verdict: SessionVerdict) => {
-  const session =
-    verdict._tag === "SignedIn"
-      ? requestSessionOf(verdict.answer, (companyId) =>
-          companyTeamListOf(env, companyId),
-        )
-      : undefined;
-  if (!session) return undefined;
-  const mark = `${session.companyId} ${session.userId} ${env.CF_VERSION_METADATA.id}`;
-  return { session, mark };
-};
+const rejected = (failure: Unauthenticated | SessionUnverified) => ({
+  check: Result.fail(failure),
+  mark: undefined,
+});
 
-const sessionCheckOf = (
-  c: Context<AppEnv>,
-  verified: { session: RequestSession; mark: string } | undefined,
-): SessionCheck => {
-  if (!verified) return Result.fail(new Unauthenticated());
-  const markOfPage = c.req.header(SESSION_HEADER);
-  return markOfPage !== undefined && markOfPage !== verified.mark
-    ? Result.fail(new SessionChanged())
-    : Result.succeed(verified.session);
-};
+export const sessionCheckOf = (
+  verdict: SessionVerdict,
+  markOfPage: string | undefined,
+  versionId: string,
+  teamListOf: (companyId: CompanyId) => CompanyTeamList["Service"],
+): { readonly check: SessionCheck; readonly mark: string | undefined } =>
+  Match.valueTags(verdict, {
+    Unverified: () => rejected(new SessionUnverified()),
+    NotSignedIn: () => rejected(new Unauthenticated()),
+    SignedIn: ({ answer }) => {
+      const session = requestSessionOf(answer, teamListOf);
+      if (!session) return rejected(new Unauthenticated());
+      const mark = `${session.companyId} ${session.userId} ${versionId}`;
+      return {
+        check:
+          markOfPage !== undefined && markOfPage !== mark
+            ? Result.fail(new SessionChanged())
+            : Result.succeed(session),
+        mark,
+      };
+    },
+  });
 
 const originOf = (url: string) => new URL(url).origin;
 
@@ -140,12 +145,14 @@ export const createApp = (sessionOf: SessionOf) => {
     onGroup: () => {},
     onEndpoint: ({ endpoint }) => {
       app.on(endpoint.method, endpoint.path, async (c) => {
-        const verified = verifiedSessionOf(c.env, await sessionOfRequest(c));
-        const response = await respondSpaApi(
-          c.req.raw,
-          sessionCheckOf(c, verified),
+        const { check, mark } = sessionCheckOf(
+          await sessionOfRequest(c),
+          c.req.header(SESSION_HEADER),
+          c.env.CF_VERSION_METADATA.id,
+          (companyId) => companyTeamListOf(c.env, companyId),
         );
-        if (verified) response.headers.set(SESSION_HEADER, verified.mark);
+        const response = await respondSpaApi(c.req.raw, check);
+        if (mark !== undefined) response.headers.set(SESSION_HEADER, mark);
         return response;
       });
     },

@@ -53,6 +53,9 @@ const answerConfirmation = (isConfirmed: boolean) => {
 
 const CONFIRMATION = "消します。";
 
+const SESSION_UNVERIFIED_MESSAGE =
+  "ログインの状態を確かめられませんでした。時間をおいてもう一度お試しください";
+
 const run = <Settled>(
   command: Readonly<{ effect: Effect.Effect<Settled, never, SpaHttpClient> }>,
   runtime = startClient(),
@@ -384,6 +387,14 @@ describe.each(Object.entries(SEND_BY_COMMAND))(
 
       await expect(send(startClient())).resolves.toEqual(
         Mutation.Message.RequiredSignIn(),
+      );
+    });
+
+    it("503 SessionUnverified は、ログインの画面へ移さず、確かめられなかった文言で失敗を返す", async () => {
+      replyWith({ _tag: "SessionUnverified" }, { status: 503 });
+
+      await expect(send(startClient())).resolves.toEqual(
+        rejected(SESSION_UNVERIFIED_MESSAGE),
       );
     });
 
