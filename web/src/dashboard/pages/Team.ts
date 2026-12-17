@@ -25,7 +25,7 @@ import {
   teamSkillMatrix,
 } from "../skill-matrix";
 import { skillMatrixSectionView } from "../skill-matrix-view";
-import { submitFormView } from "../submit-form-view";
+import { type FormSubmit, submitFormView } from "../submit-form-view";
 
 const SLOT_OF = {
   RenameTeam: "renaming",
@@ -304,8 +304,16 @@ type Management = Readonly<{
   isBlocked: boolean;
 }>;
 
-const submitUnlessBlocked = (isBlocked: boolean, submitted: Message) =>
-  isBlocked ? Message.SubmittedWhileRefreshing() : submitted;
+const formSubmitOf = (
+  isBlocked: boolean,
+  onSubmit: Message,
+): FormSubmit<Message> =>
+  isBlocked
+    ? {
+        _tag: "Blocked",
+        onSubmitWhileBlocked: Message.SubmittedWhileRefreshing(),
+      }
+    : { _tag: "Ready", onSubmit };
 
 const removeSkillConfirmation = (skillName: string) =>
   `スキル「${skillName}」を削除します。このスキルに記入したレベルも消え、元に戻せません。`;
@@ -337,8 +345,7 @@ const skillFooterView = (
           ),
           submitLabel: "スキルを足す",
           submission: model.addingSkill,
-          isBlocked,
-          onSubmit: submitUnlessBlocked(
+          submit: formSubmitOf(
             isBlocked,
             Message.SubmittedAddSkillForm({ teamId }),
           ),
@@ -419,8 +426,7 @@ const assignFormView = (
       ),
       submitLabel: "割り当てる",
       submission: model.assigning,
-      isBlocked,
-      onSubmit: submitUnlessBlocked(
+      submit: formSubmitOf(
         isBlocked,
         Message.SubmittedAssignForm({ teamId, candidateUserIds }),
       ),
@@ -599,8 +605,7 @@ const teamNameSectionView = (
               ),
               submitLabel: "名前を変える",
               submission: model.renaming,
-              isBlocked,
-              onSubmit: submitUnlessBlocked(
+              submit: formSubmitOf(
                 isBlocked,
                 Message.SubmittedRenameForm({ teamId, teamName }),
               ),

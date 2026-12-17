@@ -127,8 +127,10 @@ const createTeamFormView = (model: Model, h: HtmlBuilder<Message>): Html =>
           ),
           submitLabel: "チームを作る",
           submission: model.creation,
-          isBlocked: false,
-          onSubmit: Message.SubmittedCreateTeamForm(),
+          submit: {
+            _tag: "Ready",
+            onSubmit: Message.SubmittedCreateTeamForm(),
+          },
         },
         h,
       ),
