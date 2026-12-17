@@ -120,16 +120,6 @@ const repoCopy = (name: string, copiedDirs: ReadonlySet<string>) => {
 };
 
 const PROBES = {
-  customDomainWithSecretsStore: {
-    file: "infra/__tests__/custom-domain-with-secrets-store.probe.ts",
-    source: `import { STAGES, type StageConfig } from "../stages";
-
-export const stage: StageConfig = {
-  ...STAGES.production,
-  secrets: { ...STAGES.production.secrets, type: "secrets_store_secret" },
-};
-`,
-  },
   customDomainWithNonProductionEntry: {
     file: "infra/__tests__/custom-domain-with-non-production-entry.probe.ts",
     source: `import { STAGES, type StageConfig } from "../stages";
@@ -137,16 +127,6 @@ export const stage: StageConfig = {
 export const stage: StageConfig = {
   ...STAGES.production,
   entry: "testing/staging-worker.ts",
-};
-`,
-  },
-  behindAccessWithWorkerSecret: {
-    file: "infra/__tests__/behind-access-with-worker-secret.probe.ts",
-    source: `import { STAGES, type StageConfig } from "../stages";
-
-export const stage: StageConfig = {
-  ...STAGES.staging,
-  secrets: { ...STAGES.staging.secrets, type: "secret_text" },
 };
 `,
   },
@@ -527,30 +507,10 @@ describe("#722 12-1 dashboard の cache の振る舞い", () => {
 
 describe("#722 12-3 stage の表の、一緒に動く値", () => {
   it(
-    "custom domain で出す stage の値に Secrets Store の secret を書くと、bun run typecheck が落ちる",
-    async () => {
-      expect(
-        await typeErrorsIn("customDomainWithSecretsStore"),
-      ).toBeGreaterThan(0);
-    },
-    SLOW_TEST_TIMEOUT,
-  );
-
-  it(
     "custom domain で出す stage の値に本番以外の入口 (testing/staging-worker.ts) を書くと、bun run typecheck が落ちる",
     async () => {
       expect(
         await typeErrorsIn("customDomainWithNonProductionEntry"),
-      ).toBeGreaterThan(0);
-    },
-    SLOW_TEST_TIMEOUT,
-  );
-
-  it(
-    "Access の後ろで出す stage の値に Worker の secret (secret_text) を書くと、bun run typecheck が落ちる",
-    async () => {
-      expect(
-        await typeErrorsIn("behindAccessWithWorkerSecret"),
       ).toBeGreaterThan(0);
     },
     SLOW_TEST_TIMEOUT,

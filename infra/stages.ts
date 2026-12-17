@@ -13,15 +13,20 @@ type BindingKind =
 
 const AUTH_SERVICE_BINDING = "AUTH";
 
+export type BindingKindsOf<E> = {
+  readonly [Name in keyof E]-?: undefined extends E[Name]
+    ? BindingKind
+    : Exclude<BindingKind, "secret">;
+};
+
 const ENV_BINDINGS = {
   HYPERDRIVE: "hyperdrive",
   COMPANY_TEAM_LIST: "durable_object_namespace",
   CF_VERSION_METADATA: "version_metadata",
   [AUTH_SERVICE_BINDING]: "service",
   AUTH_URL: "plain_text",
-  AUTH_SERVICE_KEY: "secret",
   SENTRY_DSN: "secret",
-} as const satisfies Record<keyof Env, BindingKind>;
+} as const satisfies BindingKindsOf<Env>;
 
 type EnvBindingOf<Kind extends BindingKind> = {
   [Name in keyof typeof ENV_BINDINGS]: (typeof ENV_BINDINGS)[Name] extends Kind
@@ -60,10 +65,6 @@ type ServedAt =
     }
   | { readonly _tag: "workersDevBehindAccess" };
 
-type StageSecrets = {
-  readonly bound: Readonly<Record<EnvBindingOf<"secret">, boolean>>;
-};
-
 type StageVars = Readonly<Record<EnvBindingOf<"plain_text">, string>>;
 
 export type StageConfig = {
@@ -72,7 +73,6 @@ export type StageConfig = {
   readonly authWorkerName: string;
   readonly authEntrypoint: WranglerConfig["services"][number]["entrypoint"];
   readonly servedAt: ServedAt;
-  readonly secrets: StageSecrets;
   readonly vars: StageVars;
 };
 
@@ -80,12 +80,6 @@ export const entryOf = ({ servedAt }: StageConfig): string =>
   Match.valueTags(servedAt, {
     customDomain: ({ entry }) => entry,
     workersDevBehindAccess: () => NON_PRODUCTION_ENTRY,
-  });
-
-const secretTypeOf = ({ servedAt }: StageConfig) =>
-  Match.valueTags(servedAt, {
-    customDomain: () => "secret_text" as const,
-    workersDevBehindAccess: () => "secrets_store_secret" as const,
   });
 
 const WORKERS_DEV_SUBDOMAIN = "taimei-staging";
@@ -134,7 +128,6 @@ export const productionStageOf = (config: WranglerConfig): StageConfig => ({
     domain: customDomainOf(config),
     entry: config.main,
   },
-  secrets: { bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: true } },
   vars: stageVarsOf(config),
 });
 
@@ -151,7 +144,6 @@ export const STAGES: Readonly<Record<StageName, StageConfig>> = {
     authWorkerName: STAGING_AUTH_WORKER_NAME,
     authEntrypoint: productionStage.authEntrypoint,
     servedAt: { _tag: "workersDevBehindAccess" },
-    secrets: { bound: { AUTH_SERVICE_KEY: true, SENTRY_DSN: false } },
     vars: { AUTH_URL: workersDevUrl(STAGING_AUTH_WORKER_NAME) },
   },
   production: productionStage,
@@ -188,8 +180,12 @@ export type WorkerBinding = {
   readonly entrypoint?: string | null;
 };
 
-export const boundSecretsOf = ({ secrets }: StageConfig) =>
-  envBindingsOf("secret").filter((name) => secrets.bound[name]);
+const secretBindingsOf = ({ servedAt }: StageConfig): WorkerBinding[] =>
+  Match.valueTags(servedAt, {
+    customDomain: () =>
+      envBindingsOf("secret").map((name) => ({ name, type: "secret_text" })),
+    workersDevBehindAccess: () => [],
+  });
 
 export const serviceBindingsOf = (
   stage: StageConfig,
@@ -219,10 +215,7 @@ const expectedBindings = (stage: StageConfig): WorkerBinding[] => [
     )
     .map(([name, type]) => ({ name, type })),
   ...Object.values(serviceBindingsOf(stage)),
-  ...boundSecretsOf(stage).map((name) => ({
-    name,
-    type: secretTypeOf(stage),
-  })),
+  ...secretBindingsOf(stage),
 ];
 
 export type WorkerSettings = {

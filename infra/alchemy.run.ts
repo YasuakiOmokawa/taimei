@@ -2,7 +2,6 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect, Match } from "effect";
 import {
-  boundSecretsOf,
   bundleMainOf,
   type DefinitionEnvBindings,
   type DurableObjectBindingName,
@@ -107,25 +106,6 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const stage = stageOf(yield* Alchemy.Stage);
     const worker = yield* App;
-    yield* Match.valueTags(stage.servedAt, {
-      customDomain: () => Effect.void,
-      workersDevBehindAccess: () =>
-        Effect.gen(function* () {
-          const store = yield* Cloudflare.SecretsStore.Store("Secrets");
-          for (const name of boundSecretsOf(stage)) {
-            yield* worker.bind(name, {
-              bindings: [
-                {
-                  type: "secrets_store_secret",
-                  name,
-                  secretName: name,
-                  storeId: store.storeId,
-                },
-              ],
-            });
-          }
-        }),
-    });
     for (const binding of Object.values(serviceBindingsOf(stage))) {
       yield* worker.bind(binding.name, { bindings: [binding] });
     }

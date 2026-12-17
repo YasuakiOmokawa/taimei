@@ -41,3 +41,9 @@ taimei-auth と違うところがある。taimei の本番の deploy は `wrangl
 - **drift の検出**: `IaC drift` の workflow が毎日と手動で、本番の Worker の今の deployment の version ごとの binding (本番の 2 つの secret は `secret_text` として期待する) と、`alchemy plan`・`alchemy drift` を比べる。差があれば失敗する
 - **取り込み**: 人が 1 回、PR の branch から `--adopt` で取り込み、その後に merge する。予行演習はしない。taimei-auth が同じアカウントと同じ alchemy の版で、`secret_text`・DO のデータ・custom domain が残ることを観測している (ADR-0022 の R1・R4)。手順は `docs/runbook/production.md`
 - **費用**: 本番のアカウントに増えるのは alchemy の state の置き場だけで、課金の表示なしに作れる (taimei-auth で観測)。alchemy の既定で本番の Workers Logs が有効になりうるが、Free の 1 日 200,000 件に収まる。追加の費用は無い
+
+## #738 で変えたこと (2026-12-17)
+
+- taimei-auth が SDK 8.0.0 で Service Key を無くしたので、taimei は `AUTH_SERVICE_KEY` を持たない。staging の入口は Secrets Store の値を解かず、印の表を isolate ごとに 1 回確かめるだけになった
+- staging は secret を持たない。定義は Secrets Store を引かない。secret を持つのは custom domain で出す stage (本番) だけで、drift の検出 (`infra/check-worker.ts`) はその stage に `Env` の secret が全て `secret_text` であることを期待する。staging に無い値を必須と書けないよう、`Env` の secret は optional でしか宣言できない (`infra/stages.ts` の `BindingKindsOf`)。stage の差は入口と secret の有無になった
+- 本番の secret は `SENTRY_DSN` だけになった。上の「本番の secret は `secret_text` のまま」の理由は変わらない

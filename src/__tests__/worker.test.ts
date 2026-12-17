@@ -53,7 +53,6 @@ const envWithBinding = (fetch: typeof globalThis.fetch = vi.fn()): Env => ({
   HYPERDRIVE: { connectionString: CONNECTION_STRING },
   AUTH: { fetch },
   AUTH_URL: "https://auth.example",
-  AUTH_SERVICE_KEY: "service-key",
   CF_VERSION_METADATA: { id: "v1" },
   COMPANY_TEAM_LIST: { getByName: () => emptyTeamListStore() },
 });
