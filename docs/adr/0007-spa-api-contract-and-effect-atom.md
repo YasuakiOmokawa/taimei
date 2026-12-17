@@ -95,6 +95,13 @@ taimei-auth の数値は、`taimei-code/taimei-auth@d63097b` の ADR-0017 の「
   - 失敗した読み取りの再試行。一時的な網・5xx の失敗がすぐ失敗の表示になる。足すなら `AtomHttpApi.Service` の `transformClient` に `HttpClient.retryTransient`
   - 値が同じ裏の取り直しで描き直さないこと (読む部品は取り直しの前後で 2 回描き直す)。足すなら `waiting` を落とした派生の atom を読ませる
 
+## #744 で足したこと (2026-12-17)
+
+- `Authenticated` の失敗は `Unauthenticated` (401)・`SessionChanged` (409) の 2 つから、`SessionUnverified` (503) を足した 3 つになった。auth ホストで session を確かめられなかった時 (通信・5xx・decode・時間切れ。`src/auth.ts` の `SessionVerdict` の `Unverified`) を、sign in していない (`NotSignedIn`) 401 と分ける。401 にまとめると、auth ホストが落ちている間、ログイン済みの利用者をログインの画面へ移し続け、staging の smoke も binding の故障を見分けられない
+- `SessionVerdict` から応答への写しは `src/app.ts` の `sessionCheckOf` が持つ。`Unverified` の報告は 1 要求に 1 回のまま
+- SPA は `SessionUnverified` を受けても利用者をログインの画面へ移さず、`web/src/shared/failure-message.ts` の文言の表にある文言を出す。自動の再試行は足さない。読み込みは同じ画面へ移り直すか再読み込みで読み込み直し、書き込みは利用者がもう一度押す
+- `/auth/after-signin`・`/auth/after-signup` の行き先は変えない (確かめられなければ `signin_failed`)。SDK の理由が 2 つしか無く、足すには taimei-auth の SDK の版上げが要る
+
 ## 改訂前の判断 (2026-10-10)
 
 下は 2026-10-10 の判断の原文である。

@@ -927,6 +927,24 @@ describe("取得の Command", () => {
   );
 
   it.each(EVERY_LOAD)(
+    "どの取得も、503 SessionUnverified は、ログインの画面へ移さず、確かめられなかった文言を結果に持つ (%#)",
+    async (command) => {
+      stubFetch(() =>
+        Response.json({ _tag: "SessionUnverified" }, { status: 503 }),
+      );
+
+      const settled = await run(command);
+
+      expect(settled).not.toEqual(Message.RequiredSignIn());
+      expect("result" in settled && settled.result).toEqual(
+        Result.fail(
+          "ログインの状態を確かめられませんでした。時間をおいてもう一度お試しください",
+        ),
+      );
+    },
+  );
+
+  it.each(EVERY_LOAD)(
     "どの取得も、session の印が最初に受けた印と変わると、session が変わったこととして届く (%#)",
     async (command) => {
       const marks = ["company_a u_1", "company_b u_1"];

@@ -197,10 +197,11 @@ describe("/api の session", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("taimei-auth で session を確かめられない (NotSignedIn 以外の失敗) と 401 で、原因を cause に持つ Error で 1 回報告する", async () => {
+  it("taimei-auth で session を確かめられない (NotSignedIn 以外の失敗) と 503 SessionUnverified で、原因を cause に持つ Error で 1 回報告する", async () => {
     const response = await get("/api/teams", sessionUncheckable());
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ _tag: "SessionUnverified" });
     expect(consoleError).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         message: "taimei-auth で session を確かめられなかった",
@@ -366,6 +367,23 @@ describe("全ての route の認証", () => {
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual({ _tag: "Unauthenticated" });
       expect(response.headers.get("x-taimei-session")).toBeNull();
+      expect(consoleError).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(nonPublicRoutes)(
+    "$method $path は session を確かめられなければ 503 SessionUnverified で、x-taimei-session を付けず、1 回報告する",
+    async (route) => {
+      const response = await requestApp(
+        `${ORIGIN}${pathWithParamsFilled(route.path)}`,
+        { method: requestMethod(route.method), headers: { Origin: ORIGIN } },
+        sessionUncheckable(),
+      );
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ _tag: "SessionUnverified" });
+      expect(response.headers.get("x-taimei-session")).toBeNull();
+      expect(consoleError).toHaveBeenCalledOnce();
     },
   );
 });

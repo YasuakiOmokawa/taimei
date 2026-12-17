@@ -21,6 +21,11 @@ export class SessionChanged extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("SessionChanged", {}, { httpApiStatus: 409 }) {}
 
+export class SessionUnverified extends Schema.TaggedError<
+  SessionUnverified,
+  { readonly brand: unique symbol }
+>()("SessionUnverified", {}, { httpApiStatus: 503 }) {}
+
 export class NotManager extends Schema.TaggedError<
   NotManager,
   { readonly brand: unique symbol }
@@ -147,7 +152,9 @@ export class CurrentSession extends Context.Service<
 export class Authenticated extends HttpApiMiddleware.Service<
   Authenticated,
   { provides: CurrentSession }
->()("taimei/Authenticated", { error: [Unauthenticated, SessionChanged] }) {}
+>()("taimei/Authenticated", {
+  error: [Unauthenticated, SessionChanged, SessionUnverified],
+}) {}
 
 export class ManagerOnly extends HttpApiMiddleware.Service<
   ManagerOnly,
