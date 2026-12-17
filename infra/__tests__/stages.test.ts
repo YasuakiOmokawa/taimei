@@ -8,6 +8,7 @@ import {
   STAGES,
   STATE_STORE_WORKER_NAME,
   type StageConfig,
+  serviceBindingsOf,
   stageOutputs,
 } from "../stages";
 import { readWranglerConfig, readWranglerJson } from "../wrangler-config";
@@ -168,7 +169,7 @@ describe("drift の検出が期待する Worker の設定", () => {
     );
 
   it.each(["staging", "production"] as const)(
-    "%s の auth の service binding は、wrangler.jsonc の entrypoint を指すことまで比べる",
+    "%s の auth の service binding は、その stage の auth の Worker の、wrangler.jsonc の entrypoint を指すことまで比べる",
     (stage) => {
       expect(
         expectedWorkerSettings(STAGES[stage]).bindings.find(
@@ -177,6 +178,21 @@ describe("drift の検出が期待する Worker の設定", () => {
       ).toEqual({
         name: "AUTH",
         type: "service",
+        service: STAGES[stage].authWorkerName,
+        entrypoint: production.services.find(
+          ({ binding }) => binding === "AUTH",
+        )?.entrypoint,
+      });
+    },
+  );
+
+  it.each(["staging", "production"] as const)(
+    "%s の deploy が bind する auth の service binding は、その stage の auth の Worker の、wrangler.jsonc の entrypoint を指す",
+    (stage) => {
+      expect(serviceBindingsOf(STAGES[stage]).AUTH).toEqual({
+        type: "service",
+        name: "AUTH",
+        service: STAGES[stage].authWorkerName,
         entrypoint: production.services.find(
           ({ binding }) => binding === "AUTH",
         )?.entrypoint,
