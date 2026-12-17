@@ -36,65 +36,71 @@ const callStub = <A>(call: () => A | Promise<A>) =>
 
 const retryOnce = Effect.retry({ times: 1 });
 
+const decodeTeamListSnapshot = Schema.decodeUnknownEffect(TeamListSnapshot);
+
 export class CompanyTeamList extends Context.Service<
   CompanyTeamList,
   {
-    readonly read: Effect.Effect<StoredTeamList>;
-    replace(
-      snapshot: TeamListSnapshot,
-    ): Effect.Effect<"replaced" | "unreachable">;
+    snapshotOr<E, R>(
+      load: Effect.Effect<unknown, E, R>,
+    ): Effect.Effect<TeamListSnapshot, E | Schema.SchemaError, R>;
+    rewrite(bumped: unknown): Effect.Effect<void>;
     readonly clear: Effect.Effect<void>;
   }
 >()("taimei/src/services/CompanyTeamList") {
   static readonly fromStub = (
     getStubWhenCalled: () => TeamListStub,
     workerVersion: string,
-  ) =>
-    CompanyTeamList.of({
-      read: reportingFailure(
-        callStub(() => getStubWhenCalled().read(workerVersion)).pipe(
-          Effect.map(
-            (snapshot): StoredTeamList =>
-              snapshot ? { _tag: "Stored", snapshot } : { _tag: "Missing" },
+  ) => {
+    const read = reportingFailure(
+      callStub(() => getStubWhenCalled().read(workerVersion)).pipe(
+        Effect.map(
+          (snapshot): StoredTeamList =>
+            snapshot ? { _tag: "Stored", snapshot } : { _tag: "Missing" },
+        ),
+      ),
+      UNREACHABLE,
+    );
+    const replace = (snapshot: TeamListSnapshot) =>
+      reportingFailure(
+        callStub(() =>
+          getStubWhenCalled().replace(workerVersion, snapshot),
+        ).pipe(retryOnce, Effect.as("replaced" as const)),
+        "unreachable" as const,
+      );
+    const clear = reportingFailure(
+      callStub(() => getStubWhenCalled().clear()).pipe(
+        retryOnce,
+        Effect.asVoid,
+      ),
+      undefined,
+    );
+
+    return CompanyTeamList.of({
+      snapshotOr: <E, R>(load: Effect.Effect<unknown, E, R>) =>
+        Effect.gen(function* () {
+          const stored = yield* read;
+          if (stored._tag === "Stored") return stored.snapshot;
+          const snapshot = yield* load.pipe(
+            Effect.flatMap(decodeTeamListSnapshot),
+          );
+          if (stored._tag === "Missing") yield* replace(snapshot);
+          return snapshot;
+        }),
+      rewrite: (bumped) =>
+        decodeTeamListSnapshot(bumped).pipe(
+          Effect.flatMap(replace),
+          Effect.flatMap((replaced) =>
+            replaced === "unreachable" ? clear : Effect.void,
+          ),
+          Effect.catch((failure) =>
+            Effect.sync(() => reportError(failure)).pipe(Effect.andThen(clear)),
           ),
         ),
-        UNREACHABLE,
-      ),
-      replace: (snapshot) =>
-        reportingFailure(
-          callStub(() =>
-            getStubWhenCalled().replace(workerVersion, snapshot),
-          ).pipe(retryOnce, Effect.as("replaced" as const)),
-          "unreachable" as const,
-        ),
-      clear: reportingFailure(
-        callStub(() => getStubWhenCalled().clear()).pipe(
-          retryOnce,
-          Effect.asVoid,
-        ),
-        undefined,
-      ),
+      clear,
     });
+  };
 }
-
-export const decodeTeamListSnapshot =
-  Schema.decodeUnknownEffect(TeamListSnapshot);
-
-export const rewriteTeamList = (
-  teamList: CompanyTeamList["Service"],
-  bumped: unknown,
-) =>
-  decodeTeamListSnapshot(bumped).pipe(
-    Effect.flatMap(teamList.replace),
-    Effect.flatMap((replaced) =>
-      replaced === "unreachable" ? teamList.clear : Effect.void,
-    ),
-    Effect.catch((failure) =>
-      Effect.sync(() => reportError(failure)).pipe(
-        Effect.andThen(teamList.clear),
-      ),
-    ),
-  );
 
 const incrementTeamListVersion = async (
   tx: Db["Service"],
@@ -132,7 +138,7 @@ export const writeTeamList = async <A, E>(
     );
   });
   if (Result.isSuccess(result))
-    await Effect.runPromise(rewriteTeamList(teamList, result.success.list));
+    await Effect.runPromise(teamList.rewrite(result.success.list));
   else if (result.failure instanceof DbUnavailable)
     await Effect.runPromise(teamList.clear);
   return Result.map(result, ({ value }) => value);
