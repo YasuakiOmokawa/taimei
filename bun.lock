@@ -4,14 +4,12 @@
   "workspaces": {
     "": {
       "dependencies": {
-        "@bufbuild/protobuf": "^2.15.0",
-        "@connectrpc/connect": "2.2.0",
         "@effect/platform-browser": "4.1.5",
         "@foldkit/ui": "0.170.0",
         "@fontsource-variable/inter": "^5.3.0",
         "@fontsource/lusitana": "^5.3.0",
         "@sentry/cloudflare": "^10.76.0",
-        "@taimei-code/auth-client": "7.1.0",
+        "@taimei-code/auth-client": "8.0.0",
         "autoprefixer": "10.6.1",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
@@ -34,7 +32,7 @@
         "@foldkit/oxlint-plugin": "0.15.4",
         "@foldkit/vite-plugin": "0.29.0",
         "@tailwindcss/forms": "^0.5.11",
-        "@taimei-code/auth-client-non-production": "7.1.0",
+        "@taimei-code/auth-client-non-production": "8.0.0",
         "@types/node": "^26.6.1",
         "@types/pg": "^8.23.1",
         "@vitest/coverage-v8": "^5.0.1",
@@ -104,8 +102,6 @@
 
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.5.14", "", { "os": "win32", "cpu": "x64" }, "sha512-oJWmBhoHsnhUKIke+0gXDX0mltJrWHA1UyHsrTlXwX0TL64ilVZAo+TYZm97baecV0esBdpzy3k96q+09JaZUQ=="],
 
-    "@bufbuild/protobuf": ["@bufbuild/protobuf@2.15.0", "", {}, "sha512-DAheWUkVr/SJTWCc+lg9dhY0eN4SaWlf4+bG1KzHeXbnqt0AfB/NX0Z+VunGlM1ki1B4zVvye27MpKh/svySUA=="],
-
     "@cloudflare/kv-asset-handler": ["@cloudflare/kv-asset-handler@0.5.0", "", {}, "sha512-jxQYkj8dSIzc0cD6cMMNdOc1UVjqSqu8BZdor5s8cGjW2I8BjODt/kWPVdY+u9zj3ms75Q5qaZgnxUad83+eAg=="],
 
     "@cloudflare/unenv-preset": ["@cloudflare/unenv-preset@2.16.2", "", { "peerDependencies": { "unenv": "2.0.0-rc.24", "workerd": ">1.20260305.0 <2.0.0-0" }, "optionalPeers": ["workerd"] }, "sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ=="],
@@ -121,8 +117,6 @@
     "@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261117.1", "", { "os": "win32", "cpu": "x64" }, "sha512-0OR2Btx5EDonOKvvuGDq8rxBSggxoF1ThQjbZN3vsu3GlaF/oXW5f9/iB78OgV0CzMPTi+hZgzc1NR95UJCURA=="],
 
     "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261121.1", "", {}, "sha512-eLzyhm8/Qn+yshOObNIVsV8YJyWR9BOBCnnuqmrqY5uhsVDlLMdCmOQ34oC3eoVLkav94Dc7MWcfC+FuaxdNjA=="],
-
-    "@connectrpc/connect": ["@connectrpc/connect@2.2.0", "", { "peerDependencies": { "@bufbuild/protobuf": "^2.7.0" } }, "sha512-M63OQ1ZFcPUm85CuewJ9G9CMV8LjzGR9935xOnXNQGSazAbwMb3x2W7vXBYM1zqrP7XFD8uxp/dUAhirclgwnQ=="],
 
     "@cspotcode/source-map-support": ["@cspotcode/source-map-support@0.8.1", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.9" } }, "sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw=="],
 
@@ -440,9 +434,9 @@
 
     "@tailwindcss/forms": ["@tailwindcss/forms@0.5.11", "", { "dependencies": { "mini-svg-data-uri": "^1.2.3" }, "peerDependencies": { "tailwindcss": ">=3.0.0 || >= 3.0.0-alpha.1 || >= 4.0.0-alpha.20 || >= 4.0.0-beta.1" } }, "sha512-h9wegbZDPurxG22xZSoWtdzc41/OlNEUQERNqI/0fOwa2aVlWGu7C35E/x6LDyD3lgtztFSSjKZyuVM0hxhbgA=="],
 
-    "@taimei-code/auth-client": ["@taimei-code/auth-client@7.1.0", "https://npm.pkg.github.com/download/@taimei-code/auth-client/7.1.0/04fc24a75f0850e4a36eb862705c812bd632e987", { "peerDependencies": { "@bufbuild/protobuf": "^2.0.0", "@connectrpc/connect": "^2.0.0", "effect": "^4.1.5" } }, "sha512-PkQUMm+eroKfj9VgYZEojs1WbaH8BL0Zpc3eqIbRYkhyHglCojpkae4XoaXtecPSRSo+0nN/t5M0vkp+k4/vpg=="],
+    "@taimei-code/auth-client": ["@taimei-code/auth-client@8.0.0", "https://npm.pkg.github.com/download/@taimei-code/auth-client/8.0.0/e7170d2e7bb16e093062492cfb6c3d281006d621", { "peerDependencies": { "effect": "^4.1.5" } }, "sha512-k8iDMEfdDQ+tpghw0Js4tuUlv1i8geVkyfwEssd7KeS9sA07j3TqBa7duih6xXGlqHGXTWE7K94GIFAdFeh+OQ=="],
 
-    "@taimei-code/auth-client-non-production": ["@taimei-code/auth-client-non-production@7.1.0", "https://npm.pkg.github.com/download/@taimei-code/auth-client-non-production/7.1.0/47cf5ebb4135fe49f7c83430b187522773062403", { "peerDependencies": { "@taimei-code/auth-client": "7.1.0" } }, "sha512-SrGeH71CUKrNumzI/ySuU0giGVIe5tV+sZlePbCYOq3/K7YPUrXNZJZ+BuOhAKnQVo5So2EOqXXqF+eyWssNAQ=="],
+    "@taimei-code/auth-client-non-production": ["@taimei-code/auth-client-non-production@8.0.0", "https://npm.pkg.github.com/download/@taimei-code/auth-client-non-production/8.0.0/4582fbddde933857a5baf5a31c48d3289d47facf", { "peerDependencies": { "@taimei-code/auth-client": "8.0.0" } }, "sha512-gkCD06w6GP3s8gqHoXRcQhH5WjA7OAMNqjfDULu66KuVr2ke9SEFgbI+eiNevyueaP43wrRup8zRegj4FI7Trw=="],
 
     "@tybys/wasm-util": ["@tybys/wasm-util@0.10.5", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA=="],
 

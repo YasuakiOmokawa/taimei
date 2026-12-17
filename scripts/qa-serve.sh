@@ -65,8 +65,8 @@ stop_started_unless_served() {
 }
 
 serve() {
-  if [ ! -f "$NON_PRODUCTION/compose.yml" ] || [ ! -f "$NON_PRODUCTION/service-key.env" ]; then
-    echo "taimei-auth の compose の断片か service key の file が無い。root で bun install する (e2e/README.md の前提)" >&2
+  if [ ! -f "$NON_PRODUCTION/compose.yml" ]; then
+    echo "taimei-auth の compose の断片が無い。root で bun install する (e2e/README.md の前提)" >&2
     exit 1
   fi
   for port in "${PORTS[@]}"; do
@@ -89,10 +89,6 @@ serve() {
 
   bun run build >"$STATE/app.log" 2>&1
   wait "$auth_pid" || { echo "auth が起動しない ($STATE/auth-compose.log を見る。ghcr.io に docker login していない時は e2e/README.md の前提)" >&2; exit 1; }
-  set -a
-  . "$NON_PRODUCTION/service-key.env"
-  set +a
-  : "${AUTH_SERVICE_KEY:?$NON_PRODUCTION/service-key.env に AUTH_SERVICE_KEY が無い}"
   set -m
   PORT=3000 AUTH_URL=$AUTH_ORIGIN AUTH_SERVICE_URL=$AUTH_ORIGIN DATABASE_URL=postgres://taimei_app:taimei_app@localhost:5446/taimei \
     nohup bun run start >>"$STATE/app.log" 2>&1 &

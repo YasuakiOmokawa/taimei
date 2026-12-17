@@ -75,7 +75,6 @@ it.each(scannedPathsAndManifest)(
 const SDK_NAME = "@taimei-code/auth-client";
 const NON_PRODUCTION_NAME = "@taimei-code/auth-client-non-production";
 const NON_PRODUCTION_PACKAGE = `node_modules/${NON_PRODUCTION_NAME}`;
-const NON_PRODUCTION_SERVICE_KEY_FILE = `${NON_PRODUCTION_PACKAGE}/service-key.env`;
 
 type ResolvedService = {
   environment?: Record<string, string | null>;
@@ -111,39 +110,11 @@ const resolvedCompose = <Service = ResolvedService>(
   };
 };
 
-const resolvedServiceKeys = (composeFile: string, appService: string) => {
-  const { services } = resolvedCompose([composeFile]);
-  return {
-    app: services[appService]?.environment?.AUTH_SERVICE_KEY,
-    auth: services["taimei-auth"]?.environment?.AUTH_SERVICE_KEY,
-  };
-};
-
 const envFilesOf = (files: readonly string[], service: string) =>
   resolvedCompose<{ env_file?: { path: string }[] }>(
     files,
     "--no-interpolate",
   ).services[service]?.env_file?.map(({ path }) => path) ?? [];
-
-it.each([
-  ["docker-compose.yml", "application"],
-  ["docker-compose.e2e.yml", "e2e-application"],
-])(
-  "%s の %s と taimei-auth は、本番以外の package の service-key.env の service key を使う (版上げで auth の key が変わっても、app の key が食い違って RPC が 401 にならない)",
-  (composeFile, appService) => {
-    const serviceKey = parseEnv(
-      readFileSync(NON_PRODUCTION_SERVICE_KEY_FILE, "utf8"),
-    ).AUTH_SERVICE_KEY;
-    expect(serviceKey).toBeTruthy();
-    expect(envFilesOf([composeFile], appService)).toContainEqual(
-      expect.stringContaining(NON_PRODUCTION_SERVICE_KEY_FILE),
-    );
-    expect(resolvedServiceKeys(composeFile, appService)).toEqual({
-      app: serviceKey,
-      auth: serviceKey,
-    });
-  },
-);
 
 it.each(["docker-compose.taimei-auth-port.yml", "scripts/qa-serve.sh"])(
   "%s は、断片の taimei-auth を host の loopback だけに開く (試験用の server は OWNER の session を作れるので LAN に開かない)",
