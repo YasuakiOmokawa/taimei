@@ -9,19 +9,16 @@ export { CompanyTeamListDurableObject } from "@/src/worker";
 
 const VERSION_HEADER = "Taimei-Staging-Version";
 
-let markedDatabase: Promise<void> | undefined;
+let databaseMarked = false;
 
-const requireMarkedDatabaseOnce = (env: Env, ctx: ExecutionContext) => {
-  markedDatabase ??= runWithRequestPool(
+const requireMarkedDatabaseOnce = async (env: Env, ctx: ExecutionContext) => {
+  if (databaseMarked) return;
+  await runWithRequestPool(
     env.HYPERDRIVE.connectionString,
     (promise) => ctx.waitUntil(promise),
     requireMarkedDatabase,
-  ).catch((error: unknown) => {
-    markedDatabase = undefined;
-    throw error;
-  });
-  ctx.waitUntil(markedDatabase);
-  return markedDatabase;
+  );
+  databaseMarked = true;
 };
 
 export default {

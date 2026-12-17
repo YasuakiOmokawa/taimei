@@ -44,6 +44,6 @@ taimei-auth と違うところがある。taimei の本番の deploy は `wrangl
 
 ## #738 で変えたこと (2026-12-17)
 
-- taimei-auth が SDK 8.0.0 で Service Key を無くしたので、taimei は `AUTH_SERVICE_KEY` を持たない。staging の入口は Secrets Store の値を解かず、印の表を isolate ごとに 1 回確かめるだけになった
+- taimei-auth が SDK 8.0.0 で Service Key を無くしたので、taimei は `AUTH_SERVICE_KEY` を持たない。staging の入口は Secrets Store の値を解かず、印の表を確かめるだけになった。確かめ終えた isolate は確かめ直さない。確認が失敗すると、その要求だけが失敗し、同時に来たほかの要求はそれぞれ自分で確かめる
 - staging は secret を持たない。定義は Secrets Store を引かない。secret を持つのは custom domain で出す stage (本番) だけで、drift の検出 (`infra/check-worker.ts`) はその stage に `Env` の secret が全て `secret_text` であることを期待する。staging に無い値を必須と書けないよう、`Env` の secret は optional でしか宣言できない (`infra/stages.ts` の `BindingKindsOf`)。stage の差は入口と secret の有無になった
 - 本番の secret は `SENTRY_DSN` だけになった。上の「本番の secret は `secret_text` のまま」の理由は変わらない

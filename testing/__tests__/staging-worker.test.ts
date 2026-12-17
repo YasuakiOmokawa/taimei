@@ -60,6 +60,7 @@ const devHome = () => new Request(`${ORIGIN}/dev-home`);
 
 beforeEach(unmarkDatabase);
 afterEach(async () => {
+  vi.doUnmock("@/db/drizzle/pool");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   await unmarkDatabase();
@@ -120,6 +121,42 @@ it("印の表が無くて失敗した次の要求で、もう一度確かめ、�
   await second.settled();
 
   expect(response.status).toBe(302);
+});
+
+it("同時に来た要求は印を自分で確かめ、先の要求の確認が失敗しても応答し、確かめ終えた後の要求は確かめ直さない", async () => {
+  await markDatabase();
+  const checks: string[] = [];
+  vi.doMock("@/db/drizzle/pool", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/db/drizzle/pool")>();
+    return {
+      ...actual,
+      runWithRequestPool: (
+        ...args: Parameters<typeof actual.runWithRequestPool>
+      ) => {
+        checks.push("check");
+        return checks.length === 1
+          ? Promise.reject(new Error("connection lost"))
+          : actual.runWithRequestPool(...args);
+      },
+    };
+  });
+  const { staging } = await loadEntries();
+  const env = stagingEnv();
+  const first = collectingContext();
+  const second = collectingContext();
+  const third = collectingContext();
+
+  const [failed, served] = await Promise.allSettled([
+    staging.default.fetch(devHome(), env, first.ctx),
+    staging.default.fetch(devHome(), env, second.ctx),
+  ]);
+  const later = await staging.default.fetch(devHome(), env, third.ctx);
+  await Promise.all([first.settled(), second.settled(), third.settled()]);
+
+  expect(failed.status).toBe("rejected");
+  expect(served.status === "fulfilled" && served.value.status).toBe(302);
+  expect(later.status).toBe(302);
+  expect(checks).toHaveLength(2);
 });
 
 it("staging の入口の応答は、smoke が新しい version を見分ける Taimei-Staging-Version に version の id を持つ", async () => {
