@@ -71,10 +71,11 @@ export const fakeAuthHost = (answers: Answers) => {
   });
   onTestFinished(async () => {
     await dispose();
-    if (unexpected.length > 0)
+    if (unexpected.length > 0) {
       throw new Error(
         `偽の auth ホストに、unreachable とした問い合わせが届いた: ${unexpected.join(", ")}`,
       );
+    }
   });
   return vi.fn<typeof fetch>((input, init) =>
     handler(new Request(input, init)),

@@ -12,7 +12,9 @@ const VERSION_HEADER = "Taimei-Staging-Version";
 let databaseMarked = false;
 
 const requireMarkedDatabaseOnce = async (env: Env, ctx: ExecutionContext) => {
-  if (databaseMarked) return;
+  if (databaseMarked) {
+    return;
+  }
   await runWithRequestPool(
     env.HYPERDRIVE.connectionString,
     (promise) => ctx.waitUntil(promise),

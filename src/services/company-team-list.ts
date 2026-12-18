@@ -80,11 +80,15 @@ export class CompanyTeamList extends Context.Service<
       snapshotOr: <E, R>(load: Effect.Effect<unknown, E, R>) =>
         Effect.gen(function* () {
           const stored = yield* read;
-          if (stored._tag === "Stored") return stored.snapshot;
+          if (stored._tag === "Stored") {
+            return stored.snapshot;
+          }
           const snapshot = yield* load.pipe(
             Effect.flatMap(decodeTeamListSnapshot),
           );
-          if (stored._tag === "Missing") yield* replace(snapshot);
+          if (stored._tag === "Missing") {
+            yield* replace(snapshot);
+          }
           return snapshot;
         }),
       rewrite: (bumped) =>
@@ -128,7 +132,9 @@ export const writeTeamList = async <A, E>(
     E | DbFailure
   >(db, companyId, async (tx) => {
     const written = await write(tx);
-    if (Result.isFailure(written)) return Result.fail(written.failure);
+    if (Result.isFailure(written)) {
+      return Result.fail(written.failure);
+    }
     return Result.map(
       await incrementTeamListVersion(tx, companyId),
       (list) => ({
@@ -137,9 +143,10 @@ export const writeTeamList = async <A, E>(
       }),
     );
   });
-  if (Result.isSuccess(result))
+  if (Result.isSuccess(result)) {
     await Effect.runPromise(teamList.rewrite(result.success.list));
-  else if (result.failure instanceof DbUnavailable)
+  } else if (result.failure instanceof DbUnavailable) {
     await Effect.runPromise(teamList.clear);
+  }
   return Result.map(result, ({ value }) => value);
 };

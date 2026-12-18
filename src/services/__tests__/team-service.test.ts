@@ -900,16 +900,18 @@ describe("評価は割り当て・スキル・チームと一緒に消える", (
     const s1 = await seedSkill(tx, COMPANY_A, x, "設計");
     const s2 = await seedSkill(tx, COMPANY_A, x, "テスト");
     const ySkill = await seedSkill(tx, COMPANY_A, y, "設計");
-    for (const userId of ["u_m", "u_2"])
+    for (const userId of ["u_m", "u_2"]) {
       await seedAssignment(tx, COMPANY_A, x, userId);
+    }
     await seedAssignment(tx, COMPANY_A, y, "u_m");
     for (const row of [
       { teamId: x, skillId: s1, userId: "u_m" },
       { teamId: x, skillId: s2, userId: "u_m" },
       { teamId: x, skillId: s1, userId: "u_2" },
       { teamId: y, skillId: ySkill, userId: "u_m" },
-    ])
+    ]) {
       await seedLevel(tx, { companyId: COMPANY_A, ...row });
+    }
     return { x, y, s1, s2 };
   };
 

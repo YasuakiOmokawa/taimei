@@ -125,7 +125,9 @@ export const sameOriginCallbackPath = (
   callbackUrl: string | undefined,
   origin: string,
 ) => {
-  if (!callbackUrl || !URL.canParse(callbackUrl, origin)) return undefined;
+  if (!callbackUrl || !URL.canParse(callbackUrl, origin)) {
+    return undefined;
+  }
   const url = new URL(callbackUrl, origin);
   const isProtocolRelative = url.pathname.startsWith("//");
   return url.origin === origin && !isProtocolRelative
@@ -139,7 +141,9 @@ export const loginLocation = (
   callbackPath: string | undefined,
 ) => {
   const afterSignIn = new URL("/auth/after-signin", origin);
-  if (callbackPath) afterSignIn.searchParams.set("callbackUrl", callbackPath);
+  if (callbackPath) {
+    afterSignIn.searchParams.set("callbackUrl", callbackPath);
+  }
   return buildAuthLoginUrl({
     authBaseUrl: authUrl,
     service: SERVICE_NAME,
@@ -161,14 +165,17 @@ export const afterSignInLocation = (
   origin: string,
   callbackPath = DEFAULT_LANDING_PATH,
 ) => {
-  if (verdict._tag !== "SignedIn") return signInFailedLocation(authUrl);
+  if (verdict._tag !== "SignedIn") {
+    return signInFailedLocation(authUrl);
+  }
   const landing = new URL(callbackPath, origin).toString();
-  if (!verdict.answer.currentCompany)
+  if (!verdict.answer.currentCompany) {
     return buildCompanySignupUrl({
       authBaseUrl: authUrl,
       service: SERVICE_NAME,
       returnTo: landing,
     });
+  }
   return landing;
 };
 
@@ -177,12 +184,15 @@ export const afterSignUpLocation = (
   authUrl: string,
   origin: string,
 ) => {
-  if (verdict._tag !== "SignedIn") return signInFailedLocation(authUrl);
-  if (!verdict.answer.justSignedUp)
+  if (verdict._tag !== "SignedIn") {
+    return signInFailedLocation(authUrl);
+  }
+  if (!verdict.answer.justSignedUp) {
     return buildAuthErrorUrl({
       authBaseUrl: authUrl,
       reason: "signup_already_completed",
     });
+  }
   return new URL(DEFAULT_LANDING_PATH, origin).toString();
 };
 

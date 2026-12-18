@@ -46,12 +46,14 @@ export const handler = {
 const PARAMS_IN_DRIZZLE_ERROR_MESSAGE = /\nparams: [\s\S]*/;
 
 const withoutQueryParams = (event: Sentry.ErrorEvent) => {
-  for (const exception of event.exception?.values ?? [])
-    if (exception.value !== undefined)
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value !== undefined) {
       exception.value = exception.value.replace(
         PARAMS_IN_DRIZZLE_ERROR_MESSAGE,
         "",
       );
+    }
+  }
   return event;
 };
 

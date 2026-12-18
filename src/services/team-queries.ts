@@ -119,6 +119,8 @@ export const findTeam = Effect.fnUntraced(function* (
       .from(teams)
       .where(and(eq(teams.id, id), companyFilter(teams, companyId), narrowing)),
   );
-  if (!team) return yield* new TeamNotFound({ teamId });
+  if (!team) {
+    return yield* new TeamNotFound({ teamId });
+  }
   return team;
 });

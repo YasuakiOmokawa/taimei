@@ -70,7 +70,9 @@ const AuthenticatedLive = Layer.succeed(Authenticated, (httpEffect) =>
 const ManagerOnlyLive = Layer.succeed(ManagerOnly, (httpEffect) =>
   Effect.gen(function* () {
     const session = yield* CurrentSession;
-    if (!isManager(session.role)) return yield* new NotManager();
+    if (!isManager(session.role)) {
+      return yield* new NotManager();
+    }
     return yield* httpEffect;
   }),
 );
@@ -244,14 +246,17 @@ const isResponseEncodeFailure = (error: unknown) =>
 const unexpectedFailureReporter: ErrorReporter.ErrorReporter = {
   [ErrorReporter.TypeId]: ErrorReporter.TypeId,
   report: ({ cause }) => {
-    for (const reason of cause.reasons)
+    for (const reason of cause.reasons) {
       Match.valueTags(reason, {
         Die: ({ defect }) => reportError(defect),
         Fail: ({ error }) => {
-          if (isResponseEncodeFailure(error)) reportError(error);
+          if (isResponseEncodeFailure(error)) {
+            reportError(error);
+          }
         },
         Interrupt: () => {},
       });
+    }
   },
 };
 

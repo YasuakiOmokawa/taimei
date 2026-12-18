@@ -29,7 +29,9 @@ let server: Server | undefined;
 afterEach(async () => {
   const started = server;
   server = undefined;
-  if (started === undefined) return;
+  if (started === undefined) {
+    return;
+  }
   await new Promise((resolve) => started.close(resolve));
 });
 

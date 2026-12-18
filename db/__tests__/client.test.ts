@@ -204,7 +204,9 @@ it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋�
   let entered = 0;
   const queryAfterBothEntered = (applicationName: string) =>
     insideRequestPool(applicationName, async () => {
-      if (++entered === 2) bothEntered.resolve();
+      if (++entered === 2) {
+        bothEntered.resolve();
+      }
       await bothEntered.promise;
       return applicationNameOf(db);
     });

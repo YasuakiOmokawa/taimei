@@ -207,8 +207,9 @@ test("保存した自分のレベルは、チームを取り直さずに星取�
     if (
       request.method() === "GET" &&
       new URL(request.url()).pathname === `/api/teams/${teamId}`
-    )
+    ) {
       teamRefetches.push(request.url());
+    }
   });
 
   await levelSelect.selectOption("3");
@@ -248,7 +249,9 @@ test("管理者は一覧でチームを作り、チームの画面で名前を�
   const page = await context.newPage();
   const deleteRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "DELETE") deleteRequests.push(request.url());
+    if (request.method() === "DELETE") {
+      deleteRequests.push(request.url());
+    }
   });
   await openTeams(page);
   const nameInput = page.getByLabel("チーム名", { exact: true });
@@ -422,8 +425,9 @@ test("メンバーにはチームの管理の部品が出ず、API を直に呼�
   await expect(
     page.getByLabel("割り当てるメンバー", { exact: true }),
   ).toHaveCount(0);
-  for (const name of ["スキルを足す", "割り当てる", /を削除$/, /を外す$/])
+  for (const name of ["スキルを足す", "割り当てる", /を削除$/, /を外す$/]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0);
+  }
 
   const headers = { Origin: new URL(page.url()).origin };
   const rejected = await context.request.post("/api/teams", {
@@ -551,8 +555,9 @@ test("管理者はチームの画面でスキルを足し・消し、メンバ�
 const collectApiRequests = (page: Page) => {
   const requests: Request[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/"))
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
       requests.push(request);
+    }
   });
   return {
     countOf: async (path: string) => {

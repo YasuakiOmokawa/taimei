@@ -73,7 +73,9 @@ export class TeamReads extends Context.Service<
             Effect.flatMap(decodeTeamDetail),
             schemaDisagreeingWithMigrationIsDbFailure,
           );
-          if (!team) return yield* new TeamNotFound({ teamId });
+          if (!team) {
+            return yield* new TeamNotFound({ teamId });
+          }
           return team;
         }),
       });

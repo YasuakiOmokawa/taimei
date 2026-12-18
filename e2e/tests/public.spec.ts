@@ -5,8 +5,9 @@ test.beforeEach(({ page }) => {
   errorsNotVisibleOnScreen = [];
   page.on("pageerror", (error) => errorsNotVisibleOnScreen.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error")
+    if (message.type() === "error") {
       errorsNotVisibleOnScreen.push(message.text());
+    }
   });
 });
 test.afterEach(() => expect(errorsNotVisibleOnScreen).toEqual([]));
@@ -80,11 +81,12 @@ for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
       const layoutShifts: { startTime: number; value: number }[] = [];
       Object.assign(window, { taimeiLayoutShifts: layoutShifts });
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries())
+        for (const entry of list.getEntries()) {
           layoutShifts.push({
             startTime: entry.startTime,
             value: Reflect.get(entry, "value"),
           });
+        }
       }).observe({ type: "layout-shift", buffered: true });
     });
     await page.goto(path, { waitUntil: "commit" });
@@ -136,8 +138,9 @@ test("/ を開いて JS が動く間、年の無い footer が 2 つの frame �
       const copyright = [...document.querySelectorAll("footer p")]
         .map((paragraph) => paragraph.textContent ?? "")
         .find((text) => text.includes("©"));
-      if (copyright !== undefined)
+      if (copyright !== undefined) {
         footerHasYearAtFrameStarts.push(/\d{4}/.test(copyright));
+      }
       requestAnimationFrame(record);
     };
     requestAnimationFrame(record);
@@ -214,8 +217,9 @@ test("/ でメニューを開いて下へ scroll してロゴを押すと、履�
 test("/ を開いても API を呼ばない", async ({ page }) => {
   const apiRequests: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/"))
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
       apiRequests.push(request.url());
+    }
   });
 
   await page.goto("/", { waitUntil: "load" });

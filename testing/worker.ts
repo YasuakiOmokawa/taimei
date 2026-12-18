@@ -11,8 +11,9 @@ export default {
   ...production,
   fetch: (request: Request, env: Env, ctx: ExecutionContext) => {
     const url = new URL(request.url);
-    if (request.method !== "GET" || url.pathname !== "/dev-home")
+    if (request.method !== "GET" || url.pathname !== "/dev-home") {
       return production.fetch(request, env, ctx);
+    }
     return Response.redirect(
       buildDevHomeUrl({
         authBaseUrl: env.AUTH_URL,

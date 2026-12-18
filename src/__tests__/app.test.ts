@@ -1574,13 +1574,14 @@ describe("DELETE /api/teams/:teamId/assignments/:userId", () => {
     withRollbackDb(async (tx) => {
       const { teamId, skillId } = await seedAssignedTeam(tx);
       await seedAssignment(tx, COMPANY_APP_A, teamId, "u_2");
-      for (const userId of ["u_1", "u_2"])
+      for (const userId of ["u_1", "u_2"]) {
         await seedLevel(tx, {
           companyId: COMPANY_APP_A,
           teamId,
           skillId,
           userId,
         });
+      }
 
       const response = await unassign(teamId, "u_2", signedInAs("ADMIN"));
 
@@ -1827,7 +1828,9 @@ describe("/auth の着地", () => {
 
   const login = (callbackUrl?: string) => {
     const afterSignIn = new URL("/auth/after-signin", ORIGIN);
-    if (callbackUrl) afterSignIn.searchParams.set("callbackUrl", callbackUrl);
+    if (callbackUrl) {
+      afterSignIn.searchParams.set("callbackUrl", callbackUrl);
+    }
     return buildAuthLoginUrl({
       authBaseUrl: AUTH_URL,
       service: "taimei",

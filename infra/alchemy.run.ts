@@ -21,10 +21,11 @@ const durableObjectOf = (bindingName: DurableObjectBindingName) => {
   const declared = productionWorkerRuntime.durable_objects.bindings.find(
     ({ name }) => name === bindingName,
   );
-  if (declared)
+  if (declared) {
     return Cloudflare.DurableObject(declared.class_name, {
       className: declared.class_name,
     });
+  }
   throw new Error(
     `wrangler.jsonc の durable_objects に binding ${bindingName} が無い`,
   );

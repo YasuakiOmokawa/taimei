@@ -61,13 +61,16 @@ export const servingVersionIds = (
   deploymentsNewestFirst: readonly Deployment[],
 ): string[] => {
   const [latest] = deploymentsNewestFirst;
-  if (!latest) throw new Error("deployment が無い");
+  if (!latest) {
+    throw new Error("deployment が無い");
+  }
   return latest.versions.map(({ version_id }) => version_id);
 };
 
 const readCloudflare = async <T>(path: string): Promise<T> => {
-  if (!process.env.CLOUDFLARE_API_TOKEN)
+  if (!process.env.CLOUDFLARE_API_TOKEN) {
     throw new Error("CLOUDFLARE_API_TOKEN が無い");
+  }
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${parseAccountId(process.env.CLOUDFLARE_ACCOUNT_ID)}${path}`,
     {
@@ -75,8 +78,9 @@ const readCloudflare = async <T>(path: string): Promise<T> => {
     },
   );
   const body = (await response.json()) as { success?: boolean; result?: T };
-  if (!response.ok || !body.success || body.result === undefined)
+  if (!response.ok || !body.success || body.result === undefined) {
     throw new Error(`GET ${path} returned ${response.status} without a result`);
+  }
   return body.result;
 };
 
@@ -103,12 +107,13 @@ const readLiveSettings = async (
     ),
   );
   const live = new Map<string, WorkerSettings>();
-  for (const [versionId, version] of versions)
+  for (const [versionId, version] of versions) {
     live.set(versionId, {
       bindings: version.resources.bindings,
       workersDev: subdomain.enabled,
       observability: settings.observability?.enabled ?? false,
     });
+  }
   return live;
 };
 
@@ -121,7 +126,11 @@ if (import.meta.main) {
         (mismatch) => `${versionId}: ${mismatch}`,
       ),
   );
-  for (const mismatch of mismatches) console.error(mismatch);
-  if (mismatches.length > 0) process.exit(1);
+  for (const mismatch of mismatches) {
+    console.error(mismatch);
+  }
+  if (mismatches.length > 0) {
+    process.exit(1);
+  }
   console.log(`${stage.workerName} matches the definition`);
 }

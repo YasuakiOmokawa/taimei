@@ -128,11 +128,12 @@ describe("wrangler.jsonc は定義が扱う設定だけを持つ", () => {
     const { migrations } = readWranglerJson() as {
       migrations: Record<string, unknown>[];
     };
-    for (const migration of migrations)
+    for (const migration of migrations) {
       expect(Object.keys(migration).sort()).toEqual([
         "new_sqlite_classes",
         "tag",
       ]);
+    }
   });
 });
 

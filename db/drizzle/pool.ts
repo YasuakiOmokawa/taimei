@@ -22,10 +22,11 @@ const databaseUrlPool =
 
 export const currentPool = () => {
   const pool = requestPoolStore.getStore() ?? databaseUrlPool;
-  if (!pool)
+  if (!pool) {
     throw new Error(
       "runWithRequestPool の Pool も DATABASE_URL の Pool も無い",
     );
+  }
   return pool;
 };
 
