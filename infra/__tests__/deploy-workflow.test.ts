@@ -77,7 +77,9 @@ const deployJobs = (): Readonly<Record<string, DeployJob>> => {
 
 const jobOf = (name: string) => {
   const job = deployJobs()[name];
-  if (job === undefined) throw new Error(`deploy.yml に job ${name} が無い`);
+  if (job === undefined) {
+    throw new Error(`deploy.yml に job ${name} が無い`);
+  }
   return job;
 };
 

@@ -86,7 +86,9 @@ export class TeamManagement extends Context.Service<
     TeamManagement,
     Effect.gen(function* () {
       const { role } = yield* AuthorizationContext;
-      if (!isManager(role)) return yield* new NotManager();
+      if (!isManager(role)) {
+        return yield* new NotManager();
+      }
       const db = yield* Db;
       const taimeiAuthMemberList = yield* CompanyMembers;
       const isInTaimeiAuthMemberList = (userId: string) =>
@@ -127,7 +129,9 @@ export class TeamManagement extends Context.Service<
                 .returning({ id: teams.id }),
             [TEAMS_NAME_UNIQUE],
           );
-          if (updated.length === 0) return yield* new TeamNotFound({ teamId });
+          if (updated.length === 0) {
+            return yield* new TeamNotFound({ teamId });
+          }
         }),
 
         deleteTeam: Effect.fn("TeamManagement.deleteTeam")(function* (
@@ -141,7 +145,9 @@ export class TeamManagement extends Context.Service<
               .where(and(eq(teams.id, id), companyFilter(teams, companyId)))
               .returning({ id: teams.id }),
           );
-          if (deleted.length === 0) return yield* new TeamNotFound({ teamId });
+          if (deleted.length === 0) {
+            return yield* new TeamNotFound({ teamId });
+          }
         }),
 
         addSkill: Effect.fn("TeamManagement.addSkill")(function* (
@@ -173,7 +179,9 @@ export class TeamManagement extends Context.Service<
               .where(and(eq(skills.id, id), companyFilter(skills, companyId)))
               .returning({ id: skills.id }),
           );
-          if (deleted.length === 0) return yield* new SkillNotFound();
+          if (deleted.length === 0) {
+            return yield* new SkillNotFound();
+          }
         }),
 
         assign: Effect.fn("TeamManagement.assign")(function* (
@@ -181,8 +189,9 @@ export class TeamManagement extends Context.Service<
           userId: string,
         ) {
           const team = yield* findTeam(db, teamId);
-          if (!isInTaimeiAuthMemberList(userId))
+          if (!isInTaimeiAuthMemberList(userId)) {
             return yield* new NotCompanyMember({ userId });
+          }
           const { companyId } = yield* CompanyContext;
           yield* runWrite(
             db,

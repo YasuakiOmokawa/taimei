@@ -25,6 +25,12 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Set up the Node.js of engines.node, which oxlint needs to load oxlint.config.mts and the taimei plugin
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
         env:
@@ -38,7 +44,7 @@ jobs:
       - name: Fetch the blobs of origin/main in one request, so fallow audit does not fetch the base's repos/ one blob at a time until the job times out
         run: git ls-tree -r origin/main | awk '{print $3}' | git -c fetch.negotiationAlgorithm=noop fetch --quiet --no-tags --no-write-fetch-head --recurse-submodules=no --filter=blob:none --stdin origin
 
-      - name: Biome + oxlint + fallow audit
+      - name: oxlint + Biome (format と import の並び) + fallow audit
         run: bun run lint
 
       - name: Install the e2e dependencies the type check reads

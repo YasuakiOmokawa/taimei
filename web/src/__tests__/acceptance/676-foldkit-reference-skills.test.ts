@@ -69,7 +69,9 @@ const repoFiles = (...pathspecs: readonly string[]) =>
     .filter((file) => file !== "");
 
 const topLevelEntries = () => [
-  ...new Set(repoFiles().map((file) => file.split("/")[0] ?? "")),
+  ...new Set(repoFiles().map((file) => file.split("/")[0] ?? ""))
+    .values()
+    .filter((entry) => existsSync(path.join(REPO_ROOT, entry))),
   "node_modules",
 ];
 
@@ -343,7 +345,6 @@ const gitGrepLines = (pattern: string, ...pathspecs: readonly string[]) => {
 const DIRS_WITH_OWN_INSTRUCTIONS = [
   ".claude",
   ".github",
-  "biome-plugins",
   "db",
   "docs",
   "drizzle",

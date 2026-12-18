@@ -36,7 +36,6 @@ const CODE_AND_SETTINGS = [
   "testing",
   "infra",
   "e2e",
-  "biome-plugins",
   ":(top,glob)*",
 ];
 
@@ -138,9 +137,9 @@ describe("#670 React・Atom 向けの設定", () => {
     );
   });
 
-  it("AC-011 .oxlintrc.json と biome.json に api-internal が無い", () => {
+  it("AC-011 oxlint.config.mts と biome.json に api-internal が無い", () => {
     expect(
-      gitGrepLines("api-internal", ".oxlintrc.json", "biome.json"),
+      gitGrepLines("api-internal", "oxlint.config.mts", "biome.json"),
     ).toEqual([]);
   });
 

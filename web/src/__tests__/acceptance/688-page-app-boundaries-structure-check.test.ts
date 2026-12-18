@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { oxlintLinesOf } from "../../../../lint/__tests__/oxlint-fixture";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const SLOW_TEST_TIMEOUT = 300_000;
@@ -381,38 +382,14 @@ export const started = Mutation.RenameTeam({ teamId: "t", name: "n" });
 export const submitted = Mutation.submit(Mutation.init(), Mutation.Sent.RenameTeam({ teamId: "t", name: "n" }));
 `;
 
-type OxlintReport = {
-  readonly diagnostics: readonly {
-    readonly code: string;
-    readonly filename: string;
-    readonly labels: readonly { readonly span: { readonly line: number } }[];
-  }[];
-};
-
 describe("#688 page が更新を始める口の lint", () => {
-  it(
-    "AC-013 page が dashboard/mutation の namespace から更新の Command を作る行を oxlint が指摘し、submit で始まる関数の呼び出しは指摘しない",
-    () => {
-      const copy = repoCopy();
-      writeInto(copy, LINT_FIXTURE, LINT_FIXTURE_SOURCE);
-
-      const result = spawnSync(
-        path.join(copy, "node_modules/.bin/oxlint"),
-        ["--disable-nested-config", "--format", "json", LINT_FIXTURE],
-        { cwd: copy, encoding: "utf8" },
-      );
-      const report: OxlintReport = JSON.parse(result.stdout);
-
-      expect(
-        report.diagnostics
-          .filter(
-            ({ filename, code }) =>
-              filename === LINT_FIXTURE &&
-              code === "taimei(mutation-start-only-through-submit)",
-          )
-          .flatMap(({ labels }) => labels.map(({ span }) => span.line)),
-      ).toEqual([2]);
-    },
-    SLOW_TEST_TIMEOUT,
-  );
+  it("AC-013 page が dashboard/mutation の namespace から更新の Command を作る行を oxlint が指摘し、submit で始まる関数の呼び出しは指摘しない", () => {
+    expect(
+      oxlintLinesOf(
+        LINT_FIXTURE,
+        LINT_FIXTURE_SOURCE,
+        "taimei(mutation-start-only-through-submit)",
+      ),
+    ).toEqual([2]);
+  });
 });

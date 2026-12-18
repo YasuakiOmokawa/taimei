@@ -38,7 +38,9 @@ const runAlchemy = (args: readonly string[], stage: string): string => {
       env: { ...process.env, NO_COLOR: "1", ALCHEMY_TELEMETRY_DISABLED: "1" },
     },
   );
-  if (result.error) throw result.error;
+  if (result.error) {
+    throw result.error;
+  }
   const output = `${result.stdout}\n${result.stderr}`;
   if (result.status !== 0) {
     console.error(output);
@@ -55,6 +57,10 @@ if (import.meta.main) {
       runAlchemy(["drift", "--config", DEFINITION], stage),
     ),
   ];
-  for (const difference of differences) console.error(`DRIFT: ${difference}`);
-  if (differences.length > 0) process.exit(1);
+  for (const difference of differences) {
+    console.error(`DRIFT: ${difference}`);
+  }
+  if (differences.length > 0) {
+    process.exit(1);
+  }
 }

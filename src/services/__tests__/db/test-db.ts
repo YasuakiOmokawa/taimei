@@ -38,14 +38,18 @@ export const withRollback = async (fn: (tx: TestDb) => Promise<void>) => {
       throw rollback;
     })
     .catch((e: unknown) => {
-      if (e !== rollback) throw e;
+      if (e !== rollback) {
+        throw e;
+      }
     });
 };
 
 let rollbackTx: TestDb | undefined;
 
 const currentRollbackTx = () => {
-  if (!rollbackTx) throw new Error("withRollbackDb の外で db を使った");
+  if (!rollbackTx) {
+    throw new Error("withRollbackDb の外で db を使った");
+  }
   return rollbackTx;
 };
 

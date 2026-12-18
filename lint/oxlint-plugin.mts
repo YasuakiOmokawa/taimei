@@ -18,16 +18,31 @@ type AstNode = {
   readonly body?: readonly AstNode[];
   readonly specifiers?: readonly AstNode[];
   readonly parent?: AstNode;
+  readonly id?: AstNode | null;
+  readonly typeAnnotation?: AstNode;
+  readonly expression?: AstNode;
+};
+
+type Definition = {
+  readonly type: string;
+  readonly name: AstNode;
+};
+
+type Variable = {
+  readonly defs: readonly Definition[];
 };
 
 type Scope = {
   readonly set: ReadonlyMap<string, unknown>;
   readonly upper: Scope | null;
+  readonly childScopes: readonly Scope[];
+  readonly variables: readonly Variable[];
 };
 
 type Comment = {
   readonly type: "Line" | "Block" | "Shebang";
   readonly value: string;
+  readonly range: readonly [number, number];
 };
 
 type RuleContext = {
@@ -39,6 +54,8 @@ type RuleContext = {
     readonly getAncestors: (node: AstNode) => readonly AstNode[];
     readonly getScope: (node: AstNode) => Scope;
     readonly getAllComments: () => readonly Comment[];
+    readonly getText: (node: AstNode) => string;
+    readonly text: string;
   };
 };
 
@@ -471,34 +488,321 @@ const noSwitch = {
   }),
 };
 
+const NO_BRAND_CAST_MESSAGE =
+  "id の brand (CompanyId・TeamId・SkillId) の値は as で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId か db/ids.ts の Schema で作る (decode か make)";
+
+const BRAND_NAME = /\b(?:CompanyId|TeamId|SkillId)\b/;
+
+const noBrandCast = {
+  create: (context: RuleContext): Visitors => ({
+    TSAsExpression: (node) => {
+      if (
+        node.typeAnnotation !== undefined &&
+        BRAND_NAME.test(context.sourceCode.getText(node.typeAnnotation))
+      ) {
+        context.report({ node, message: NO_BRAND_CAST_MESSAGE });
+      }
+    },
+  }),
+};
+
+const noLocalCompanyIdBrand = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      if (
+        endsWithMemberPath(memberPathOf(node.callee), "brand") &&
+        node.arguments?.length === 1 &&
+        node.arguments[0]?.value === "CompanyId"
+      ) {
+        context.report({
+          node,
+          message:
+            "事業所 id の brand は taimei で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId を使う。同じ名前の brand は型の上で区別されない",
+        });
+      }
+    },
+  }),
+};
+
+const COMPANY_COLUMN_FILTERS = new Set(["eq", "ne", "inArray", "notInArray"]);
+
+const COMPANY_COLUMN = /\.companyId$/;
+
+const withoutOptionalChain = (node: AstNode) =>
+  node.type === "ChainExpression" && node.expression !== undefined
+    ? node.expression
+    : node;
+
+const companyFilterOnly = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      const [column, ...rest] = node.arguments ?? [];
+      if (
+        column !== undefined &&
+        rest.length === 1 &&
+        COMPANY_COLUMN_FILTERS.has(memberPathOf(node.callee)) &&
+        COMPANY_COLUMN.test(memberPathOf(withoutOptionalChain(column)))
+      ) {
+        context.report({
+          node: column,
+          message:
+            "事業所の絞り込みは db/scoped.ts の companyFilter を通す (docs/adr/0002-company-data-scoping.md の D4)",
+        });
+      }
+    },
+  }),
+};
+
+const COMPANY_ID_MESSAGE =
+  "CompanyId の make 系と、CompanyId だけを引数に取る呼び出し (decode、is、Array など) を書けるのは、session を確かめる src/auth.ts と、DB の行を読む src/lib/purge-departed.ts だけ。ほかの場所は session か DB から受け取った CompanyId を使う";
+
+const MAKE_METHOD = /^make/;
+
+const reportWhenOnlyArgumentIsCompanyId =
+  (context: RuleContext) => (node: AstNode) => {
+    if (
+      node.arguments?.length === 1 &&
+      node.arguments[0]?.type === "Identifier" &&
+      node.arguments[0].name === "CompanyId"
+    ) {
+      context.report({ node, message: COMPANY_ID_MESSAGE });
+    }
+  };
+
+const companyIdFromSessionOrDb = {
+  create: (context: RuleContext): Visitors => ({
+    MemberExpression: (node) => {
+      if (
+        node.computed !== true &&
+        node.object?.type === "Identifier" &&
+        node.object.name === "CompanyId" &&
+        MAKE_METHOD.test(node.property?.name ?? "")
+      ) {
+        context.report({ node, message: COMPANY_ID_MESSAGE });
+      }
+    },
+    CallExpression: reportWhenOnlyArgumentIsCompanyId(context),
+    NewExpression: reportWhenOnlyArgumentIsCompanyId(context),
+  }),
+};
+
+const DB_PROVIDER_ARGUMENT_COUNTS: ReadonlyMap<string, readonly number[]> =
+  new Map([
+    ["Effect.provideService", [1, 2]],
+    ["Layer.succeed", [2]],
+    ["Layer.sync", [2]],
+    ["Layer.effect", [2]],
+    ["Context.make", [2]],
+  ]);
+
+const DB_SERVICES = new Set(["Db", "ReadDb"]);
+
+const testDbThroughAppRole = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      const [service, ...rest] = node.arguments ?? [];
+      const argumentCounts =
+        DB_PROVIDER_ARGUMENT_COUNTS.get(memberPathOf(node.callee)) ?? [];
+      if (
+        argumentCounts.includes(rest.length + 1) &&
+        service?.type === "Identifier" &&
+        DB_SERVICES.has(service.name ?? "")
+      ) {
+        context.report({
+          node,
+          message:
+            "試験で Service に渡す db は、本番と同じ taimei_app の role の db にする。src/services/__tests__/db/test-db.ts の asAppRole か asAppRoleInCompany が渡す db を、provideAppDb・provideAppReadDb で渡す (superuser の tx は RLS を通らない)",
+        });
+      }
+    },
+  }),
+};
+
+const noSuperuserTxAsAppDb = {
+  create: (context: RuleContext): Visitors => ({
+    Property: (node) => {
+      const passed = node.value as AstNode | undefined;
+      if (
+        node.parent?.type === "ObjectExpression" &&
+        node.computed !== true &&
+        node.key?.name === "db" &&
+        passed?.type === "Identifier" &&
+        passed.name === "tx"
+      ) {
+        context.report({
+          node,
+          message:
+            "アプリのコード (purgeDeparted のように db を引数で受ける関数) に渡す db は、superuser の tx ではなく、src/services/__tests__/db/test-db.ts の asAppRole が渡す taimei_app の role の db にする。tx は seed と期待値の読み取りだけに使う",
+        });
+      }
+    },
+  }),
+};
+
+const REPOSITORY_NAME = /[Rr]epositor/;
+
+const VALUE_BINDINGS = new Set([
+  "Variable",
+  "FunctionName",
+  "ClassName",
+  "ImportBinding",
+  "Parameter",
+  "CatchClause",
+]);
+
+const bindingsUnder = (scope: Scope): readonly Definition[] => [
+  ...scope.variables.flatMap(({ defs }) => defs),
+  ...scope.childScopes.flatMap(bindingsUnder),
+];
+
+const outermostScope = (scope: Scope): Scope =>
+  scope.upper === null ? scope : outermostScope(scope.upper);
+
+const NO_REPOSITORY_LAYER_MESSAGE =
+  "Repository 層は作らない。Service は Db (drizzle) を直接使い、書き込みは src/services/team-queries.ts の runWrite で制約の違反を tagged error に写す";
+
+const noRepositoryLayer = {
+  create: (context: RuleContext): Visitors => {
+    const reported = new Set<AstNode>();
+    const reportRepositoryName = (name: AstNode | null | undefined) => {
+      if (
+        name != null &&
+        REPOSITORY_NAME.test(name.name ?? "") &&
+        !reported.has(name)
+      ) {
+        reported.add(name);
+        context.report({ node: name, message: NO_REPOSITORY_LAYER_MESSAGE });
+      }
+    };
+    return {
+      Program: (program) => {
+        for (const { type, name } of bindingsUnder(
+          outermostScope(context.sourceCode.getScope(program)),
+        )) {
+          if (VALUE_BINDINGS.has(type)) {
+            reportRepositoryName(name);
+          }
+        }
+      },
+      TSEnumDeclaration: (node) => reportRepositoryName(node.id),
+    };
+  },
+};
+
+const REPORTED_CONSOLE_CALLS = new Set(["console.error", "console.warn"]);
+
+const reportThroughReportError = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      if (REPORTED_CONSOLE_CALLS.has(memberPathOf(node.callee))) {
+        context.report({
+          node: node.callee?.property ?? node,
+          message:
+            "失敗の報告は src/lib/report-error.ts の reportError を通す (Sentry にも送られる)",
+        });
+      }
+    },
+  }),
+};
+
+const LINT_SUPPRESSION_DIRECTIVE = /^\s*(oxlint|eslint)-(disable|enable)/;
+
+const RULE_NAME = String.raw`[\w@][\w@/-]*`;
+
+const NEXT_LINE_DIRECTIVE_WITH_REASON = new RegExp(
+  `^\\s*oxlint-disable-next-line (${RULE_NAME}(?:, ${RULE_NAME})*) -- \\S`,
+);
+
+const disabledRulesOf = (comment: Comment) =>
+  NEXT_LINE_DIRECTIVE_WITH_REASON.exec(comment.value)?.[1]?.split(", ") ?? [];
+
+const names = (listed: string, rule: string) =>
+  listed === rule || listed.endsWith(`/${rule}`);
+
+const RULES_LIFTED_ONLY_BY_CONFIG: ReadonlyMap<string, string> = new Map([
+  [
+    "no-restricted-imports",
+    "no-restricted-imports の例外は directive で外さず、oxlint.config.mts の制限の表の allowedIn に file を足す (その file でもほかの制限は効き続ける)",
+  ],
+  [
+    "disable-directive-names-rule-and-reason",
+    "lint の例外の書き方を見る rule (taimei/disable-directive-names-rule-and-reason) は directive で外さない",
+  ],
+]);
+
+const isAloneOnLine = (comment: Comment, text: string) =>
+  text
+    .slice(text.lastIndexOf("\n", comment.range[0] - 1) + 1, comment.range[0])
+    .trim() === "";
+
+const directiveProblemOf = (comment: Comment, text: string) => {
+  if (!LINT_SUPPRESSION_DIRECTIVE.test(comment.value)) {
+    return undefined;
+  }
+  if (
+    comment.type !== "Line" ||
+    !isAloneOnLine(comment, text) ||
+    !NEXT_LINE_DIRECTIVE_WITH_REASON.test(comment.value)
+  ) {
+    return "lint の例外は、外す行の上の行に // oxlint-disable-next-line <rule> -- <理由> だけを書く (file や範囲や行末で外さず、rule と理由を省かない)";
+  }
+  return [...RULES_LIFTED_ONLY_BY_CONFIG].find(([rule]) =>
+    disabledRulesOf(comment).some((listed) => names(listed, rule)),
+  )?.[1];
+};
+
+const disableDirectiveNamesRuleAndReason = {
+  create: (context: RuleContext): Visitors => ({
+    Program: () => {
+      for (const comment of context.sourceCode.getAllComments()) {
+        const message = directiveProblemOf(comment, context.sourceCode.text);
+        if (message !== undefined) {
+          context.report({ node: comment, message });
+        }
+      }
+    },
+  }),
+};
+
 const LINE_DIRECTIVES = [
   /^\/\s*<reference/,
   /^\s*@ts-expect-error/,
   /^\s*oxlint-disable-next-line\s/,
 ];
 
-const BLOCK_DIRECTIVES = [/^\s*oxlint-disable-next-line\s/, /^\s*@vite-ignore/];
+const BLOCK_DIRECTIVES = [/^\s*@vite-ignore/];
 
-const isDirective = (comment: Comment) =>
-  comment.type === "Shebang" ||
-  (comment.type === "Line" ? LINE_DIRECTIVES : BLOCK_DIRECTIVES).some(
-    (directive) => directive.test(comment.value),
-  );
+const DIRECTIVES_ALLOWED =
+  "この file に効く directive (@ts-expect-error・oxlint-disable-next-line <rule>・/// <reference・@vite-ignore)";
 
-const noCodeComment = {
-  create: (context: RuleContext): Visitors => ({
-    Program: () => {
-      for (const comment of context.sourceCode.getAllComments()) {
-        if (!isDirective(comment)) {
-          context.report({
-            node: comment,
-            message:
-              "コードにコメントを書かない (Foldkit の skill が挙げる // MODEL などの見出しと // NOTE も)。理由は名前・型・共有定数・test 名へ移す。書けるのは、この file に効く directive (@ts-expect-error・oxlint-disable-next-line <rule>・/// <reference・@vite-ignore) だけ。biome-ignore は、Biome が lint しないこの file では効かない",
-          });
+const OUTSIDE_WEB_LINE_MARKERS = [/^\s*(ponytail|shortcut):/];
+
+const OUTSIDE_WEB_BLOCK_MARKERS = [/^\*\s*@effect-leakable-service\s*$/];
+
+const noCodeCommentAllowing = (
+  lineDirectives: readonly RegExp[],
+  blockDirectives: readonly RegExp[],
+  allowed: string,
+) => {
+  const isDirective = (comment: Comment) =>
+    comment.type === "Shebang" ||
+    (comment.type === "Line" ? lineDirectives : blockDirectives).some(
+      (directive) => directive.test(comment.value),
+    );
+  return {
+    create: (context: RuleContext): Visitors => ({
+      Program: () => {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (!isDirective(comment)) {
+            context.report({
+              node: comment,
+              message: `コードにコメントを書かない (Foldkit の skill が挙げる // MODEL などの見出しと // NOTE も)。理由は名前・型・共有定数・test 名へ移す。書けるのは ${allowed} だけ`,
+            });
+          }
         }
-      }
-    },
-  }),
+      },
+    }),
+  };
 };
 
 export default {
@@ -526,6 +830,25 @@ export default {
     "mutation-endpoint-only-in-mutation-module":
       mutationEndpointOnlyInMutationModule,
     "no-switch": noSwitch,
-    "no-code-comment": noCodeComment,
+    "no-brand-cast": noBrandCast,
+    "no-local-company-id-brand": noLocalCompanyIdBrand,
+    "company-filter-only": companyFilterOnly,
+    "company-id-from-session-or-db": companyIdFromSessionOrDb,
+    "test-db-through-app-role": testDbThroughAppRole,
+    "no-superuser-tx-as-app-db": noSuperuserTxAsAppDb,
+    "no-repository-layer": noRepositoryLayer,
+    "report-through-report-error": reportThroughReportError,
+    "no-code-comment": noCodeCommentAllowing(
+      LINE_DIRECTIVES,
+      BLOCK_DIRECTIVES,
+      DIRECTIVES_ALLOWED,
+    ),
+    "no-code-comment-outside-web": noCodeCommentAllowing(
+      [...LINE_DIRECTIVES, ...OUTSIDE_WEB_LINE_MARKERS],
+      [...BLOCK_DIRECTIVES, ...OUTSIDE_WEB_BLOCK_MARKERS],
+      `${DIRECTIVES_ALLOWED}と、印 (// ponytail:・// shortcut:・/** @effect-leakable-service */)`,
+    ),
+    "disable-directive-names-rule-and-reason":
+      disableDirectiveNamesRuleAndReason,
   },
 };

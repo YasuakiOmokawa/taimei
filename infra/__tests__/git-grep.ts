@@ -10,7 +10,9 @@ export const gitGrepLines = (pattern: string, ...pathspecs: string[]) => {
       .trim()
       .split("\n");
   } catch (error) {
-    if ((error as { status?: number }).status === 1) return [];
+    if ((error as { status?: number }).status === 1) {
+      return [];
+    }
     throw error;
   }
 };

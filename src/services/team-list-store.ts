@@ -49,7 +49,9 @@ export class TeamListStore {
     const [meta] = this.sql
       .exec("SELECT version, worker_version, stored_at FROM team_list_meta")
       .toArray();
-    if (meta === undefined) return { _tag: "Empty" };
+    if (meta === undefined) {
+      return { _tag: "Empty" };
+    }
     const placed = {
       version: Number(meta.version),
       workerVersion: String(meta.worker_version),
@@ -61,8 +63,9 @@ export class TeamListStore {
 
   read(workerVersion: string): TeamListSnapshot | undefined {
     const placed = this.#placed();
-    if (placed._tag !== "Fresh" || placed.workerVersion !== workerVersion)
+    if (placed._tag !== "Fresh" || placed.workerVersion !== workerVersion) {
       return undefined;
+    }
     try {
       const teams = this.sql
         .exec(

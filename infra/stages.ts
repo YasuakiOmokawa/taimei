@@ -93,8 +93,9 @@ const authServiceOf = (config: WranglerConfig) => {
   const auth = config.services.find(
     ({ binding }) => binding === AUTH_SERVICE_BINDING,
   );
-  if (auth)
+  if (auth) {
     return { authWorkerName: auth.service, authEntrypoint: auth.entrypoint };
+  }
   throw new Error(
     `wrangler.jsonc の services に binding ${AUTH_SERVICE_BINDING} が無い`,
   );
@@ -103,7 +104,9 @@ const authServiceOf = (config: WranglerConfig) => {
 const customDomainOf = (config: WranglerConfig) => {
   const domains = config.routes.filter(({ custom_domain }) => custom_domain);
   const [only] = domains;
-  if (only && domains.length === 1) return only.pattern;
+  if (only && domains.length === 1) {
+    return only.pattern;
+  }
   throw new Error(
     `wrangler.jsonc の routes の custom domain は 1 つにする (今は ${domains.length} 個)`,
   );
@@ -115,7 +118,9 @@ const isStageVars = (
   Object.keys(vars).sort().join() === envBindingsOf("plain_text").sort().join();
 
 const stageVarsOf = (config: WranglerConfig): StageVars => {
-  if (isStageVars(config.vars)) return config.vars;
+  if (isStageVars(config.vars)) {
+    return config.vars;
+  }
   throw new Error(
     `wrangler.jsonc の vars は ${envBindingsOf("plain_text").join("・")} だけにする (今は ${Object.keys(config.vars).join("・")})。足す binding は src/app.ts の Env と infra/stages.ts の ENV_BINDINGS にも足す`,
   );
@@ -239,7 +244,9 @@ const isStageName = (name: string): name is StageName =>
   Object.hasOwn(STAGES, name);
 
 export const parseStage = (name: string): StageName => {
-  if (isStageName(name)) return name;
+  if (isStageName(name)) {
+    return name;
+  }
   throw new Error(
     `stage "${name}" は infra/stages.ts の表に無い (${Object.keys(STAGES).join(" / ")})`,
   );
@@ -248,7 +255,9 @@ export const parseStage = (name: string): StageName => {
 export const stageOf = (name: string): StageConfig => STAGES[parseStage(name)];
 
 export const parseAccountId = (value: string | undefined): string => {
-  if (value) return value;
+  if (value) {
+    return value;
+  }
   throw new Error(
     "CLOUDFLARE_ACCOUNT_ID が無い (Cloudflare の API の宛先と、Access の開発者の policy のメンバーの範囲に使う)",
   );

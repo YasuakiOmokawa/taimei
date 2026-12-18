@@ -121,7 +121,7 @@ const checkoutsOf = (workflow: string): readonly Checkout[] => {
 
 const UPSTREAM_FILES = {
   ".github/workflows/lint.yml": "name: Lint\n",
-  ".oxlintrc.json": "{}\n",
+  "oxlint.config.mts": "{}\n",
   "package.json": "{}\n",
   "repos/foldkit/packages/foldkit/src/index.ts": "export {};\n",
   "src/worker.ts": "export {};\n",
@@ -129,14 +129,14 @@ const UPSTREAM_FILES = {
 };
 const TOP_LEVEL_WITHOUT_REPOS = [
   ".github",
-  ".oxlintrc.json",
+  "oxlint.config.mts",
   "package.json",
   "src",
   "web",
 ];
 const TOP_LEVEL_WITH_REPOS = [
   ".github",
-  ".oxlintrc.json",
+  "oxlint.config.mts",
   "package.json",
   "repos",
   "src",

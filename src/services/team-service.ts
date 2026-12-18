@@ -80,8 +80,9 @@ export class TeamService extends Context.Service<
           if (
             new Set(skillIds.map((id) => id.toLowerCase())).size <
             skillIds.length
-          )
+          ) {
             return yield* new InvalidLevel();
+          }
           if (entries.length === 0) {
             const [assignment] = yield* runQuery(() =>
               db
@@ -95,7 +96,9 @@ export class TeamService extends Context.Service<
                   ),
                 ),
             );
-            if (!assignment) return yield* new NotAssigned();
+            if (!assignment) {
+              return yield* new NotAssigned();
+            }
             return;
           }
           yield* runWrite(

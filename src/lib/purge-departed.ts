@@ -65,7 +65,9 @@ export const purgeDeparted = async ({
       Active: async ({ memberUserIds }) => {
         const members = new Set(memberUserIds);
         const departed = userIds.filter((userId) => !members.has(userId));
-        if (departed.length === 0) return;
+        if (departed.length === 0) {
+          return;
+        }
         const removed = Result.getOrThrow(
           await writeTeamList(db, companyId, teamListOf, async (tx) =>
             Result.succeed(

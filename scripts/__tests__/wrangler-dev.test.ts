@@ -6,7 +6,9 @@ const lineStartingWith = (path: string, prefix: string) => {
     .split("\n")
     .map((l) => l.trim())
     .find((l) => l.startsWith(prefix));
-  if (line === undefined) throw new Error(`${path} に ${prefix} の行が無い`);
+  if (line === undefined) {
+    throw new Error(`${path} に ${prefix} の行が無い`);
+  }
   return line;
 };
 

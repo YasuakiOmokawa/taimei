@@ -375,8 +375,11 @@ describe("DO の一覧を通した値と星取表は、見える範囲が関数�
           sql`team_matrix(${actor.companyId}, ${teamId}, ${actor.userId}, ${manager})`,
         );
         const result = await read((r) => r.getTeam(teamId));
-        if (expected === null) expect(failureTag(result)).toBe("TeamNotFound");
-        else expect(Result.getOrThrow(result)).toEqual(expected);
+        if (expected === null) {
+          expect(failureTag(result)).toBe("TeamNotFound");
+        } else {
+          expect(Result.getOrThrow(result)).toEqual(expected);
+        }
       }
     }),
   );

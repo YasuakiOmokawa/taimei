@@ -24,11 +24,15 @@ export const writeInCompanyScope = async <A, E>(
         .catch((defect: unknown) => {
           throw new WriteDefect(defect);
         });
-      if (Result.isFailure(written)) throw new WriteFailure(written.failure);
+      if (Result.isFailure(written)) {
+        throw new WriteFailure(written.failure);
+      }
       return written;
     });
   } catch (error) {
-    if (error instanceof WriteDefect) throw error.defect;
+    if (error instanceof WriteDefect) {
+      throw error.defect;
+    }
     return Result.fail(
       error instanceof WriteFailure ? error.failure : failureOfDbError(error),
     );

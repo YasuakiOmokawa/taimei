@@ -18,13 +18,20 @@ export const mergeMembershipChecks = (
   first: MembershipCheck,
   second: MembershipCheck,
 ): MembershipCheck => {
-  if (first._tag === "Unknown") return first;
-  if (second._tag === "Unknown") return second;
-  if (first._tag === "Active" && second._tag === "Active")
+  if (first._tag === "Unknown") {
+    return first;
+  }
+  if (second._tag === "Unknown") {
+    return second;
+  }
+  if (first._tag === "Active" && second._tag === "Active") {
     return MembershipCheck.Active({
       memberUserIds: [...first.memberUserIds, ...second.memberUserIds],
     });
-  if (first._tag === second._tag) return first;
+  }
+  if (first._tag === second._tag) {
+    return first;
+  }
   return MembershipCheck.Unknown({
     cause: new Error(
       `checkMemberships の答えが、分けて送った要求の間で食い違った: ${first._tag} と ${second._tag}`,

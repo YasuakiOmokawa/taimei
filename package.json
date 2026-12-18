@@ -15,8 +15,8 @@
     "qa:serve": "bash scripts/qa-serve.sh serve",
     "qa:cron": "bash scripts/qa-serve.sh cron",
     "qa:down": "bash scripts/qa-serve.sh down",
-    "lint": "biome check . && oxlint --disable-nested-config --deny-warnings --report-unused-disable-directives && fallow audit",
-    "lint:fix": "biome check --write . && oxlint --disable-nested-config --fix",
+    "lint": "oxlint --disable-nested-config --deny-warnings --report-unused-disable-directives && biome check . && fallow audit",
+    "lint:fix": "oxlint --disable-nested-config --fix && biome check --write .",
     "format": "biome format --write .",
     "typecheck": "bash scripts/typecheck.sh",
     "audit:high": "bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-68fv-2mgg-jv7q"

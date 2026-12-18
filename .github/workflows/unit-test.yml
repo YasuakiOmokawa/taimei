@@ -18,6 +18,12 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Set up the Node.js of engines.node, which the lint tests' oxlint needs to load oxlint.config.mts and the taimei plugin
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
         env:

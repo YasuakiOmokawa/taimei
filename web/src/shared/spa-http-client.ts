@@ -1,5 +1,4 @@
 import { Context, Layer, Schema } from "effect";
-// oxlint-disable-next-line no-restricted-imports -- Foldkit の画面が使う SPA の契約の client の fetch を差し替えるのはこの file だけ
 import { FetchHttpClient } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Http } from "foldkit";

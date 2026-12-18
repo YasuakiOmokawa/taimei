@@ -50,7 +50,7 @@ taimei で今書ける間違いと、移した後に何が止めるか:
 - 7 点のほかに、レベルの記入の楽観的更新 (`web/src/api.ts` の `writeSavedMyLevels` が取り直さずに cache を書き換え、`web/src/dashboard/team-page.tsx` が保存中の値を表に出す) と、失敗の種類で分ける表示 (`team-page.tsx` の 404) の Atom での書き方も、prototype で確かめる。保つことは #605 の受け入れ条件が求める
 - このうち taimei-code/taimei-auth#269 で確かめたのは、loader と `beforeLoad` で atom を読むこと、atom の寿命 (購読が 0 になると registry から外れる) で、2〜7 は確かめていない (taimei-auth は先読みも、`web/index.html` の JS を待たない fetch も使わない)
 - #604 で保てない振る舞いがあれば、データ取得は TanStack Query のまま (#603 の形) にし、この ADR の Atom の部分を改める。API の契約の判断はそのまま残す
-- #604 の結果: 7 点と追加の 2 点は保てた (既存の e2e が spec を変えずに通った)。#605 で確定した。書き方は `web/src/api.ts` と、`biome.json` の `noRestrictedImports` の文言
+- #604 の結果: 7 点と追加の 2 点は保てた (既存の e2e が spec を変えずに通った)。#605 で確定した。書き方は `web/src/api.ts` と、`oxlint.config.mts` の `no-restricted-imports` の文言
   - registry は `createAppRouter` が作る。`main.tsx` が描画の前に `router.load()` を呼ぶため
   - 古くした印 (`markStale`) は loader (`loadAtom`) だけが読む値として registry の外に持ち、回数で比べる。atom の結果からは「古くしたので取り直している」と「裏の取り直し」を区別できず (Query の `isInvalidated` にあたる区別)、印の前に始まった取得の値を新しい値として受けてしまうため
   - 画面の atom は購読が無くなっても 5 分残す。Query の既定の `gcTime` と同じ

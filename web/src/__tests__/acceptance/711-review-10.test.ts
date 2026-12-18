@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { oxlintDiagnosticsByFile } from "../../../../lint/__tests__/oxlint-fixture";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const SLOW_TEST_TIMEOUT = 300_000;
@@ -90,11 +91,6 @@ const repoCopy = () => {
     }
   }
   return copy;
-};
-
-const writeInto = (copy: string, file: string, source: string) => {
-  mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
-  writeFileSync(path.join(copy, file), source);
 };
 
 const replaceIn = (copy: string, file: string, from: string, to: string) => {
@@ -181,41 +177,31 @@ const RAW_COMPANY_FILTER_SOURCE = [
   "",
 ].join("\n");
 
-let lintFixtures: string | undefined;
-const lintCopy = () => {
-  if (lintFixtures === undefined) {
-    const copy = repoCopy();
-    writeInto(
-      copy,
-      BRAND_CAST,
-      'import type { CompanyId } from "@taimei-code/auth-client/consumer-api";\n\nexport const id = "c" as CompanyId;\n',
-    );
-    writeInto(copy, RAW_COMPANY_FILTER, RAW_COMPANY_FILTER_SOURCE);
-    writeInto(copy, COMPANY_FILTER_IN_TEST, RAW_COMPANY_FILTER_SOURCE);
-    writeInto(
-      copy,
-      DB_CLIENT_IMPORT,
-      'import { db } from "@/db/drizzle/client";\n\nexport const client = db;\n',
-    );
-    writeInto(
-      copy,
-      PROVIDE_DB_IN_TEST,
-      [
-        'import { Effect } from "effect";',
-        'import { Db } from "@/src/services/db-service";',
-        "",
-        'export const provide = (tx: Db["Service"]) =>',
-        "  Effect.void.pipe(Effect.provideService(Db, tx));",
-        "",
-      ].join("\n"),
-    );
-    lintFixtures = copy;
-  }
-  return lintFixtures;
-};
+const PROVIDE_DB_IN_TEST_SOURCE = [
+  'import { Effect } from "effect";',
+  'import { Db } from "@/src/services/db-service";',
+  "",
+  'export const provide = (tx: Db["Service"]) =>',
+  "  Effect.void.pipe(Effect.provideService(Db, tx));",
+  "",
+].join("\n");
 
-const lintIn = (copy: string, file: string) =>
-  run(copy, "bunx", "biome", "lint", file);
+const BRAND_CAST_SOURCE =
+  'import type { CompanyId } from "@taimei-code/auth-client/consumer-api";\n\nexport const id = "c" as CompanyId;\n';
+
+const DB_CLIENT_IMPORT_SOURCE =
+  'import { db } from "@/db/drizzle/client";\n\nexport const client = db;\n';
+
+const SCOPED_SOURCE_FILE = "db/scoped.ts";
+
+const lintDiagnostics = oxlintDiagnosticsByFile({
+  [BRAND_CAST]: BRAND_CAST_SOURCE,
+  [RAW_COMPANY_FILTER]: RAW_COMPANY_FILTER_SOURCE,
+  [COMPANY_FILTER_IN_TEST]: RAW_COMPANY_FILTER_SOURCE,
+  [DB_CLIENT_IMPORT]: DB_CLIENT_IMPORT_SOURCE,
+  [PROVIDE_DB_IN_TEST]: PROVIDE_DB_IN_TEST_SOURCE,
+  [SCOPED_SOURCE_FILE]: readRepoFile(SCOPED_SOURCE_FILE),
+});
 
 describe("#711 10-5 src と db の規約を lint が止める", () => {
   it.each([
@@ -228,33 +214,30 @@ describe("#711 10-5 src と db の規約を lint が止める", () => {
     [
       "AC-009 試験でない file で @/db/drizzle/client を import する",
       DB_CLIENT_IMPORT,
-      DB_CLIENT_IMPORT,
+      "Service の実行口",
     ],
     [
       "AC-010 試験の file で Effect.provideService(Db, …) を書く",
       PROVIDE_DB_IN_TEST,
-      "taimei_app",
+      "asAppRole",
     ],
   ])(
-    "%s と、biome lint がその file を挙げて落ち、文言が直し方を言う",
+    "%s と、oxlint がその file を挙げて落ち、文言が直し方を言う",
     (_, file, hint) => {
-      const result = lintIn(lintCopy(), file);
+      const diagnostics = lintDiagnostics[file] ?? [];
 
       expect({
-        failed: result.status !== 0,
-        namesFile: result.output.includes(file),
-        hints: result.output.includes(hint),
-      }).toEqual({ failed: true, namesFile: true, hints: true });
+        failed: diagnostics.length > 0,
+        hints: diagnostics.some(({ message }) => message.includes(hint)),
+      }).toEqual({ failed: true, hints: true });
     },
-    SLOW_TEST_TIMEOUT,
   );
 
-  it.each([["db/scoped.ts"], [COMPANY_FILTER_IN_TEST]])(
-    "AC-011 %s の eq(<表>.companyId, …) は biome lint で落ちない",
+  it.each([[SCOPED_SOURCE_FILE], [COMPANY_FILTER_IN_TEST]])(
+    "AC-011 %s の eq(<表>.companyId, …) は oxlint で落ちない",
     (file) => {
-      expect(lintIn(lintCopy(), file).status).toBe(0);
+      expect(lintDiagnostics[file]).toEqual([]);
     },
-    SLOW_TEST_TIMEOUT,
   );
 });
 

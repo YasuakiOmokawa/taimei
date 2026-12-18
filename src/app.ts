@@ -50,12 +50,13 @@ type SessionOf = (
 ) => Promise<SessionVerdict>;
 
 const reportingUnverified = (verdict: SessionVerdict) => {
-  if (verdict._tag === "Unverified")
+  if (verdict._tag === "Unverified") {
     reportError(
       new Error("taimei-auth で session を確かめられなかった", {
         cause: verdict.cause,
       }),
     );
+  }
   return verdict;
 };
 
@@ -75,7 +76,9 @@ export const sessionCheckOf = (
     NotSignedIn: () => rejected(new Unauthenticated()),
     SignedIn: ({ answer }) => {
       const session = requestSessionOf(answer, teamListOf);
-      if (!session) return rejected(new Unauthenticated());
+      if (!session) {
+        return rejected(new Unauthenticated());
+      }
       const mark = `${session.companyId} ${session.userId} ${versionId}`;
       return {
         check:
@@ -103,7 +106,9 @@ export const createApp = (sessionOf: SessionOf) => {
     reportingUnverified(await sessionOf(c.env, c.req.header("Cookie")));
   const app = new Hono<AppEnv>()
     .onError((error, c) => {
-      if (error instanceof HTTPException) return error.getResponse();
+      if (error instanceof HTTPException) {
+        return error.getResponse();
+      }
       reportError(error);
       return c.text("Internal Server Error", 500);
     })
@@ -152,7 +157,9 @@ export const createApp = (sessionOf: SessionOf) => {
           (companyId) => companyTeamListOf(c.env, companyId),
         );
         const response = await respondSpaApi(c.req.raw, check);
-        if (mark !== undefined) response.headers.set(SESSION_HEADER, mark);
+        if (mark !== undefined) {
+          response.headers.set(SESSION_HEADER, mark);
+        }
         return response;
       });
     },

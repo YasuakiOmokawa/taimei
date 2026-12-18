@@ -8,7 +8,7 @@ const REQUEST_POOL_MAX =
 
 const newPool = (config: PoolConfig) =>
   new Pool(config).on("error", (error) =>
-    // biome-ignore lint/plugin: 切れた idle の接続は Pool が作り直すので、失敗として報告しない
+    // oxlint-disable-next-line taimei/report-through-report-error -- 切れた idle の接続は Pool が作り直すので、失敗として報告しない
     console.error("pg の idle の接続が切れた", error),
   );
 
@@ -22,10 +22,11 @@ const databaseUrlPool =
 
 export const currentPool = () => {
   const pool = requestPoolStore.getStore() ?? databaseUrlPool;
-  if (!pool)
+  if (!pool) {
     throw new Error(
       "runWithRequestPool の Pool も DATABASE_URL の Pool も無い",
     );
+  }
   return pool;
 };
 

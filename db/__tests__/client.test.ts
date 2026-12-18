@@ -23,9 +23,7 @@ const applicationNameOf = async (db: Pick<TestDb, "execute">) =>
 
 const importClientWithDatabaseUrl = async (databaseUrl: string | undefined) => {
   vi.stubEnv("DATABASE_URL", databaseUrl);
-  // biome-ignore lint/style/noRestrictedImports: db が要求の Pool と DATABASE_URL の Pool を選ぶことを確かめる
   const client = await import("../drizzle/client");
-  // biome-ignore lint/style/noRestrictedImports: 要求の Pool の振る舞いを確かめる
   const pools = await import("../drizzle/pool");
   const insideRequestPool = async <T>(
     applicationName: string,
@@ -204,7 +202,9 @@ it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋�
   let entered = 0;
   const queryAfterBothEntered = (applicationName: string) =>
     insideRequestPool(applicationName, async () => {
-      if (++entered === 2) bothEntered.resolve();
+      if (++entered === 2) {
+        bothEntered.resolve();
+      }
       await bothEntered.promise;
       return applicationNameOf(db);
     });

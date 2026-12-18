@@ -1,12 +1,4 @@
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Effect, ManagedRuntime, Option } from "effect";
 import type { HtmlBuilder } from "foldkit/html";
@@ -28,6 +20,7 @@ import {
 } from "foldkit/scene";
 import { fromString } from "foldkit/url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { oxlintLinesByFile } from "../../../../lint/__tests__/oxlint-fixture";
 import { SESSION_HEADER } from "../../../../src/spa-contract";
 import { SpaHttpClient } from "../../shared/spa-http-client";
 
@@ -363,49 +356,6 @@ const gitGrepLines = (pattern: string, ...pathspecs: readonly string[]) => {
     throw new Error(`git grep ${pattern}: ${result.stderr}`);
   }
   return result.stdout.split("\n").filter((line) => line !== "");
-};
-
-type OxlintReport = {
-  readonly diagnostics: readonly {
-    readonly filename: string;
-    readonly labels: readonly { readonly span: { readonly line: number } }[];
-  }[];
-};
-
-const lintedLinesOf = (fixtures: Readonly<Record<string, string>>) => {
-  const fixtureDir = mkdtempSync(path.join(tmpdir(), "taimei-683-lint-"));
-  try {
-    for (const entry of [".oxlintrc.json", "lint", "node_modules"]) {
-      symlinkSync(path.join(REPO_ROOT, entry), path.join(fixtureDir, entry));
-    }
-    for (const [file, source] of Object.entries(fixtures)) {
-      mkdirSync(path.dirname(path.join(fixtureDir, file)), {
-        recursive: true,
-      });
-      writeFileSync(path.join(fixtureDir, file), source);
-    }
-    const report: OxlintReport = JSON.parse(
-      spawnSync(
-        path.join(REPO_ROOT, "node_modules/.bin/oxlint"),
-        ["--disable-nested-config", "--format", "json"],
-        { cwd: fixtureDir, encoding: "utf8" },
-      ).stdout,
-    );
-    return Object.fromEntries(
-      Object.keys(fixtures).map((file) => [
-        file,
-        [
-          ...new Set(
-            report.diagnostics
-              .filter(({ filename }) => filename === file)
-              .flatMap(({ labels }) => labels.map(({ span }) => span.line)),
-          ),
-        ].sort((left, right) => left - right),
-      ]),
-    );
-  } finally {
-    rmSync(fixtureDir, { recursive: true, force: true });
-  }
 };
 
 describe("dashboard の枠", () => {
@@ -928,7 +878,7 @@ describe("試験と lint", () => {
     "AC-031 page と application の file に書いた、更新の endpoint を読む行を、lint が指摘する",
     () => {
       expect(
-        lintedLinesOf({
+        oxlintLinesByFile({
           "web/src/dashboard/pages/Probe.ts": MUTATION_ENDPOINTS_BY_HAND,
           "web/src/app/dashboard/main.ts": MUTATION_ENDPOINTS_BY_HAND,
         }),
@@ -958,7 +908,7 @@ describe("試験と lint", () => {
     "AC-032 page の file に書いた h.keyed の form の要素の行を lint が指摘し、h.keyed の li の行と、web/src/shared/ui/ の下の同じ行は指摘しない",
     () => {
       expect(
-        lintedLinesOf({
+        oxlintLinesByFile({
           "web/src/dashboard/pages/Probe.ts": KEYED_ELEMENTS,
           "web/src/shared/ui/probe-view.ts": KEYED_ELEMENTS,
         }),

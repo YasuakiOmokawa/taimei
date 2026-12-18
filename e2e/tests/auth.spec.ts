@@ -17,8 +17,9 @@ const afterSignInUrlOf = (signInUrl: URL) => {
   const afterSignInUrl = [...signInUrl.searchParams.values()].find((value) =>
     value.startsWith(AFTER_SIGN_IN_URL),
   );
-  if (!afterSignInUrl)
+  if (!afterSignInUrl) {
     throw new Error(`taimei に戻る先の無いログインの URL: ${signInUrl}`);
+  }
   return new URL(afterSignInUrl);
 };
 
