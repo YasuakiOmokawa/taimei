@@ -38,8 +38,8 @@
 
 ### `web/` だけ oxlint
 
-- `web/` の lint は oxlint (Foldkit の plugin と `lint/oxlint-plugin.mts` の `taimei/*` の rule) だけにし、それ以外は Biome にする。format はどちらも Biome
-- Foldkit は規則を oxlint の plugin で配り、server の規則は Biome の plugin (`biome-plugins/`) に既に在る。両方で同じ file を lint しない
+- `web/` の lint は oxlint (Foldkit の plugin と `lint/oxlint-plugin.mts` の `taimei/*` の rule) だけにし、それ以外は Biome にする。format はどちらも Biome (#741 で変えた。下の「#741 で変えたこと」)
+- Foldkit は規則を oxlint の plugin で配り、server の規則は Biome の plugin (`biome-plugins/`) に既に在る。両方で同じ file を lint しない (#741 で変えた。下の「#741 で変えたこと」)
 
 ### domain の境界
 
@@ -71,3 +71,15 @@
 - `landing` の project は今 page と試験しか持たず、include が何にも当たらない。include が何にも当たらない project は TS18003 で落ちるが、`references` を持つ project は落ちない (tsgo 7.0.2 で確かめた)。`landing` の `references` を外すか、TypeScript の版を上げて `landing` の project が TS18003 で落ちたら、原因はここである
 - `bun run typecheck` は `tsc -b` の分だけ遅くなる (手元で全体 2 秒)
 - 移行の後に残った点 (保存の Command の timeout、契約の外の失敗の記録、bfcache の復元、招待の行き先の 2 か所、font の差し替えで `/privacy` の見出しが動くこと、`app` が import しない page を見つけること) は #708 で扱う。core が列挙する server の file は #711 で減らした
+
+## #741 で変えたこと (2026-12-18)
+
+- repo 全体の lint を oxlint (`oxlint.config.mts`) だけにした。Biome (`biome.json`) は format と import の並び (`assist.organizeImports`) だけを見る。import の並びを Biome に残したのは、誰が書いても同じ見た目になる検査を減らさないため。流す順は `package.json` の `lint`
+- Biome の plugin (`biome-plugins/` の grit 9 つ) は `lint/oxlint-plugin.mts` の `taimei/*` の rule に、`noRestrictedImports` の 6 つは `oxlint.config.mts` の `no-restricted-imports` に移し、文言はそのままにした。規則ごとの範囲は `oxlint.config.mts` の override が決める
+- 設定は TypeScript で書き、`no-restricted-imports` は制限ごとに使ってよい file (`allowedIn`) を持つ表 (web の外と web) から生成する。使ってよい file では、その制限だけが外れ、ほかの制限は効き続ける。例外のために `oxlint-disable-next-line no-restricted-imports` を書くと、`taimei/disable-directive-names-rule-and-reason` が止める。使ってよい file を増やすのは表の `allowedIn`。範囲の試験が表の file ごとに確かめる
+- Foldkit の規則は web にだけ効く。`@foldkit/oxlint-plugin/recommended.json` の rule と override を、`oxlint.config.mts` が `web/` の下に写して生成する。版を上げて rule が増えても、設定は書き直さない
+- `curly` と `no-unused-vars` など、web にだけ効いていた oxlint の汎用の規則は、repo 全体に効く。web の外で `{}` が抜けていた 83 か所は `oxlint --fix` で直した
+- `taimei/no-code-comment` は web 全体に、同じ規則の `taimei/no-code-comment-outside-web` は web の外の test でない file (`db/`・`src/`・`infra/`・`testing/`・`scripts/`・`lint/`) に効く。web の外では `/** @effect-leakable-service */`・`// ponytail:`・`// shortcut:` の印も通す
+- 決まった形でない lint の抑止は、`taimei/disable-directive-names-rule-and-reason` と `lint/__tests__/lint-suppression-form.test.ts` が止める。後者は file 全体の抑止で rule 自身を黙らせる書き方を oxlint の外で見る。`--report-unused-disable-directives` が、要らなくなった directive を挙げる
+- 規則ごとに、今止めている file の範囲は変えていない。Biome と oxlint に同じ書き方の例を流して指摘の行を比べ、oxlint の方が多く止めるのは optional chain・型引数・括弧で包んだ値の書き方だけだった。規則ごとの範囲の中・除外・`web/` の path の試験は `lint/__tests__/oxlint-rule-scopes.test.ts` にある
+- 後から広げたもの: `eq(t?.companyId, id)` を `taimei/company-filter-only` が止める。`no-restricted-imports` の group は `@sentry/**` のように深い subpath にも当たる。web の block の `oxlint-disable-next-line` は `taimei/no-code-comment` も止める。`taimei/no-brand-cast` は `as` の型の側だけを見て、式の側の文字列の `as CompanyId` を指摘しない

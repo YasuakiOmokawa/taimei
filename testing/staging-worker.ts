@@ -1,5 +1,4 @@
 import type { ExecutionContext } from "hono";
-// biome-ignore lint/style/noRestrictedImports: staging の Worker の入口は、印の確認を要求ごとの Pool の中で流す
 import { runWithRequestPool } from "@/db/drizzle/pool";
 import type { Env } from "@/src/app";
 import { requireMarkedDatabase } from "./non-production-database";

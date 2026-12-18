@@ -1,4 +1,3 @@
-// biome-ignore lint/style/noRestrictedImports: 本番以外の入口が移す先の開発者ホームの URL を組む
 import { buildDevHomeUrl } from "@taimei-code/auth-client-non-production";
 import type { ExecutionContext } from "hono";
 import { afterEach, expect, it, vi } from "vitest";

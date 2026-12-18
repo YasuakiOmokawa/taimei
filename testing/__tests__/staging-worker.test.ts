@@ -256,7 +256,6 @@ it("印の表が無い DB では、requireMarkedDatabase は表の名前と runb
   const { ctx, settled } = collectingContext();
   vi.resetModules();
   const { requireMarkedDatabase } = await import("../non-production-database");
-  // biome-ignore lint/style/noRestrictedImports: 印の確認を Worker と同じ要求ごとの Pool の中で流す
   const { runWithRequestPool } = await import("@/db/drizzle/pool");
   const check = () =>
     runWithRequestPool(

@@ -58,7 +58,7 @@ const keyScannedPaths = trackedFilesIn([
   "package.json",
   "wrangler.jsonc",
   "biome.json",
-  ".oxlintrc.json",
+  "oxlint.config.mts",
   "Dockerfile",
   "bunfig.toml",
 ]);

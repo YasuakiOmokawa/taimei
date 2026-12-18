@@ -21,6 +21,10 @@
   ],
   "ignoreExports": [
     {
+      "file": "oxlint.config.mts",
+      "exports": ["default"]
+    },
+    {
       "file": "web/src/app/*/main.ts",
       "exports": ["Model", "Message", "init", "update", "view"]
     },

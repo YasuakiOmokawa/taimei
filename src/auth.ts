@@ -12,7 +12,6 @@ import {
   type SessionAnswer,
 } from "@taimei-code/auth-client/consumer-api";
 import { Array as Arr, Data, Duration, Effect } from "effect";
-// biome-ignore lint/style/noRestrictedImports: auth ホストへの契約の client を作るのは src/auth.ts だけ
 import { FetchHttpClient } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import {

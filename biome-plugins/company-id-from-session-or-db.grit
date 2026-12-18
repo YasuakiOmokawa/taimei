@@ -1,8 +1,0 @@
-language js
-
-or {
-  `CompanyId.$method` where { $method <: r"make.*" },
-  `(CompanyId)`
-} as $construct where {
-  register_diagnostic(span=$construct, message="CompanyId の make 系と、CompanyId だけを引数に取る呼び出し (decode、is、Array など) を書けるのは、session を確かめる src/auth.ts と、DB の行を読む src/lib/purge-departed.ts だけ。ほかの場所は session か DB から受け取った CompanyId を使う")
-}

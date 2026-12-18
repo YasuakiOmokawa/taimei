@@ -1,4 +1,3 @@
-// biome-ignore lint/style/noRestrictedImports: staging の deploy の job は、Worker と同じ要求ごとの Pool で印を確かめ、Pool を閉じて終わる
 import { runWithRequestPool } from "@/db/drizzle/pool";
 import { requireMarkedDatabase } from "./non-production-database";
 

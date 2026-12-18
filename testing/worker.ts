@@ -1,4 +1,3 @@
-// biome-ignore lint/style/noRestrictedImports: 開発者ホームへ移すのは本番以外の入口だけ
 import { buildDevHomeUrl } from "@taimei-code/auth-client-non-production";
 import type { ExecutionContext } from "hono";
 import type { Env } from "@/src/app";

@@ -8,7 +8,6 @@ import {
   Record,
   Result,
 } from "effect";
-// biome-ignore lint/style/noRestrictedImports: 契約を Hono に載せる file だけが web handler を組む (ADR-0007)
 import { HttpRouter, HttpServer } from "effect/http";
 import {
   HttpApiBuilder,

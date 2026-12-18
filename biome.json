@@ -39,124 +39,11 @@
     "parser": {
       "cssModules": true,
       "tailwindDirectives": true
-    },
-    "linter": {
-      "enabled": true
     }
   },
   "linter": {
-    "enabled": true,
-    "includes": ["**", "!web/**"],
-    "rules": {
-      "preset": "none",
-      "complexity": {
-        "noUselessTypeConstraint": "error"
-      },
-      "correctness": {
-        "noUnusedImports": "error",
-        "noUnusedVariables": {
-          "level": "warn",
-          "options": {
-            "ignoreRestSiblings": true
-          }
-        }
-      },
-      "style": {
-        "noCommonJs": "error",
-        "noNamespace": "error",
-        "noRestrictedImports": {
-          "level": "error",
-          "options": {
-            "patterns": [
-              {
-                "group": ["**/drizzle/pool", "./pool"],
-                "message": "要求ごとの Pool を開く db/drizzle/pool は Worker の入口 (src/worker.ts) と db/drizzle/client.ts だけが使う。query は Service の中で Db・ReadDb から書く"
-              },
-              {
-                "group": ["**/drizzle/client"],
-                "message": "接続を持つ db/drizzle/client の db は、Service の実行口 (src/services/index.ts)・Worker の入口 (src/worker.ts)・本番以外の入口 (testing/non-production-database.ts) だけが使う。query は Service の中で Db・ReadDb から書く"
-              },
-              {
-                "group": ["effect/http"],
-                "message": "handler は契約が decode した値を受け、成功の値を返す。effect/http を使えるのは、契約の web handler を組む src/spa-http-api.ts、SPA の契約の client を作る web/src/shared/spa-http-client.ts、auth ホストへの契約の client を作る src/auth.ts だけ (ADR-0007)"
-              },
-              {
-                "group": ["@connectrpc/*", "@bufbuild/*"],
-                "message": "auth ホストは契約 (@taimei-code/auth-client/consumer-api) の client で呼ぶ (src/auth.ts)。Connect の transport は使わない"
-              },
-              {
-                "group": ["@taimei-code/auth-client-non-production"],
-                "message": "本番以外の道具は本番の Worker (src/) に入れない。使えるのは本番以外の入口 (testing/) と e2e の試験 API の helper だけ"
-              },
-              {
-                "group": ["@sentry/*"],
-                "message": "Sentry の SDK は Worker の入口 (src/worker.ts) だけが使う。報告は src/lib/report-error.ts の reportError"
-              }
-            ]
-          }
-        },
-        "useArrayLiterals": "error",
-        "useAsConstAssertion": "error"
-      },
-      "suspicious": {
-        "noExplicitAny": "error",
-        "noExtraNonNullAssertion": "error",
-        "noMisleadingInstantiator": "error",
-        "noNonNullAssertedOptionalChain": "error",
-        "noUnsafeDeclarationMerging": "error",
-        "noUnusedExpressions": "off",
-        "useNamespaceKeyword": "error"
-      }
-    }
+    "enabled": false
   },
-  "overrides": [
-    {
-      "includes": ["**/__tests__/**", "**/*.test.ts", "**/*.spec.ts", "e2e/**"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noExplicitAny": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["*.ts", "*.mts", "*.cts"],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noArguments": "error"
-          },
-          "correctness": {
-            "noConstAssign": "off",
-            "noGlobalObjectCalls": "off",
-            "noInvalidBuiltinInstantiation": "off",
-            "noInvalidConstructorSuper": "off",
-            "noSetterReturn": "off",
-            "noUndeclaredVariables": "off",
-            "noUnreachable": "off",
-            "noUnreachableSuper": "off"
-          },
-          "style": {
-            "useConst": "error"
-          },
-          "suspicious": {
-            "noClassAssign": "off",
-            "noDuplicateClassMembers": "off",
-            "noDuplicateObjectKeys": "off",
-            "noDuplicateParameters": "off",
-            "noFunctionAssign": "off",
-            "noImportAssign": "off",
-            "noRedeclare": "off",
-            "noUnsafeNegation": "off",
-            "noVar": "error",
-            "noWith": "off",
-            "useGetterReturn": "off"
-          }
-        }
-      }
-    }
-  ],
   "assist": {
     "enabled": true,
     "actions": {
@@ -164,50 +51,5 @@
         "organizeImports": "on"
       }
     }
-  },
-  "plugins": [
-    "./biome-plugins/no-switch.grit",
-    "./biome-plugins/no-brand-cast.grit",
-    "./biome-plugins/no-local-company-id-brand.grit",
-    {
-      "path": "./biome-plugins/company-filter-only.grit",
-      "includes": [
-        "**/src/**",
-        "**/db/**",
-        "!**/__tests__/**",
-        "!**/db/scoped.ts"
-      ]
-    },
-    {
-      "path": "./biome-plugins/company-id-from-session-or-db.grit",
-      "includes": [
-        "**/src/**",
-        "**/db/**",
-        "!**/__tests__/**",
-        "!**/src/auth.ts",
-        "!**/src/lib/purge-departed.ts"
-      ]
-    },
-    {
-      "path": "./biome-plugins/test-db-through-app-role.grit",
-      "includes": ["**/__tests__/**", "!**/__tests__/db/test-db.ts"]
-    },
-    {
-      "path": "./biome-plugins/no-superuser-tx-as-app-db.grit",
-      "includes": ["**/__tests__/**"]
-    },
-    {
-      "path": "./biome-plugins/no-repository-layer.grit",
-      "includes": ["**/src/**", "**/db/**"]
-    },
-    {
-      "path": "./biome-plugins/report-through-report-error.grit",
-      "includes": [
-        "**/src/**",
-        "**/db/**",
-        "!**/__tests__/**",
-        "!**/src/lib/report-error.ts"
-      ]
-    }
-  ]
+  }
 }

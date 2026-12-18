@@ -1,16 +1,9 @@
 import { spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { Cause, Exit, ManagedRuntime, Option } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NAME_MAX_LENGTH } from "../../../../db/column-values";
+import { oxlintLinesByFile } from "../../../../lint/__tests__/oxlint-fixture";
 import {
   DuplicateName,
   InvalidLevel,
@@ -44,49 +37,6 @@ const gitGrepLines = (pattern: string, ...pathspecs: readonly string[]) => {
     throw new Error(`git grep ${pattern}: ${result.stderr}`);
   }
   return result.stdout.split("\n").filter((line) => line !== "");
-};
-
-type OxlintReport = {
-  readonly diagnostics: readonly {
-    readonly filename: string;
-    readonly labels: readonly { readonly span: { readonly line: number } }[];
-  }[];
-};
-
-const lintedLinesOf = (fixtures: Readonly<Record<string, string>>) => {
-  const fixtureDir = mkdtempSync(path.join(tmpdir(), "taimei-668-680-lint-"));
-  try {
-    for (const entry of [".oxlintrc.json", "lint", "node_modules"]) {
-      symlinkSync(path.join(REPO_ROOT, entry), path.join(fixtureDir, entry));
-    }
-    for (const [file, source] of Object.entries(fixtures)) {
-      mkdirSync(path.dirname(path.join(fixtureDir, file)), {
-        recursive: true,
-      });
-      writeFileSync(path.join(fixtureDir, file), source);
-    }
-    const report: OxlintReport = JSON.parse(
-      spawnSync(
-        path.join(REPO_ROOT, "node_modules/.bin/oxlint"),
-        ["--disable-nested-config", "--format", "json"],
-        { cwd: fixtureDir, encoding: "utf8" },
-      ).stdout,
-    );
-    return Object.fromEntries(
-      Object.keys(fixtures).map((file) => [
-        file,
-        [
-          ...new Set(
-            report.diagnostics
-              .filter(({ filename }) => filename === file)
-              .flatMap(({ labels }) => labels.map(({ span }) => span.line)),
-          ),
-        ].sort((left, right) => left - right),
-      ]),
-    );
-  } finally {
-    rmSync(fixtureDir, { recursive: true, force: true });
-  }
 };
 
 const ME = { userId: "u_1", name: "山田", canManage: false };
@@ -160,7 +110,7 @@ describe("#668 公開ページを Foldkit に切り替える", () => {
         'export const container = document.getElementById("root");';
 
       expect(
-        lintedLinesOf({
+        oxlintLinesByFile({
           "web/src/main.ts": `${readPathname}\n`,
           "web/src/app/public/entry.ts": `${readContainer}\n`,
           "web/src/landing/pages/Probe.ts": `${readPathname}\n${readContainer}\n`,
@@ -281,7 +231,7 @@ describe("#680 document を離れる口", () => {
     "AC-029 page の file に書いた、document を離れる口の import と location.assign・location.reload の行は lint が指摘し、web/src/app/ の下の import と web/src/shared/leave-spa.ts の中の行は指摘しない",
     () => {
       expect(
-        lintedLinesOf({
+        oxlintLinesByFile({
           "web/src/dashboard/pages/Probe.ts": LEAVING_BY_HAND,
           "web/src/app/dashboard/main.ts": LEAVING_BY_HAND,
           "web/src/shared/leave-spa.ts": LEAVE_SPA_MODULE,
@@ -397,7 +347,7 @@ describe("#680 lint", () => {
     "AC-033 Foldkit を import しない web の file に書いた API の client の import と、web/src/shared/failure-message.ts の外の Cause.findErrorOption の行は lint が指摘し、Foldkit の file の import と failure-message.ts の中の行は指摘しない",
     () => {
       expect(
-        lintedLinesOf({
+        oxlintLinesByFile({
           "web/src/shared/spa-http-client.ts": API_CLIENT_STUB,
           "web/src/dashboard/client-probe.ts": API_CLIENT_OUTSIDE_FOLDKIT,
           "web/src/dashboard/pages/Probe.ts":
@@ -418,7 +368,7 @@ describe("#680 lint", () => {
     "AC-034 effect/http の import は、page の file では今までどおり lint が指摘する",
     () => {
       expect(
-        lintedLinesOf({
+        oxlintLinesByFile({
           "web/src/dashboard/pages/Probe.ts": EFFECT_HTTP_IN_PAGE,
         }),
       ).toEqual({ "web/src/dashboard/pages/Probe.ts": [1] });
