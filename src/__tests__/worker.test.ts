@@ -6,12 +6,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { db } from "@/db/drizzle/client";
 import { currentPool } from "@/db/drizzle/pool";
 import { TeamId } from "@/db/ids";
+import { testEnv } from "@/src/__tests__/test-env";
 import { purgeDeparted } from "@/src/lib/purge-departed";
 import { reportError } from "@/src/lib/report-error";
 import { COMPANY_A, fixtureCompanyId } from "@/src/services/__tests__/db/seed";
 import { emptyTeamListStore } from "@/src/services/__tests__/request";
 import { sqliteStorage } from "@/src/services/__tests__/sqlite-storage";
-import type { Env } from "../app";
 
 import worker, {
   CompanyTeamListDurableObject,
@@ -47,14 +47,11 @@ const PURGE_REPORT = {
   skippedCompanyIds: [],
 };
 
-const envWithBinding = (fetch: typeof globalThis.fetch = vi.fn()): Env => ({
-  HYPERDRIVE: { connectionString: CONNECTION_STRING },
-  AUTH: { fetch },
-  AUTH_URL: "https://auth.example",
-  CF_VERSION_METADATA: { id: "v1" },
-  FLAGS: { getBooleanDetails: vi.fn() },
-  COMPANY_TEAM_LIST: { getByName: () => emptyTeamListStore() },
-});
+const envWithBinding = (fetch: typeof globalThis.fetch = vi.fn()) =>
+  testEnv({
+    HYPERDRIVE: { connectionString: CONNECTION_STRING },
+    AUTH: { fetch },
+  });
 
 const collectingContext = () => {
   const waited: Promise<unknown>[] = [];

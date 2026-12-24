@@ -1,12 +1,12 @@
 import type { ExecutionContext } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { membershipAnsweringHost } from "@/src/__tests__/fake-auth-host";
+import { testEnv } from "@/src/__tests__/test-env";
 import type { Env } from "@/src/app";
 import { checkMembershipsOf } from "@/src/auth";
 import { TEST_DATABASE_URL } from "@/src/services/__tests__/db/global-setup";
 import { fixtureCompanyId } from "@/src/services/__tests__/db/seed";
 import { testDb } from "@/src/services/__tests__/db/test-db";
-import { emptyTeamListStore } from "@/src/services/__tests__/request";
 
 vi.mock("@sentry/cloudflare", () => ({
   withSentry: (_options: unknown, wrapped: unknown) => wrapped,
@@ -28,14 +28,12 @@ const loadEntries = async () => {
   return { nonProduction, staging, purgeDeparted, production };
 };
 
-const stagingEnv = (): Env => ({
-  HYPERDRIVE: { connectionString: TEST_DATABASE_URL },
-  AUTH: { fetch: vi.fn() },
-  AUTH_URL: "https://taimei-auth-staging.example",
-  CF_VERSION_METADATA: { id: VERSION_ID },
-  FLAGS: { getBooleanDetails: vi.fn() },
-  COMPANY_TEAM_LIST: { getByName: () => emptyTeamListStore() },
-});
+const stagingEnv = () =>
+  testEnv({
+    HYPERDRIVE: { connectionString: TEST_DATABASE_URL },
+    AUTH_URL: "https://taimei-auth-staging.example",
+    CF_VERSION_METADATA: { id: VERSION_ID },
+  });
 
 const collectingContext = () => {
   const waited: Promise<unknown>[] = [];

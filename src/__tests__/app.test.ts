@@ -48,6 +48,7 @@ import {
 } from "@/src/spa-contract";
 import { createApp, type Env } from "../app";
 import { SessionVerdict } from "../auth";
+import { testEnv } from "./test-env";
 
 const COMPANY_APP_A = fixtureCompanyId("app_a");
 const COMPANY_APP_B = fixtureCompanyId("app_b");
@@ -95,21 +96,18 @@ const signedInWithMembers = (
 
 let cacheNames: string[];
 let cacheStores: Map<string, TeamListStore>;
-const baseEnv = (): Env => ({
-  AUTH: { fetch: vi.fn<typeof fetch>() },
-  AUTH_URL,
-  HYPERDRIVE: { connectionString: "unused" },
-  CF_VERSION_METADATA: { id: "v1" },
-  FLAGS: { getBooleanDetails: vi.fn() },
-  COMPANY_TEAM_LIST: {
-    getByName: (name) => {
-      cacheNames.push(name);
-      const store = cacheStores.get(name) ?? emptyTeamListStore();
-      cacheStores.set(name, store);
-      return store;
+const baseEnv = () =>
+  testEnv({
+    AUTH_URL,
+    COMPANY_TEAM_LIST: {
+      getByName: (name) => {
+        cacheNames.push(name);
+        const store = cacheStores.get(name) ?? emptyTeamListStore();
+        cacheStores.set(name, store);
+        return store;
+      },
     },
-  },
-});
+  });
 
 const requestApp = (
   url: string,
