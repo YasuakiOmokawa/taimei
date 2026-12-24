@@ -330,14 +330,30 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "src/probe.ts",
       "src/services/probe.ts",
       "testing/probe.ts",
+      "testing/feature-flags.ts",
       "db/probe.ts",
     ],
     exemptPaths: [
       "src/feature-flags.ts",
-      "testing/feature-flags.ts",
       "src/__tests__/probe.ts",
       "testing/__tests__/probe.ts",
     ],
+  },
+  {
+    name: "失敗を未公開に倒さない evaluationDetails を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "releasedFeatures",
+    source: lines(
+      'import { evaluationDetails } from "@/src/feature-flags";',
+      'import { evaluationDetails as renamed } from "../feature-flags";',
+      'import { evaluationDetails as sibling } from "./feature-flags";',
+      'import * as flags from "./feature-flags";',
+      'export { evaluationDetails } from "./feature-flags";',
+      'import { releasedFeatures } from "./feature-flags";',
+    ),
+    violatingLines: [1, 2, 3, 4, 5],
+    flaggedPaths: [...NON_WEB_PATHS, "testing/probe.ts"],
+    exemptPaths: ["testing/worker.ts"],
   },
   {
     name: "db/drizzle/pool と ./pool を import する",
@@ -549,7 +565,11 @@ const probeSpecifierOf = ({ group: [first = ""] }: RestrictedImport) =>
 
 const importsOf = (table: readonly RestrictedImport[]) =>
   lines(
-    ...table.map((restriction) => `import "${probeSpecifierOf(restriction)}";`),
+    ...table.map((restriction) => {
+      const names = restriction.importNames?.join(", ");
+      const clause = names === undefined ? "" : `{ ${names} } from `;
+      return `import ${clause}"${probeSpecifierOf(restriction)}";`;
+    }),
   );
 
 const allowedFileExpectations = [
