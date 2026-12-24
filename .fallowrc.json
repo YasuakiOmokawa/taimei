@@ -45,7 +45,12 @@
     "zones": [
       {
         "name": "contract",
-        "patterns": ["src/spa-contract.ts", "db/ids.ts", "db/column-values.ts"]
+        "patterns": [
+          "src/spa-contract.ts",
+          "src/feature-flag-registry.ts",
+          "db/ids.ts",
+          "db/column-values.ts"
+        ]
       },
       {
         "name": "server",

@@ -1707,7 +1707,7 @@ describe("GET /api/me", () => {
     ["ADMIN", true],
     ["MEMBER", false],
   ] as const)(
-    "role %s の canManage は %s で、user id・名前・canManage だけを返す",
+    "role %s の canManage は %s で、user id・名前・canManage・公開中の機能だけを返す",
     async (role, canManage) => {
       const response = await get("/api/me", signedInAs(role));
 
@@ -1716,9 +1716,19 @@ describe("GET /api/me", () => {
         userId: "u_1",
         name: "山田 花子",
         canManage,
+        releasedFeatures: expect.any(Object),
       });
     },
   );
+
+  it("本番の registry が空の間は、releasedFeatures に {} を返し、binding を呼ばない", async () => {
+    const env = baseEnv();
+
+    const response = await get("/api/me", signedIn(), COOKIE, env);
+
+    expect(await response.json()).toHaveProperty("releasedFeatures", {});
+    expect(env.FLAGS.getBooleanDetails).not.toHaveBeenCalled();
+  });
 });
 
 describe("CSRF と CORS", () => {
