@@ -30,7 +30,7 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 
 ## フィーチャーフラグ
 
-Flagship の app (`taimei`) と Worker の binding (`FLAGS`) は alchemy が作る。flag とルールは dashboard で作り、定義には書かない。
+Flagship の app (`taimei`) と Worker の binding (`FLAGS`) は alchemy が作る。flag とルールは dashboard で作り、定義には書かない。判断の理由は [ADR-0013](../adr/0013-feature-flags-by-flagship.md) にある。staging だけの違いは [staging の runbook](./staging.md#8-フィーチャーフラグ) にある。
 
 ### 最初の 1 回
 
@@ -39,6 +39,62 @@ app と binding を定義に足す PR (#763) を出す時に、staging と本番
 1. merge の前に、Environment `staging` と `Production` の `CLOUDFLARE_API_TOKEN` に入れた token のそれぞれに、Flagship Edit の権限 (token の画面の名前は Flagship Write) を足す。権限の対象はアカウント全体にする。app を選ぶ形の権限では、まだ無い app を作れない。app は dashboard で作らない
 2. merge し、Deploy の job `staging` と `Deploy` が通ることを確かめる。`Deploy` の最後の step は、本番の Worker に binding `FLAGS` があることを確かめる。job `staging` の alchemy が権限の不足で止まった時は、本番には何も出ていない。権限を足して、失敗した job を re-run する
 3. staging と本番のアカウントの dashboard で、Flagship に app `taimei-staging` と `taimei` が 1 つずつあることを確かめる
+
+### flag を作る
+
+1. [`src/feature-flag-registry.ts`](../../src/feature-flag-registry.ts) に flag の行がある version を deploy する
+2. dashboard の Flagship で app `taimei` を開き、次の形の flag を作る。公開するまでは無効のままにする
+
+| 項目 | 値 |
+|---|---|
+| key | registry の名前と同じ |
+| 型 | boolean |
+| Variants | `on` (true) と `off` (false) |
+| Default | `off` |
+
+### 事業所に公開する
+
+1. 事業所の id を調べる。本番の Neon の SQL Editor で、owner の role のまま次の SQL を流し、チームの名前の並びで事業所を見分ける。`taimei_app` では 0 行になる
+
+   ```sql
+   select company_id, string_agg(name, ' / ' order by name) from teams group by company_id;
+   ```
+
+2. flag の Targeting Rules に、`companyId` が調べた id のリストのどれかなら `on` を返すルールを作る。公開する事業所を増やす時は、このルールのリストに id を足す
+3. flag を有効にし、公開した事業所で[反映を確かめる](#反映を確かめる)
+
+### 全体に公開する
+
+1. 「When no rules match, serve」を percentage にし、`on` を 100、`off` を 0 にする。Targeting Rules には条件の無いルールを保存できない。Default は `off` のままにする
+2. flag を有効にし、ルールのリストに無い事業所で[反映を確かめる](#反映を確かめる)
+
+割合は 100 と 0 のほかにしない。Flagship が振り分けに使う `targetingKey` を taimei は渡していないので、途中の割合にすると、同じ事業所でも要求ごとに `true` と `false` が入れ替わる。少しずつ公開する時は、事業所のリストを増やす。
+
+### 止める
+
+- **全ての事業所で止める**: flag を無効にする。ルールは残るので、有効にすれば元の公開に戻る
+- **1 つの事業所だけ止める**: ルールのリストからその事業所の id を外す。全体に公開している間は、事業所ごとには止められない
+- **全体への公開だけをやめる**: 「When no rules match, serve」を `off` に戻す。ルールのリストの事業所には公開したままになる
+
+止めた事業所で[反映を確かめる](#反映を確かめる)。
+
+### 反映を確かめる
+
+切り替えてから約 30 秒待ち、その事業所の利用者でログインして `https://app.taimei-code.com/api/me` を開く。`releasedFeatures` の flag の値は、公開なら `true`、停止なら `false` になる。開いたままの画面には読み直すまで反映しないものがある。
+
+公開したのに `false` のままなら、次の順に見る。
+
+1. flag が有効か
+2. flag の key が registry の名前と同じか。違っていても warning は出ない
+3. ルールの属性が `companyId` で、id がその利用者の今の事業所の id か
+4. Workers Logs に `feature-flags: evaluation failed` が出ていないか。評価の失敗と timeout も `false` になる
+
+### 取り除く
+
+全体に公開して落ち着いたら取り除く。
+
+1. registry の行と、型検査が指す使用箇所を消す PR を merge し、Deploy が通ることを確かめる
+2. 前の version へ戻す必要が無くなってから、本番と staging の dashboard で flag を消す。先に消すと、前の version に戻した時に機能が未公開になる
 
 ### 定義から消す時
 
