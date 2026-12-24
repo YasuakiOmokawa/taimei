@@ -36,7 +36,9 @@
                 "effect/http-api",
                 "effect/http",
                 "effect/ErrorReporter",
-                "effect/Arbitrary"
+                "effect/Arbitrary",
+                "effect/SemVer",
+                "effect/SemVerRange"
               ]
             }
           },
