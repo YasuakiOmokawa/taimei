@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect, Match } from "effect";
+import { FEATURE_FLAGS_BINDING } from "../src/feature-flags";
 import {
   bundleMainOf,
   type DefinitionEnvBindings,
@@ -92,6 +93,9 @@ const App = Cloudflare.Worker(
         HYPERDRIVE: Cloudflare.Hyperdrive.lookup("Hyperdrive", {
           name: stage.hyperdriveName,
         }),
+        [FEATURE_FLAGS_BINDING]: Cloudflare.Flagship.App("FeatureFlags", {
+          name: stage.workerName,
+        }).pipe(Alchemy.RemovalPolicy.retain()),
         ...stage.vars,
       } satisfies DefinitionEnvBindings,
     };

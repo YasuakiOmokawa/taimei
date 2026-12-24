@@ -27,15 +27,17 @@ import {
   type SessionVerdict,
   sameOriginCallbackPath,
 } from "./auth";
+import type { FeatureFlagsEnv } from "./feature-flags";
 
-export type Env = AuthEnv & {
-  readonly HYPERDRIVE: { connectionString: string };
-  readonly COMPANY_TEAM_LIST: {
-    getByName(name: string): TeamListStub;
+export type Env = AuthEnv &
+  FeatureFlagsEnv & {
+    readonly HYPERDRIVE: { connectionString: string };
+    readonly COMPANY_TEAM_LIST: {
+      getByName(name: string): TeamListStub;
+    };
+    readonly CF_VERSION_METADATA: { readonly id: string };
+    readonly SENTRY_DSN?: string;
   };
-  readonly CF_VERSION_METADATA: { readonly id: string };
-  readonly SENTRY_DSN?: string;
-};
 type AppEnv = { Bindings: Env };
 
 export const companyTeamListOf = (env: Env, companyId: CompanyId) =>

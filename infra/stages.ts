@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { Match } from "effect";
 import type { Env } from "../src/app";
+import { FEATURE_FLAGS_BINDING } from "../src/feature-flags";
 import { readWranglerConfig, type WranglerConfig } from "./wrangler-config";
 
 type BindingKind =
@@ -9,7 +10,8 @@ type BindingKind =
   | "version_metadata"
   | "service"
   | "plain_text"
-  | "secret";
+  | "secret"
+  | "flagship";
 
 const AUTH_SERVICE_BINDING = "AUTH";
 
@@ -23,6 +25,7 @@ const ENV_BINDINGS = {
   HYPERDRIVE: "hyperdrive",
   COMPANY_TEAM_LIST: "durable_object_namespace",
   CF_VERSION_METADATA: "version_metadata",
+  [FEATURE_FLAGS_BINDING]: "flagship",
   [AUTH_SERVICE_BINDING]: "service",
   AUTH_URL: "plain_text",
   SENTRY_DSN: "secret",
