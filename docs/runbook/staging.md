@@ -59,7 +59,7 @@ bunx wrangler hyperdrive create taimei-staging \
 ## 5. GitHub の Environment と secret
 
 1. Environment `staging` を作り、使える branch を `main` に絞る。次の secret を入れる
-   - `CLOUDFLARE_API_TOKEN`: staging のアカウントの token。taimei-auth の staging の token と同じ権限 (Workers Scripts・Secrets Store・Access の apps と policies の Edit、Hyperdrive と Account Settings の Read) で、taimei 用に別に発行する
+   - `CLOUDFLARE_API_TOKEN`: staging のアカウントの token。taimei-auth の staging の token と同じ権限 (Workers Scripts・Secrets Store・Access の apps と policies・Flagship の Edit、Hyperdrive と Account Settings の Read) で、taimei 用に別に発行する
    - `CLOUDFLARE_ACCOUNT_ID`: staging のアカウントの ID
    - `DATABASE_URL`: 1 の owner の接続文字列
    - `ACCESS_CLIENT_ID`・`ACCESS_CLIENT_SECRET`: taimei-auth の Environment `staging` と同じ service token
@@ -86,3 +86,8 @@ bunx wrangler hyperdrive create taimei-staging \
 
 - 手作業の資源 (Neon project、Hyperdrive、Secrets Store、service token) は消えずに残る。Access の application は Worker と一緒に消え、2 で作り直される
 - taimei-auth の staging も作り直す時は、消すのは taimei が先、作るのは taimei-auth が先にする。taimei-auth を先に消すと、taimei の Service Binding が消えた script を指したまま残る
+- Flagship の app は、flag とルールごと消えずに残り、2 で同じ app が使われる。空から作り直す時は、1 の後に dashboard で app を消す
+
+## 8. フィーチャーフラグ
+
+Flagship の app の名前は `taimei-staging` である。最初の 1 回の手順と、flag とルールを定義に書かないことは、本番の runbook の「[フィーチャーフラグ](./production.md#フィーチャーフラグ)」にまとめてある。

@@ -100,6 +100,7 @@ const baseEnv = (): Env => ({
   AUTH_URL,
   HYPERDRIVE: { connectionString: "unused" },
   CF_VERSION_METADATA: { id: "v1" },
+  FLAGS: { getBooleanDetails: vi.fn() },
   COMPANY_TEAM_LIST: {
     getByName: (name) => {
       cacheNames.push(name);

@@ -705,6 +705,44 @@ const reportThroughReportError = {
   }),
 };
 
+const FEATURE_FLAGS_BINDING_MESSAGE =
+  "フィーチャーフラグの binding (env.FLAGS) を読むのは src/feature-flags.ts だけ。評価はその file に足し、ほかの file は env を渡して呼ぶ (失敗を未公開に倒す所を 1 つにする)";
+
+const FEATURE_FLAGS_KEY = /^["']?FLAGS["']?$/;
+
+const COMPUTED_FEATURE_FLAGS_KEY =
+  /^(?:["'`]FLAGS["'`]|(?:\w+\.)?FEATURE_FLAGS_BINDING)$/;
+
+const featureFlagsBindingOnlyInFeatureFlags = {
+  create: (context: RuleContext): Visitors => {
+    const reportBindingName = (node: AstNode) => {
+      const named = namedNode(node);
+      const key = node.computed
+        ? COMPUTED_FEATURE_FLAGS_KEY
+        : FEATURE_FLAGS_KEY;
+      if (named && key.test(context.sourceCode.getText(named))) {
+        context.report({ node, message: FEATURE_FLAGS_BINDING_MESSAGE });
+      }
+    };
+    return {
+      MemberExpression: reportBindingName,
+      Property: (node) => {
+        if (node.parent?.type === "ObjectPattern") {
+          reportBindingName(node);
+        }
+      },
+      ImportSpecifier: (node) => {
+        if (
+          node.imported?.name === "FEATURE_FLAGS_BINDING" &&
+          node.local?.name !== node.imported.name
+        ) {
+          context.report({ node, message: FEATURE_FLAGS_BINDING_MESSAGE });
+        }
+      },
+    };
+  },
+};
+
 const LINT_SUPPRESSION_DIRECTIVE = /^\s*(oxlint|eslint)-(disable|enable)/;
 
 const RULE_NAME = String.raw`[\w@][\w@/-]*`;
@@ -838,6 +876,8 @@ export default {
     "no-superuser-tx-as-app-db": noSuperuserTxAsAppDb,
     "no-repository-layer": noRepositoryLayer,
     "report-through-report-error": reportThroughReportError,
+    "feature-flags-binding-only-in-feature-flags":
+      featureFlagsBindingOnlyInFeatureFlags,
     "no-code-comment": noCodeCommentAllowing(
       LINE_DIRECTIVES,
       BLOCK_DIRECTIVES,

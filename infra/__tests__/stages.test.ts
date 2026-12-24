@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Env } from "../../src/app";
+import { FEATURE_FLAGS_BINDING } from "../../src/feature-flags";
 import {
   type BindingKindsOf,
   bundleMainOf,
@@ -109,6 +112,7 @@ describe("wrangler.jsonc は定義が扱う設定だけを持つ", () => {
         "compatibility_date",
         "compatibility_flags",
         "durable_objects",
+        "flagship",
         "hyperdrive",
         "main",
         "migrations",
@@ -122,6 +126,11 @@ describe("wrangler.jsonc は定義が扱う設定だけを持つ", () => {
         "workers_dev",
       ].sort(),
     );
+  });
+
+  it("Flagship の binding は名前だけを持つ (app は alchemy が作るので、app_id も、手元の Worker を本物の app につなぐ remote も書かない)", () => {
+    const { flagship } = readWranglerJson() as { flagship: unknown };
+    expect(flagship).toEqual([{ binding: FEATURE_FLAGS_BINDING }]);
   });
 
   it("DO の migration は新しい SQLite の class だけ (改名と削除は alchemy が読まず、本番の DO を作り直す)", () => {
@@ -249,6 +258,37 @@ describe("drift の検出が期待する Worker の設定", () => {
         .map(({ name }) => name),
     ).toEqual(production.durable_objects.bindings.map(({ name }) => name));
   });
+});
+
+describe("deploy の token の権限", () => {
+  const DEPLOY_PERMISSIONS = {
+    hyperdrive: /Hyperdrive[^、]*Read/,
+    durable_object_namespace: /Workers Scripts[^、]*Edit/,
+    version_metadata: /Workers Scripts[^、]*Edit/,
+    service: /Workers Scripts[^、]*Edit/,
+    plain_text: /Workers Scripts[^、]*Edit/,
+    secret: /Workers Scripts[^、]*Edit/,
+    flagship: /Flagship[^、]*Edit/,
+  } as const satisfies Record<EnvBindingKinds[keyof EnvBindingKinds], RegExp>;
+
+  it.each([
+    ["production", /^- 本番のアカウントの token の権限: .*$/m],
+    ["staging", /^ {3}- `CLOUDFLARE_API_TOKEN`: .*$/m],
+  ])(
+    "%s の runbook の権限の行は、Worker が持つ binding の種類の権限を全て挙げる (足りないと deploy の alchemy が止まる)",
+    (stage, permissionLine) => {
+      const runbook = readFileSync(
+        join(import.meta.dirname, `../../docs/runbook/${stage}.md`),
+        "utf8",
+      );
+      const [listed = ""] = permissionLine.exec(runbook) ?? [];
+      expect(
+        Object.values(DEPLOY_PERMISSIONS).filter(
+          (permission) => !permission.test(listed),
+        ),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe("IaC の CLI の入力は、表に無い値で止まる", () => {

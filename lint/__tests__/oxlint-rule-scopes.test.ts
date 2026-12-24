@@ -5,6 +5,7 @@ import {
   type RestrictedImport,
   WEB_RESTRICTED_IMPORTS,
 } from "../../oxlint.config.mjs";
+import { FEATURE_FLAGS_BINDING } from "../../src/feature-flags";
 import {
   oxlintDiagnosticsByFile,
   oxlintLinesByFile,
@@ -281,6 +282,33 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "web/src/probe.ts",
       "scripts/probe.ts",
       "testing/probe.ts",
+    ],
+  },
+  {
+    name: "フィーチャーフラグの binding を読む",
+    code: "taimei(feature-flags-binding-only-in-feature-flags)",
+    remedy: "src/feature-flags.ts",
+    source: lines(
+      `export const byName = (env: Env) => env.${FEATURE_FLAGS_BINDING};`,
+      `export const byLiteral = (env: Env) => env["${FEATURE_FLAGS_BINDING}"];`,
+      "export const byConstant = (env: Env) => env[FEATURE_FLAGS_BINDING];",
+      `export const taken = ({ ${FEATURE_FLAGS_BINDING}: flags }: Env) => flags;`,
+      "export const takenByConstant = ({ [FEATURE_FLAGS_BINDING]: flags }: Env) => flags;",
+      'import { FEATURE_FLAGS_BINDING as KEY } from "./feature-flags";',
+      "export const byAlias = (env: Env) => env[KEY];",
+      'import * as flags from "./feature-flags";',
+      "export const byNamespace = (env: Env) => env[flags.FEATURE_FLAGS_BINDING];",
+      `export const byTemplate = (env: Env) => env[\`${FEATURE_FLAGS_BINDING}\`];`,
+      'import { FEATURE_FLAGS_BINDING } from "./feature-flags";',
+      "export const replaced = (env: Env) => ({ ...env, [FEATURE_FLAGS_BINDING]: fake });",
+      "export const other = (env: Env) => env.AUTH_URL;",
+    ),
+    violatingLines: [1, 2, 3, 4, 5, 6, 9, 10],
+    flaggedPaths: ["src/probe.ts", "src/services/probe.ts", "testing/probe.ts"],
+    exemptPaths: [
+      "src/feature-flags.ts",
+      "src/__tests__/probe.ts",
+      "testing/__tests__/probe.ts",
     ],
   },
   {

@@ -348,6 +348,11 @@ export default defineConfig({
       rules: { "taimei/report-through-report-error": "error" },
     },
     {
+      files: ["src/**", "testing/**"],
+      excludeFiles: ["**/__tests__/**", "src/feature-flags.ts"],
+      rules: { "taimei/feature-flags-binding-only-in-feature-flags": "error" },
+    },
+    {
       files: ["web/src/shared/ui/**"],
       rules: { "taimei/no-raw-form-element": "off" },
     },

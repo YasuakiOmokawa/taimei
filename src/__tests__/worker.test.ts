@@ -52,6 +52,7 @@ const envWithBinding = (fetch: typeof globalThis.fetch = vi.fn()): Env => ({
   AUTH: { fetch },
   AUTH_URL: "https://auth.example",
   CF_VERSION_METADATA: { id: "v1" },
+  FLAGS: { getBooleanDetails: vi.fn() },
   COMPANY_TEAM_LIST: { getByName: () => emptyTeamListStore() },
 });
 

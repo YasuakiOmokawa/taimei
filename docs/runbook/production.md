@@ -4,7 +4,7 @@
 
 ## 前提
 
-- 本番のアカウントの token の権限: Workers Scripts Edit、Secrets Store Edit (alchemy の state の置き場が鍵と token を置く)、Workers Routes Edit (custom domain)、Zone Read、Hyperdrive Read、Account Settings Read。Environment `Production` の `CLOUDFLARE_API_TOKEN` もこの権限にする
+- 本番のアカウントの token の権限: Workers Scripts Edit、Secrets Store Edit (alchemy の state の置き場が鍵と token を置く)、Workers Routes Edit (custom domain)、Flagship Edit、Zone Read、Hyperdrive Read、Account Settings Read。Environment `Production` の `CLOUDFLARE_API_TOKEN` もこの権限にする
 - 手元で本番の token を使うのは「1 回だけの手順」の間だけにする。短い期限の token を作り、終わったら消す。手元の `ALCHEMY_HOME` は一時 dir にし、終わったら消す (state の置き場の token が cache される)
 - 0 ドルで作れない資源や課金の表示が出たら、そこで止め、費用と代わりの案を issue に書いて判断を仰ぐ
 
@@ -27,6 +27,22 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 6. 確かめる: `bun infra/check-worker.ts production` が通る。`https://app.taimei-code.com` でログインし、取り込み前からあるチームの星取表が出て、自分のレベルを記入できる (auth ホストへの問い合わせが通る)。次の毎時 17 分の後、Workers Logs に `purge-departed` の行が出る
 7. だめなら `bunx wrangler rollback <控えた version> --name taimei` で戻して止める。前の version は自分の `secret_text` で動く
 8. PR を merge → Deploy の job `staging` と `Deploy` が通る → `IaC drift` を main から手動で起動して差が無い → main の merge を再開する → 手元の token と `ALCHEMY_HOME` を消す
+
+## フィーチャーフラグ
+
+Flagship の app (`taimei`) と Worker の binding (`FLAGS`) は alchemy が作る。flag とルールは dashboard で作り、定義には書かない。
+
+### 最初の 1 回
+
+app と binding を定義に足す PR (#763) を出す時に、staging と本番の分をまとめて行う。
+
+1. merge の前に、Environment `staging` と `Production` の `CLOUDFLARE_API_TOKEN` に入れた token のそれぞれに、Flagship Edit の権限 (token の画面の名前は Flagship Write) を足す。権限の対象はアカウント全体にする。app を選ぶ形の権限では、まだ無い app を作れない。app は dashboard で作らない
+2. merge し、Deploy の job `staging` と `Deploy` が通ることを確かめる。`Deploy` の最後の step は、本番の Worker に binding `FLAGS` があることを確かめる。job `staging` の alchemy が権限の不足で止まった時は、本番には何も出ていない。権限を足して、失敗した job を re-run する
+3. staging と本番のアカウントの dashboard で、Flagship に app `taimei-staging` と `taimei` が 1 つずつあることを確かめる
+
+### 定義から消す時
+
+app を定義から消しても、alchemy は app を消さない。flag とルールも dashboard に残る。同じ名前の app を定義に戻すと、alchemy は残っている app を使う。app が要らなくなったら、dashboard で消す。
 
 ## 日々の変更
 
@@ -51,6 +67,7 @@ taimei-auth の取り込み (ADR-0022 の R1〜R7) を同じアカウントと�
 | Hyperdrive `taimei` | 接続の password を state に入れない。定義は名前で引く |
 | Neon の project・DB・role `taimei_app` | project を作れる key は本番の DB にも届くので CI に置かない |
 | zone `taimei-code.com` の custom domain 以外の DNS | Worker の資源ではなく、taimei-auth と共有している |
+| Flagship の flag とルール | dashboard で切り替える。定義に書くと、切り替えが drift になる |
 | GitHub の Environment と Cloudflare の token | token を作る権限を CI に渡さない |
 | `wrangler.jsonc` | local の開発 (`wrangler dev`) と bundle の build に使い、定義が本番の値を読む出どころでもある |
 | alchemy の state の置き場 (Worker `alchemy-state-store-taimei` と、Secrets Store の鍵と token) | 最初の deploy が作る。消すと state を失う |

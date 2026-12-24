@@ -33,6 +33,7 @@ const stagingEnv = (): Env => ({
   AUTH: { fetch: vi.fn() },
   AUTH_URL: "https://taimei-auth-staging.example",
   CF_VERSION_METADATA: { id: VERSION_ID },
+  FLAGS: { getBooleanDetails: vi.fn() },
   COMPANY_TEAM_LIST: { getByName: () => emptyTeamListStore() },
 });
 
