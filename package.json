@@ -19,7 +19,7 @@
     "lint:fix": "oxlint --disable-nested-config --fix && biome check --write .",
     "format": "biome format --write .",
     "typecheck": "bash scripts/typecheck.sh",
-    "audit:high": "bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-68fv-2mgg-jv7q"
+    "audit:high": "bun audit --audit-level=high"
   },
   "dependencies": {
     "@effect/platform-browser": "4.2.1",
