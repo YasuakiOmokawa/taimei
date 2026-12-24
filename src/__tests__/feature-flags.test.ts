@@ -1,27 +1,15 @@
-import { Effect, Fiber, Layer, Logger, Record } from "effect";
+import { Effect, Fiber, Layer, Logger } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { COMPANY_A } from "@/src/services/__tests__/db/seed";
+import { type FeatureFlagsEnv, releasedFeatures } from "../feature-flags";
 import {
-  FEATURE_FLAGS_BINDING,
-  type FeatureFlagsEnv,
-  releasedFeatures,
-} from "../feature-flags";
-import { TEST_FLAG_REGISTRY } from "./test-feature-flag-registry";
-
-type Evaluate =
-  FeatureFlagsEnv[typeof FEATURE_FLAGS_BINDING]["getBooleanDetails"];
-
-const ALL_UNRELEASED = Record.map(TEST_FLAG_REGISTRY, () => false);
-const FLAGS = Object.keys(TEST_FLAG_REGISTRY);
-
-const bindingAnswering = (answer: Evaluate) => {
-  const getBooleanDetails = vi.fn(answer);
-  return {
-    getBooleanDetails,
-    env: { [FEATURE_FLAGS_BINDING]: { getBooleanDetails } },
-  };
-};
+  ALL_UNRELEASED,
+  bindingAnswering,
+  type Evaluate,
+  TEST_FLAG_REGISTRY,
+  TEST_FLAGS,
+} from "./test-feature-flag-registry";
 
 const recordingWarnings = () => {
   const warnings: unknown[] = [];
@@ -44,7 +32,7 @@ const evaluate = async (env: FeatureFlagsEnv) => {
 };
 
 const warningsOfEveryFlag = (failure: Readonly<Record<string, unknown>>) =>
-  FLAGS.map((flag) => [
+  TEST_FLAGS.map((flag) => [
     "feature-flags: evaluation failed",
     flag,
     expect.objectContaining(failure),
@@ -79,7 +67,7 @@ describe("フィーチャーフラグの評価", () => {
     await evaluate(env);
     expect(
       getBooleanDetails.mock.calls.map(([flag, , context]) => [flag, context]),
-    ).toEqual(FLAGS.map((flag) => [flag, { companyId: COMPANY_A }]));
+    ).toEqual(TEST_FLAGS.map((flag) => [flag, { companyId: COMPANY_A }]));
   });
 
   it("呼び出し側の既定の値は常に off で渡す (無効にした flag が on に倒れない)", async () => {
@@ -89,7 +77,7 @@ describe("フィーチャーフラグの評価", () => {
     await evaluate(env);
     expect(
       getBooleanDetails.mock.calls.map(([, defaultValue]) => defaultValue),
-    ).toEqual(FLAGS.map(() => false));
+    ).toEqual(TEST_FLAGS.map(() => false));
   });
 
   it("dashboard で無効にした flag は、binding が flag の側の既定の値 (on) を答えても off にし、warning を出さない", async () => {
