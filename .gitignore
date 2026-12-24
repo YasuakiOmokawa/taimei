@@ -16,6 +16,7 @@
 /build
 
 # misc
+/.build/
 .DS_Store
 *.pem
 
