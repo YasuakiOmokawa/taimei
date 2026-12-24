@@ -1,4 +1,5 @@
 import { CONSUMER_API_PATH } from "@taimei-code/auth-client/consumer-api";
+import { Effect } from "effect";
 import type { ExecutionContext } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -7,8 +8,15 @@ import {
   sessionAnswerOf,
   signedInHost,
 } from "@/src/__tests__/fake-auth-host";
+import { testEnv } from "@/src/__tests__/test-env";
+import {
+  ALL_UNRELEASED,
+  bindingAnswering,
+  TEST_FLAG_REGISTRY,
+} from "@/src/__tests__/test-feature-flag-registry";
 import type { Env } from "@/src/app";
 import { checkMembershipsOf, sessionOf } from "@/src/auth";
+import { releasedFeatures } from "@/src/feature-flags";
 import { fixtureCompanyId } from "@/src/services/__tests__/db/seed";
 import production, {
   CompanyTeamListDurableObject as ProductionDurableObject,
@@ -43,7 +51,11 @@ type Passed = { readonly subject: unknown; readonly ctx: ExecutionContext };
 
 type Use<T> = (reached: Env, passed: Passed) => Promise<T>;
 
-type ThroughNonProductionEntry = <T>(env: LocalEnv, use: Use<T>) => Promise<T>;
+type ThroughNonProductionEntry = <T>(
+  env: LocalEnv,
+  use: Use<T>,
+  request?: Request,
+) => Promise<T>;
 
 const subjectOf = { fetch: new Request(`${ORIGIN}/`), scheduled: {} };
 
@@ -51,7 +63,11 @@ const throughNonProductionEntry: Record<
   "fetch" | "scheduled",
   ThroughNonProductionEntry
 > = {
-  fetch: async <T>(env: LocalEnv, use: Use<T>) => {
+  fetch: async <T>(
+    env: LocalEnv,
+    use: Use<T>,
+    request: Request = subjectOf.fetch,
+  ) => {
     const outcome = Promise.withResolvers<T>();
     const spy = vi
       .spyOn(nonProduction, "fetch")
@@ -61,7 +77,7 @@ const throughNonProductionEntry: Record<
         );
         return new Response();
       });
-    await local.fetch(subjectOf.fetch, env, ctx);
+    await local.fetch(request, env, ctx);
     expect(spy).toHaveBeenCalledOnce();
     return outcome.promise;
   },
@@ -86,6 +102,14 @@ const envWith = (authBinding: typeof fetch) => ({
   AUTH_SERVICE_URL,
 });
 
+const requestReleasing = (listed: string) =>
+  new Request(`${ORIGIN}/api/me`, {
+    headers: { "x-taimei-testing-released": listed },
+  });
+
+const releasedBy = (reached: Env) =>
+  Effect.runPromise(releasedFeatures(TEST_FLAG_REGISTRY, reached, COMPANY));
+
 const sentRequestOf = (globalFetch: FakeFetch) => {
   expect(globalFetch).toHaveBeenCalledOnce();
   const [[sent]] = globalFetch.mock.calls;
@@ -105,7 +129,7 @@ it("手元の入口の default は、本番の入口と同じ名前の handler �
 });
 
 it.each(["fetch", "scheduled"] as const)(
-  "手元の入口の %s は、AUTH_SERVICE_URL が無い env を、同じ object のまま、受けた request か controller と ctx と一緒に本番以外の入口に渡す",
+  "手元の入口の %s は、AUTH_SERVICE_URL が無い env を、x-taimei-testing-released も無ければ同じ object のまま、受けた request か controller と ctx と一緒に本番以外の入口に渡す",
   async (handler) => {
     const passed = await throughNonProductionEntry[handler](
       env,
@@ -214,4 +238,57 @@ it("手元の入口の fetch が AUTH_SERVICE_URL を持つ env を受けた時�
   );
   expect(sent).toEqual([["u_1", "u_2"]]);
   expect(authBinding).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["1 つの名前", "pilot_page", { example: false, pilot_page: true }],
+  [
+    "comma と空白で並べた名前",
+    "pilot_page, example",
+    { example: true, pilot_page: true },
+  ],
+  ["空の値", "", ALL_UNRELEASED],
+])(
+  "手元の入口の fetch が x-taimei-testing-released に%sを持つ要求を受けた時、本番以外の入口に渡る env で評価すると載った flag だけ true で、受けた env の FLAGS は呼ばれず、ほかの欄は変わらない",
+  async (_, listed, expected) => {
+    const { env: flags, getBooleanDetails } = bindingAnswering(async () => ({
+      value: true,
+    }));
+    const received = testEnv(flags);
+
+    await throughNonProductionEntry.fetch(
+      received,
+      async (reached) => {
+        expect(await releasedBy(reached)).toEqual(expected);
+        expect({ ...reached, FLAGS: received.FLAGS }).toEqual(received);
+      },
+      requestReleasing(listed),
+    );
+
+    expect(getBooleanDetails).not.toHaveBeenCalled();
+  },
+);
+
+it("手元の入口の fetch が AUTH_SERVICE_URL を持つ env と x-taimei-testing-released を持つ要求を受けた時、本番以外の入口に渡る env は AUTH と FLAGS の両方を差し替えている", async () => {
+  vi.stubGlobal("fetch", signedInHost(sessionAnswerOf(COMPANY)));
+  const authBinding = vi.fn<typeof fetch>();
+  const { env: flags, getBooleanDetails } = bindingAnswering(async () => ({
+    value: false,
+  }));
+
+  await throughNonProductionEntry.fetch(
+    { ...envWith(authBinding), ...flags },
+    async (reached) => {
+      const verdict = await sessionOf(reached, "session=opaque");
+      expect(verdict._tag).toBe("SignedIn");
+      expect(await releasedBy(reached)).toEqual({
+        example: false,
+        pilot_page: true,
+      });
+    },
+    requestReleasing("pilot_page"),
+  );
+
+  expect(authBinding).not.toHaveBeenCalled();
+  expect(getBooleanDetails).not.toHaveBeenCalled();
 });

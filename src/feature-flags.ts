@@ -23,13 +23,19 @@ const EVALUATION_TIMEOUT = "500 millis";
 const DISABLED_FLAG_REASON = "DISABLED";
 const MISSING_FLAG_ERROR_CODE = "FLAG_NOT_FOUND";
 
-const isReleased = (env: FeatureFlagsEnv, flag: string, companyId: CompanyId) =>
+export const evaluationDetails = (
+  env: FeatureFlagsEnv,
+  flag: string,
+  companyId: CompanyId,
+) =>
   Effect.tryPromise(() =>
     env[FEATURE_FLAGS_BINDING].getBooleanDetails(flag, UNRELEASED, {
       companyId,
     }),
-  ).pipe(
-    Effect.timeout(EVALUATION_TIMEOUT),
+  ).pipe(Effect.timeout(EVALUATION_TIMEOUT));
+
+const isReleased = (env: FeatureFlagsEnv, flag: string, companyId: CompanyId) =>
+  evaluationDetails(env, flag, companyId).pipe(
     Effect.flatMap((details) => {
       if (
         details.reason === DISABLED_FLAG_REASON ||

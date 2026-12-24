@@ -562,9 +562,12 @@ describe("Worker に届く path", () => {
     expect(wranglerConfig.main).toBe("src/worker.ts");
   });
 
-  it("本番以外の入口の /dev-home は run_worker_first に当たる (外れると Static Assets が index.html を返す)", () => {
-    expect(reachesWorker("/dev-home")).toBe(true);
-  });
+  it.each(["/dev-home", "/api/testing/feature-flags/pilot_page"])(
+    "本番以外の入口の %s は run_worker_first に当たる (外れると Static Assets が index.html を返す)",
+    (path) => {
+      expect(reachesWorker(path)).toBe(true);
+    },
+  );
 
   it("本番の app は /dev-home を持たず、GET /dev-home に 404 を返す", async () => {
     expect((await get("/dev-home", signedInAs("OWNER"))).status).toBe(404);

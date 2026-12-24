@@ -5,6 +5,7 @@ import { defineConfig, type OxlintOverride } from "oxlint";
 
 export type RestrictedImport = {
   readonly group: readonly string[];
+  readonly importNames?: readonly string[];
   readonly message: string;
   readonly allowedIn: readonly string[];
 };
@@ -77,6 +78,13 @@ export const OUTSIDE_WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     ],
   },
   { ...SENTRY, allowedIn: ["src/worker.ts"] },
+  {
+    group: ["**/feature-flags"],
+    importNames: ["evaluationDetails"],
+    message:
+      "evaluationDetails は評価の失敗を未公開に倒さない。使えるのは、binding の答えを観測する本番以外の入口 (testing/worker.ts) だけ。ほかの file は releasedFeatures を呼ぶ",
+    allowedIn: ["testing/worker.ts"],
+  },
 ];
 
 export const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
@@ -126,11 +134,15 @@ export const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
 
 const noRestrictedImportsOf = (
   table: readonly RestrictedImport[],
-): ["error", { patterns: { group: string[]; message: string }[] }] => [
+): [
+  "error",
+  { patterns: { group: string[]; importNames?: string[]; message: string }[] },
+] => [
   "error",
   {
-    patterns: table.map(({ group, message }) => ({
+    patterns: table.map(({ group, importNames, message }) => ({
       group: [...group],
+      ...(importNames && { importNames: [...importNames] }),
       message,
     })),
   },
@@ -179,7 +191,7 @@ const FEATURE_FLAG_METHODS = ["Boolean", "String", "Number", "Object"].flatMap(
     ["Value", "Details"].map((answer) => ({
       property: `get${type}${answer}`,
       message:
-        "フィーチャーフラグの binding の method を呼ぶのは src/feature-flags.ts と testing/feature-flags.ts だけ。ほかの file は src/feature-flags.ts の releasedFeatures を呼ぶ (失敗を未公開に倒す所を 1 つにする)",
+        "フィーチャーフラグの binding の method を呼ぶのは src/feature-flags.ts だけ。ほかの file は src/feature-flags.ts の releasedFeatures を呼ぶ (失敗を未公開に倒す所を 1 つにする)",
     })),
 );
 
@@ -367,7 +379,6 @@ export default defineConfig({
         ...NON_WEB.excludeFiles,
         "**/__tests__/**",
         "src/feature-flags.ts",
-        "testing/feature-flags.ts",
       ],
       rules: {
         "no-restricted-properties": ["error", ...FEATURE_FLAG_METHODS],

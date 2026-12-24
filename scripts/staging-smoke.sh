@@ -17,6 +17,7 @@ auth_base="${auth_base%/}"
 access_headers=(-H "CF-Access-Client-Id: $ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $ACCESS_CLIENT_SECRET")
 version_wait_seconds=60
 unsigned_cookie="taimei-staging-smoke=not-a-session"
+never_registrable_flag="staging-smoke-never-registered"
 body_file=$(mktemp)
 headers_file=$(mktemp)
 trap 'rm -f "$body_file" "$headers_file"' EXIT
@@ -28,6 +29,8 @@ fail() {
 }
 
 probe() {
+  : >"$body_file"
+  : >"$headers_file"
   curl -sS --max-time 30 "${access_headers[@]}" "${@:2}" -D "$headers_file" -o "$body_file" -w '%{http_code}' "$base$1" 2>/dev/null
 }
 
@@ -35,23 +38,26 @@ header_value() {
   tr -d '\r' <"$headers_file" | grep -i "^$1:" | tail -1 | sed 's/^[^:]*: *//'
 }
 
+probe_new_version() {
+  local status served deadline=$((SECONDS + version_wait_seconds))
+  while :; do
+    status=$(probe "$@")
+    served=$(header_value Taimei-Staging-Version)
+    if [ "$served" = "$version" ]; then
+      echo "$status"
+      return
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "$status served by \"$served\" after ${version_wait_seconds}s"
+      return
+    fi
+    sleep 2
+  done
+}
+
 echo "staging smoke: $base (version $version)"
 
-deadline=$((SECONDS + version_wait_seconds))
-while :; do
-  status=$(probe /api/teams -H "Cookie: $unsigned_cookie")
-  served=$(header_value Taimei-Staging-Version)
-  if [ "$served" = "$version" ]; then
-    echo "/api/teams is served by $version"
-    break
-  fi
-  if [ "$SECONDS" -ge "$deadline" ]; then
-    fail "/api/teams is served by \"$served\" (status $status) after ${version_wait_seconds}s, expected $version"
-    break
-  fi
-  sleep 2
-done
-
+status=$(probe_new_version /api/teams -H "Cookie: $unsigned_cookie")
 body=$(tr -d '\n' <"$body_file")
 if [ "$status" = "401" ] && [ "$body" = '{"_tag":"Unauthenticated"}' ]; then
   echo "/api/teams (throwaway cookie): 401 $body"
@@ -61,7 +67,14 @@ else
   fail "/api/teams (throwaway cookie) -> $status $body (expected 401 {\"_tag\":\"Unauthenticated\"})"
 fi
 
-status=$(probe /auth)
+status=$(probe_new_version "/api/testing/feature-flags/$never_registrable_flag?companyId=staging-smoke")
+body=$(tr -d '\n' <"$body_file")
+case "$status:$body" in
+  200:*'"errorCode":"FLAG_NOT_FOUND"'*) echo "feature flag binding: answered FLAG_NOT_FOUND" ;;
+  *) fail "feature flag binding -> $status $body (expected 200 with \"errorCode\":\"FLAG_NOT_FOUND\")" ;;
+esac
+
+status=$(probe_new_version /auth)
 location=$(header_value Location)
 case "$status:$location" in
   302:"$auth_base"/*) echo "/auth: 302 to $auth_base" ;;

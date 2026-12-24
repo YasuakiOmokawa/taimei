@@ -53,3 +53,9 @@ taimei-auth と違うところがある。taimei の本番の deploy は `wrangl
 - smoke は Access の token に加えて捨ての Cookie (`scripts/staging-smoke.sh`) を付けた `/api/teams` を叩く。Cookie が 1 つでもあれば taimei は auth ホストに binding で問い合わせ、auth ホストは session の無い要求に `NotSignedIn` を返すので、401 `Unauthenticated` が返れば binding が通っている。503 `SessionUnverified` (binding の entrypoint の名前の違い、auth ホストの契約の handler の故障、auth ホストの停止) と 401 以外では落ちる。Cookie を付けない `/api/teams` の確認は、binding を通らず新しい故障を捕まえないので捨てた。version を待つ loop も同じ要求で回す
 - 結果として、auth ホストの staging が落ちている間は、taimei の本番にも出せない (smoke が落ち、本番の job に進まない)。直るまで待つか、auth ホストの staging を直す
 - smoke の振る舞いは `scripts/__tests__/staging-smoke.test.ts` が固定する
+
+## #766 で足したこと (2026-12-25)
+
+- smoke は、registry に登録できない名前の flag を `/api/testing/feature-flags/:flag` (ADR-0010) に問い、200 と `errorCode` の `FLAG_NOT_FOUND` が返ることを確かめる。`FLAG_NOT_FOUND` が返れば、staging の Flagship の binding が答えている
+- Access の token を付けた確認は、どれも新しい version の応答が返るまで待つ。deploy の直後は、続けて送った要求に前の version が答えることがあるためである
+- 結果として、staging の Flagship が答えない間は、taimei の本番にも出せない。直るまで待ち、`Deploy` の失敗した job を re-run する
