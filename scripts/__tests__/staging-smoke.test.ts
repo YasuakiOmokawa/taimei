@@ -13,17 +13,32 @@ const ACCESS_CLIENT_SECRET = "smoke-client-secret";
 const VERSION = "version-under-test";
 const AUTH_URL = "https://auth.example.test";
 const AUTH_LOGIN_PAGE = "https://auth.example.test/login";
+const PROBE_RETRY_TEST_TIMEOUT = 30_000;
 
-type AnswerForCookie = { readonly status: number; readonly body: unknown };
+type Answer = {
+  readonly status: number;
+  readonly body: unknown;
+  readonly version?: string;
+};
 
-const HEALTHY_AUTH_HOST: AnswerForCookie = {
+const HEALTHY_FLAG_BINDING: Answer = {
+  status: 200,
+  body: { value: false, reason: "ERROR", errorCode: "FLAG_NOT_FOUND" },
+};
+
+const HEALTHY_AUTH_HOST: Answer = {
   status: 401,
   body: Schema.encodeSync(Unauthenticated)(new Unauthenticated()),
 };
-const UNREACHABLE_AUTH_HOST: AnswerForCookie = {
+const UNREACHABLE_AUTH_HOST: Answer = {
   status: 503,
   body: Schema.encodeSync(SessionUnverified)(new SessionUnverified()),
 };
+
+const NO_ANSWER: Answer = { status: 404, body: null };
+
+const flagAnswerFor = (companyId: string | null, inOrder: Answer[]) =>
+  companyId ? (inOrder.shift() ?? NO_ANSWER) : { status: 400, body: null };
 
 let server: Server | undefined;
 afterEach(async () => {
@@ -35,7 +50,10 @@ afterEach(async () => {
   await new Promise((resolve) => started.close(resolve));
 });
 
-const serveStagingWhere = async (answerForCookie: AnswerForCookie) => {
+const serveStagingWhere = async (
+  answerForCookie: Answer,
+  flagAnswersInOrder: Answer[] = [HEALTHY_FLAG_BINDING],
+) => {
   const listening = createServer((request, response) => {
     const hasAccessToken =
       request.headers["cf-access-client-id"] === ACCESS_CLIENT_ID &&
@@ -44,6 +62,13 @@ const serveStagingWhere = async (answerForCookie: AnswerForCookie) => {
       response.writeHead(403).end();
       return;
     }
+    const reply = ({ status, body, version = VERSION }: Answer) =>
+      response
+        .writeHead(status, {
+          "Content-Type": "application/json",
+          "Taimei-Staging-Version": version,
+        })
+        .end(JSON.stringify(body));
     const url = new URL(request.url ?? "/", "http://staging.test");
     if (url.pathname === "/auth") {
       response
@@ -54,17 +79,18 @@ const serveStagingWhere = async (answerForCookie: AnswerForCookie) => {
         .end();
       return;
     }
+    if (url.pathname.startsWith("/api/testing/feature-flags/")) {
+      reply(
+        flagAnswerFor(url.searchParams.get("companyId"), flagAnswersInOrder),
+      );
+      return;
+    }
     if (url.pathname === "/api/teams") {
-      const answer =
+      reply(
         request.headers.cookie === undefined
           ? HEALTHY_AUTH_HOST
-          : answerForCookie;
-      response
-        .writeHead(answer.status, {
-          "Content-Type": "application/json",
-          "Taimei-Staging-Version": VERSION,
-        })
-        .end(JSON.stringify(answer.body));
+          : answerForCookie,
+      );
       return;
     }
     response.writeHead(404).end();
@@ -100,7 +126,7 @@ const runSmoke = (base: string) =>
     },
   );
 
-it("staging の smoke は、捨ての Cookie つきの /api/teams が auth ホストに届いて 401 Unauthenticated なら通る", async () => {
+it("staging の smoke は、捨ての Cookie つきの /api/teams が auth ホストに届いて 401 Unauthenticated で、観測の route が事業所の評価に FLAG_NOT_FOUND を返すなら通る", async () => {
   const base = await serveStagingWhere(HEALTHY_AUTH_HOST);
 
   const { status, output } = await runSmoke(base);
@@ -123,3 +149,62 @@ it("staging の smoke は、auth ホストに届かず /api/teams が 503 Sessio
     ),
   });
 });
+
+it.each<[string, Answer, RegExp]>([
+  [
+    "観測の route が 200 を返さない",
+    { ...HEALTHY_FLAG_BINDING, status: 500 },
+    /feature flag binding -> 500 .*expected 200 with "errorCode":"FLAG_NOT_FOUND"/,
+  ],
+  [
+    "binding が別の errorCode を返す",
+    {
+      status: 200,
+      body: { value: false, reason: "ERROR", errorCode: "GENERAL" },
+    },
+    /feature flag binding -> 200 .*"errorCode":"GENERAL".*expected 200 with "errorCode":"FLAG_NOT_FOUND"/,
+  ],
+])(
+  "staging の smoke は、%s なら、feature flag の binding が答えていないと出して落ちる",
+  async (_, flagAnswer, message) => {
+    const base = await serveStagingWhere(HEALTHY_AUTH_HOST, [flagAnswer]);
+
+    const { status, output } = await runSmoke(base);
+
+    expect({ status, output }).toEqual({
+      status: 1,
+      output: expect.stringMatching(message),
+    });
+  },
+);
+
+it.each<[string, Answer, Answer, number]>([
+  [
+    "前の version が観測の route を持たず 404 を返しても、新しい version の答えを待って通る",
+    NO_ANSWER,
+    HEALTHY_FLAG_BINDING,
+    0,
+  ],
+  [
+    "前の version が FLAG_NOT_FOUND を返しても、新しい version の binding が答えなければ落ちる",
+    HEALTHY_FLAG_BINDING,
+    { status: 200, body: { value: false, errorCode: "GENERAL" } },
+    1,
+  ],
+])(
+  "staging の smoke は、%s",
+  async (_, previous, current, expected) => {
+    const base = await serveStagingWhere(HEALTHY_AUTH_HOST, [
+      { ...previous, version: "previous-version" },
+      current,
+    ]);
+
+    const { status, output } = await runSmoke(base);
+
+    expect({ status, output }).toEqual({
+      status: expected,
+      output: expect.any(String),
+    });
+  },
+  PROBE_RETRY_TEST_TIMEOUT,
+);
