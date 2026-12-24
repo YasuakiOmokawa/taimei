@@ -1,62 +1,103 @@
 import { spawnSync } from "node:child_process";
+import { Events } from "alchemy";
+import { Match, Schema } from "effect";
 import { parseStage } from "./stages";
 
-const EFFECT_LOG_PREFIX =
-  /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] [A-Z]+ \(#\d+\)(?: [^:]+)?: /;
-const OPERATION_LINE = /^\s*(\[[^\]]+\]\s+(\S+))(?:\s.*)?$/;
-const IN_SYNC_OPERATIONS = new Set(["noop", "unchanged"]);
-const NO_CHANGES = /\bno changes\b/i;
+const decodeLogLine = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ kind: Schema.Literal("event"), data: Events.Event }),
+      Schema.Struct({ kind: Schema.Literals(["log", "output", "run"]) }),
+    ]),
+  ),
+);
 
-const DEFINITION = "infra/alchemy.run.ts";
+type PlannedOperation = { readonly target: string; readonly action: string };
 
-export const differingOperationLines = (output: string): string[] => {
-  const operations = output.split("\n").flatMap((line) => {
-    const match = OPERATION_LINE.exec(line.replace(EFFECT_LOG_PREFIX, ""));
-    return match?.[1] && match[2]
-      ? [{ line: match[1], operation: match[2] }]
-      : [];
-  });
-  if (operations.length === 0 && !NO_CHANGES.test(output)) {
+const plannedOperationsOf: (
+  event: Events.Event,
+) => readonly PlannedOperation[] = Match.type<Events.Event>().pipe(
+  Match.discriminators("type")({
+    "plan.resource.completed": ({ fqn, action, bindings }) => [
+      { target: fqn, action },
+      ...bindings.map((binding) => ({
+        target: `${fqn}/${binding.sid}`,
+        action: binding.action,
+      })),
+    ],
+    "plan.action.completed": ({ fqn, action }) => [{ target: fqn, action }],
+  }),
+  Match.orElse(() => []),
+);
+
+export const differingOperations = (jsonLog: string): string[] => {
+  const events = jsonLog
+    .split("\n")
+    .filter((line) => line.startsWith("{"))
+    .map((line) => decodeLogLine(line))
+    .flatMap((record) => (record.kind === "event" ? [record.data] : []));
+  if (
+    !events.some(
+      (event) => event.type === "plan.phase" && event.phase === "plan-ready",
+    )
+  ) {
     throw new Error(
-      "alchemy の出力に操作の行も no changes も無い (出力の形が変わった)",
+      "alchemy の出力に、plan を終えた event が無い (出力の形が変わった)",
     );
   }
-  return operations
-    .filter(({ operation }) => !IN_SYNC_OPERATIONS.has(operation))
-    .map(({ line }) => line);
+  return events
+    .flatMap(plannedOperationsOf)
+    .filter(({ action }) => action !== "noop")
+    .map(({ target, action }) => `[${target}] ${action}`);
 };
 
 const ALCHEMY_TIMEOUT_MS = 10 * 60 * 1000;
 
-const runAlchemy = (args: readonly string[], stage: string): string => {
+const runAlchemy = (
+  args: readonly string[],
+  { stage, cwd }: { readonly stage: string; readonly cwd: string },
+): string => {
   const result = spawnSync(
     "bunx",
-    ["alchemy", ...args, "--stage", stage, "--no-input"],
+    [
+      "alchemy",
+      ...args,
+      "--stage",
+      stage,
+      "--no-input",
+      "--log-format",
+      "json",
+    ],
     {
+      cwd,
       encoding: "utf8",
       timeout: ALCHEMY_TIMEOUT_MS,
-      env: { ...process.env, NO_COLOR: "1", ALCHEMY_TELEMETRY_DISABLED: "1" },
+      env: { ...process.env, ALCHEMY_TELEMETRY_DISABLED: "1" },
     },
   );
   if (result.error) {
     throw result.error;
   }
-  const output = `${result.stdout}\n${result.stderr}`;
   if (result.status !== 0) {
-    console.error(output);
+    console.error(`${result.stdout}\n${result.stderr}`);
     throw new Error(`alchemy ${args[0]} exited with ${result.status}`);
   }
-  return output;
+  return result.stderr;
 };
 
+export const differencesFrom = (
+  definition: string,
+  target: { readonly stage: string; readonly cwd: string },
+): string[] => [
+  ...differingOperations(runAlchemy(["plan", definition], target)),
+  ...differingOperations(runAlchemy(["drift", "--config", definition], target)),
+];
+
 if (import.meta.main) {
-  const stage = parseStage(process.argv[2] ?? "");
-  const differences = [
-    ...differingOperationLines(runAlchemy(["plan", DEFINITION], stage)),
-    ...differingOperationLines(
-      runAlchemy(["drift", "--config", DEFINITION], stage),
-    ),
-  ];
+  const differences = differencesFrom("infra/alchemy.run.ts", {
+    stage: parseStage(process.argv[2] ?? ""),
+    cwd: process.cwd(),
+  });
   for (const difference of differences) {
     console.error(`DRIFT: ${difference}`);
   }
