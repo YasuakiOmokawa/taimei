@@ -3,6 +3,7 @@
   "files": [
     "../../db/column-values.ts",
     "../../db/ids.ts",
+    "../../src/feature-flag-registry.ts",
     "../../src/spa-contract.ts"
   ]
 }

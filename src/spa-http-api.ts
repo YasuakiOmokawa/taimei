@@ -4,6 +4,7 @@ import {
   Effect,
   ErrorReporter,
   Layer,
+  Logger,
   Match,
   Record,
   Result,
@@ -15,6 +16,8 @@ import {
   HttpApiError,
   type HttpApiGroup,
 } from "effect/http-api";
+import { FEATURE_FLAG_REGISTRY } from "@/src/feature-flag-registry";
+import { type FeatureFlagsEnv, releasedFeatures } from "@/src/feature-flags";
 import { reportError } from "@/src/lib/report-error";
 import {
   runServiceWithoutDb,
@@ -35,6 +38,7 @@ import {
   Authenticated,
   CurrentSession,
   ManagerOnly,
+  type Me,
   type MeGroup,
   type MembersGroup,
   MyLevelsGroup,
@@ -47,21 +51,24 @@ import {
   Unauthenticated,
 } from "@/src/spa-contract";
 
-export type SessionCheck = Result.Result<
-  RequestSession,
-  Unauthenticated | SessionChanged | SessionUnverified
->;
+type SessionFailure = Unauthenticated | SessionChanged | SessionUnverified;
 
-const PerRequestSessionCheck = Context.Reference<SessionCheck>(
-  "taimei/SessionCheck",
-  {
-    defaultValue: () => Result.fail(new Unauthenticated()),
-  },
-);
+export type SessionCheck = Result.Result<RequestSession, SessionFailure>;
+
+type SignedInRequest = {
+  readonly session: RequestSession;
+  readonly env: FeatureFlagsEnv;
+};
+
+const PerRequestSessionCheck = Context.Reference<
+  Result.Result<SignedInRequest, SessionFailure>
+>("taimei/SessionCheck", {
+  defaultValue: () => Result.fail(new Unauthenticated()),
+});
 
 const AuthenticatedLive = Layer.succeed(Authenticated, (httpEffect) =>
   Effect.gen(function* () {
-    const session = yield* Effect.fromResult(yield* PerRequestSessionCheck);
+    const { session } = yield* Effect.fromResult(yield* PerRequestSessionCheck);
     return yield* Effect.provideService(httpEffect, CurrentSession, session);
   }),
 );
@@ -91,13 +98,16 @@ type DecodedHandlers<Group> = {
   >;
 };
 
+const signedInRequest = CurrentSession.use(() => PerRequestSessionCheck).pipe(
+  Effect.flatMap(Effect.fromResult),
+  Effect.orDie,
+);
+
 const runServiceForCurrentSession = <A, E extends TeamFailure>(
   run: (session: RequestSession) => Promise<Result.Result<A, E>>,
 ) =>
-  CurrentSession.use(() => PerRequestSessionCheck).pipe(
-    Effect.flatMap(Effect.fromResult),
-    Effect.orDie,
-    Effect.flatMap((session) => Effect.promise(() => run(session))),
+  signedInRequest.pipe(
+    Effect.flatMap(({ session }) => Effect.promise(() => run(session))),
     Effect.flatMap(Effect.fromResult),
     Effect.catchIf(
       (failure): failure is Extract<E, UnexpectedFailure> =>
@@ -188,11 +198,20 @@ const handlers: {
 } = {
   me: {
     get: () =>
-      CurrentSession.useSync((session) => ({
-        userId: session.userId,
-        name: session.userName,
-        canManage: isManager(session.role),
-      })),
+      Effect.gen(function* () {
+        const { session, env } = yield* signedInRequest;
+        const released = yield* releasedFeatures(
+          FEATURE_FLAG_REGISTRY,
+          env,
+          session.companyId,
+        );
+        return {
+          userId: session.userId,
+          name: session.userName,
+          canManage: isManager(session.role),
+          releasedFeatures: released,
+        } satisfies Required<Me>;
+      }),
   },
   teams: handledBy(TeamsGroup, runTeamReads, {
     list: (reads) => reads.listTeams.pipe(Effect.map((teams) => ({ teams }))),
@@ -275,6 +294,7 @@ export const SpaApiLive = HttpApiBuilder.layer(SpaApi).pipe(
   ]),
   Layer.provide([AuthenticatedLive, ManagerOnlyLive]),
   Layer.provide(ErrorReporter.layer([unexpectedFailureReporter])),
+  Layer.provide(Logger.layer([Logger.withLeveledConsole(Logger.formatJson)])),
   Layer.provide(HttpServer.layerServices),
 );
 
@@ -283,8 +303,9 @@ const webHandlerOf = (live: typeof SpaApiLive) =>
 
 export const spaApiResponder = (live = SpaApiLive) => {
   let respond: ReturnType<typeof webHandlerOf> | undefined;
-  return (request: Request, check: SessionCheck) => {
+  return (request: Request, check: SessionCheck, env: FeatureFlagsEnv) => {
     respond ??= webHandlerOf(live);
-    return respond(request, Context.make(PerRequestSessionCheck, check));
+    const signedIn = Result.map(check, (session) => ({ session, env }));
+    return respond(request, Context.make(PerRequestSessionCheck, signedIn));
   };
 };

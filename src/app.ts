@@ -158,7 +158,7 @@ export const createApp = (sessionOf: SessionOf) => {
           c.env.CF_VERSION_METADATA.id,
           (companyId) => companyTeamListOf(c.env, companyId),
         );
-        const response = await respondSpaApi(c.req.raw, check);
+        const response = await respondSpaApi(c.req.raw, check, c.env);
         if (mark !== undefined) {
           response.headers.set(SESSION_HEADER, mark);
         }

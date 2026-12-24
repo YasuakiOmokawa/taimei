@@ -48,6 +48,7 @@ import {
 } from "@/src/spa-contract";
 import { createApp, type Env } from "../app";
 import { SessionVerdict } from "../auth";
+import { testEnv } from "./test-env";
 
 const COMPANY_APP_A = fixtureCompanyId("app_a");
 const COMPANY_APP_B = fixtureCompanyId("app_b");
@@ -95,21 +96,18 @@ const signedInWithMembers = (
 
 let cacheNames: string[];
 let cacheStores: Map<string, TeamListStore>;
-const baseEnv = (): Env => ({
-  AUTH: { fetch: vi.fn<typeof fetch>() },
-  AUTH_URL,
-  HYPERDRIVE: { connectionString: "unused" },
-  CF_VERSION_METADATA: { id: "v1" },
-  FLAGS: { getBooleanDetails: vi.fn() },
-  COMPANY_TEAM_LIST: {
-    getByName: (name) => {
-      cacheNames.push(name);
-      const store = cacheStores.get(name) ?? emptyTeamListStore();
-      cacheStores.set(name, store);
-      return store;
+const baseEnv = () =>
+  testEnv({
+    AUTH_URL,
+    COMPANY_TEAM_LIST: {
+      getByName: (name) => {
+        cacheNames.push(name);
+        const store = cacheStores.get(name) ?? emptyTeamListStore();
+        cacheStores.set(name, store);
+        return store;
+      },
     },
-  },
-});
+  });
 
 const requestApp = (
   url: string,
@@ -1709,7 +1707,7 @@ describe("GET /api/me", () => {
     ["ADMIN", true],
     ["MEMBER", false],
   ] as const)(
-    "role %s の canManage は %s で、user id・名前・canManage だけを返す",
+    "role %s の canManage は %s で、user id・名前・canManage・公開中の機能だけを返す",
     async (role, canManage) => {
       const response = await get("/api/me", signedInAs(role));
 
@@ -1718,9 +1716,19 @@ describe("GET /api/me", () => {
         userId: "u_1",
         name: "山田 花子",
         canManage,
+        releasedFeatures: expect.any(Object),
       });
     },
   );
+
+  it("本番の registry が空の間は、releasedFeatures に {} を返し、binding を呼ばない", async () => {
+    const env = baseEnv();
+
+    const response = await get("/api/me", signedIn(), COOKIE, env);
+
+    expect(await response.json()).toHaveProperty("releasedFeatures", {});
+    expect(env.FLAGS.getBooleanDetails).not.toHaveBeenCalled();
+  });
 });
 
 describe("CSRF と CORS", () => {

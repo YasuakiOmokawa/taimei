@@ -13,9 +13,9 @@ import { build, type Rollup } from "vite";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { SESSION_HEADER } from "../../../../src/spa-contract";
 import { SpaHttpClient } from "../../shared/spa-http-client";
+import { CONTRACT_MODULES } from "../contract-modules";
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "../../..");
-const REPO_ROOT = path.resolve(WEB_ROOT, "..");
 const ORIGIN = "https://app.example.com";
 
 const ME_PATH = "/api/me";
@@ -38,11 +38,6 @@ const markedAs = (mark: string) => ({ headers: { [SESSION_HEADER]: mark } });
 
 const REACT_PACKAGE_PATH =
   /\/node_modules\/(react|react-dom|@tanstack\/react-router|@effect\/atom-react|lucide-react|@radix-ui\/react-slot)\//;
-const CONTRACT_MODULES = [
-  "src/spa-contract.ts",
-  "db/ids.ts",
-  "db/column-values.ts",
-].map((file) => path.join(REPO_ROOT, file));
 const SERVER_ONLY_PACKAGE_PATH =
   /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client(?:-non-production)?)\//;
 const SECRET_NAMES = [
@@ -336,7 +331,7 @@ describe("SPA の build の成果物", () => {
     expect(moduleIds.filter((id) => REACT_PACKAGE_PATH.test(id))).toEqual([]);
   });
 
-  it("AC-012 web の外の module は契約の 3 file だけで、server だけが使う package の module と秘密の名前を入れない", () => {
+  it("AC-012 web の外の module は契約と、契約が使う値の file だけで、server だけが使う package の module と秘密の名前を入れない", () => {
     expect(moduleIds.length).toBeGreaterThan(0);
     expect({
       outsideWeb: moduleIds
@@ -352,7 +347,7 @@ describe("SPA の build の成果物", () => {
         emittedTexts.some((emitted) => emitted.includes(name)),
       ),
     }).toEqual({
-      outsideWeb: [...CONTRACT_MODULES].sort(),
+      outsideWeb: CONTRACT_MODULES,
       serverOnly: [],
       secrets: [],
     });

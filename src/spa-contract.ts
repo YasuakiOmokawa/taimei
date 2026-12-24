@@ -1,5 +1,5 @@
 import type { Role } from "@taimei-code/auth-client/consumer-api";
-import { Context, Schema } from "effect";
+import { Context, Record, Schema } from "effect";
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -8,6 +8,7 @@ import {
 } from "effect/http-api";
 import { LEVELS } from "../db/column-values";
 import { SkillId, TeamId } from "../db/ids";
+import { FEATURE_FLAG_REGISTRY } from "./feature-flag-registry";
 
 export const SESSION_HEADER = "x-taimei-session";
 
@@ -119,10 +120,15 @@ export const LevelEntry = Schema.Struct({
 } satisfies Record<keyof typeof SkillLevel.fields, Schema.Top>);
 export type LevelEntry = typeof LevelEntry.Type;
 
+const ReleasedFeatures = Schema.Struct(
+  Record.map(FEATURE_FLAG_REGISTRY, () => Schema.optionalKey(Schema.Boolean)),
+);
+
 export const Me = Schema.Struct({
   userId: Schema.String,
   name: Schema.String,
   canManage: Schema.Boolean,
+  releasedFeatures: Schema.optionalKey(ReleasedFeatures),
 });
 export type Me = typeof Me.Type;
 

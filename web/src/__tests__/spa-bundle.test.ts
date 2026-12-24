@@ -1,14 +1,9 @@
 import path from "node:path";
 import { build, type Rollup } from "vite";
 import { expect, it } from "vitest";
+import { CONTRACT_MODULES } from "./contract-modules";
 
 const webRoot = path.resolve(import.meta.dirname, "../..");
-const repoRoot = path.resolve(webRoot, "..");
-const CONTRACT_MODULES = [
-  "src/spa-contract.ts",
-  "db/ids.ts",
-  "db/column-values.ts",
-].map((file) => path.join(repoRoot, file));
 const SERVER_ONLY_PACKAGE_PATH =
   /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client(?:-non-production)?)\//;
 const SECRET_NAMES = [
@@ -47,7 +42,7 @@ it("SPA の成果物に web の外の module は契約だけで、サーバー�
           !id.startsWith(`${webRoot}/`),
       )
       .sort(),
-  ).toEqual([...CONTRACT_MODULES].sort());
+  ).toEqual(CONTRACT_MODULES);
   expect(moduleIds.filter((id) => SERVER_ONLY_PACKAGE_PATH.test(id))).toEqual(
     [],
   );

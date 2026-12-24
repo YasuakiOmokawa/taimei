@@ -16,6 +16,7 @@ import {
   SpaApiLive,
   spaApiResponder,
 } from "@/src/spa-http-api";
+import { testEnv } from "./test-env";
 
 const unreached = () => Effect.die("型だけを見る");
 const managementHandlers = {
@@ -70,6 +71,7 @@ it("web handler は作った時には組まず、最初の要求で 1 回組み�
     respond(
       new Request("http://app.example/api/me"),
       Result.fail(new Unauthenticated()),
+      testEnv(),
     );
 
   const beforeRequest = builds;
@@ -82,8 +84,10 @@ it("web handler は作った時には組まず、最初の要求で 1 回組み�
 
 it("1 つの web handler は、要求ごとに渡した session の検査で答える (middleware の要求は layer を組む時にしか満たせないので、要求ごとの値は Reference で渡す)", async () => {
   const respond = spaApiResponder();
-  const statusWith = async (check: SessionCheck) =>
-    (await respond(new Request("http://app.example/api/me"), check)).status;
+  const statusWith = async (check: SessionCheck) => {
+    const request = new Request("http://app.example/api/me");
+    return (await respond(request, check, testEnv())).status;
+  };
 
   expect([
     await statusWith(Result.fail(new Unauthenticated())),
