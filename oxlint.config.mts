@@ -174,6 +174,15 @@ const WEB_STORAGE_PROPERTIES = [
   { object: "self", property: "caches" },
 ];
 
+const FEATURE_FLAG_METHODS = ["Boolean", "String", "Number", "Object"].flatMap(
+  (type) =>
+    ["Value", "Details"].map((answer) => ({
+      property: `get${type}${answer}`,
+      message:
+        "フィーチャーフラグの binding の method を呼ぶのは src/feature-flags.ts と testing/feature-flags.ts だけ。ほかの file は src/feature-flags.ts の releasedFeatures を呼ぶ (失敗を未公開に倒す所を 1 つにする)",
+    })),
+);
+
 const NON_WEB = { files: ["**"], excludeFiles: ["web/**"] };
 
 const SOURCE_DIRECTORIES_OUTSIDE_WEB = [
@@ -351,6 +360,18 @@ export default defineConfig({
       files: ["src/**", "testing/**"],
       excludeFiles: ["**/__tests__/**", "src/feature-flags.ts"],
       rules: { "taimei/feature-flags-binding-only-in-feature-flags": "error" },
+    },
+    {
+      ...NON_WEB,
+      excludeFiles: [
+        ...NON_WEB.excludeFiles,
+        "**/__tests__/**",
+        "src/feature-flags.ts",
+        "testing/feature-flags.ts",
+      ],
+      rules: {
+        "no-restricted-properties": ["error", ...FEATURE_FLAG_METHODS],
+      },
     },
     {
       files: ["web/src/shared/ui/**"],
