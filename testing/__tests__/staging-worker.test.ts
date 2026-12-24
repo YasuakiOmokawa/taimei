@@ -2,6 +2,7 @@ import type { ExecutionContext } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { membershipAnsweringHost } from "@/src/__tests__/fake-auth-host";
 import { testEnv } from "@/src/__tests__/test-env";
+import { bindingAnswering } from "@/src/__tests__/test-feature-flag-registry";
 import type { Env } from "@/src/app";
 import { checkMembershipsOf } from "@/src/auth";
 import { TEST_DATABASE_URL } from "@/src/services/__tests__/db/global-setup";
@@ -103,6 +104,29 @@ it("印の表がある DB では、受けた env をそのまま本番以外の�
   expect(response.status).toBe(302);
   const [, passedEnv] = passed.mock.calls[0];
   expect(passedEnv).toBe(env);
+});
+
+it("staging の入口の観測の route は、x-taimei-testing-released があっても env の binding の答えを返す", async () => {
+  await markDatabase();
+  const { staging } = await loadEntries();
+  const answer = { value: false, reason: "DEFAULT" };
+  const { env: flags, getBooleanDetails } = bindingAnswering(
+    async () => answer,
+  );
+  const { ctx, settled } = collectingContext();
+
+  const response = await staging.default.fetch(
+    new Request(
+      `${ORIGIN}/api/testing/feature-flags/pilot_page?companyId=${COMPANY}`,
+      { headers: { "x-taimei-testing-released": "pilot_page" } },
+    ),
+    { ...stagingEnv(), ...flags },
+    ctx,
+  );
+  await settled();
+
+  expect(await response.json()).toEqual(answer);
+  expect(getBooleanDetails).toHaveBeenCalledOnce();
 });
 
 it("印の表が無くて失敗した次の要求で、もう一度確かめ、表を作った後なら応答する", async () => {

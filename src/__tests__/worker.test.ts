@@ -7,6 +7,7 @@ import { db } from "@/db/drizzle/client";
 import { currentPool } from "@/db/drizzle/pool";
 import { TeamId } from "@/db/ids";
 import { testEnv } from "@/src/__tests__/test-env";
+import { bindingAnswering } from "@/src/__tests__/test-feature-flag-registry";
 import { purgeDeparted } from "@/src/lib/purge-departed";
 import { reportError } from "@/src/lib/report-error";
 import { COMPANY_A, fixtureCompanyId } from "@/src/services/__tests__/db/seed";
@@ -18,11 +19,15 @@ import worker, {
   handler,
   sentryOptions,
 } from "../worker";
-import { failingWith } from "./fake-auth-host";
+import { failingWith, sessionAnswerOf, signedInHost } from "./fake-auth-host";
 
 const COMPANY_X = fixtureCompanyId("x");
 
 vi.mock("@/src/lib/purge-departed", () => ({ purgeDeparted: vi.fn() }));
+vi.mock("../feature-flag-registry", async () => ({
+  FEATURE_FLAG_REGISTRY: (await import("./test-feature-flag-registry"))
+    .TEST_FLAG_REGISTRY,
+}));
 
 const sentry = vi.hoisted(() => ({
   withSentry: vi.fn((_options: unknown, wrapped: unknown) => wrapped),
@@ -156,6 +161,48 @@ it("Worker の fetch は要求の Cookie header を taimei-auth の binding へ�
     }),
   );
   expect(waited).toHaveLength(1);
+});
+
+it("本番の入口は、本番以外の入口の観測の route に 404 を返し、binding を呼ばない", async () => {
+  const { env: flags, getBooleanDetails } = bindingAnswering(async () => ({
+    value: true,
+  }));
+
+  const response = await handler.fetch(
+    new Request(
+      `http://app.example/api/testing/feature-flags/pilot_page?companyId=${COMPANY_A}`,
+    ),
+    { ...envWithBinding(), ...flags },
+    collectingContext().ctx,
+  );
+
+  expect(response.status).toBe(404);
+  expect(getBooleanDetails).not.toHaveBeenCalled();
+});
+
+it("本番の入口は、x-taimei-testing-released を持つ GET /api/me にも、binding が答える公開中の機能を返す", async () => {
+  const { env: flags } = bindingAnswering(async (flag) => ({
+    value: flag === "example",
+  }));
+
+  const response = await handler.fetch(
+    new Request("http://app.example/api/me", {
+      headers: {
+        Cookie: "session=opaque",
+        "x-taimei-testing-released": "pilot_page",
+      },
+    }),
+    {
+      ...envWithBinding(signedInHost(sessionAnswerOf(COMPANY_A))),
+      ...flags,
+    },
+    collectingContext().ctx,
+  );
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    releasedFeatures: { example: true, pilot_page: false },
+  });
 });
 
 it("定期処理は purgeDeparted の結果を 1 回 console.info に出す", async () => {
