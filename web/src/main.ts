@@ -5,7 +5,10 @@ import { type RuntimeForPath, runtimeForPath } from "./app/runtime-for-path";
 import { CRASH_MESSAGE, CRASH_STYLE } from "./shared/crash-message";
 
 const startRuntime: Record<RuntimeForPath, () => Promise<unknown>> = {
-  FoldkitPublic: () => import("../foldkit/app/public/entry"),
+  FoldkitPublic: () =>
+    import("./app/public/entry").then(
+      ({ startedUntilFailure }) => startedUntilFailure,
+    ),
   FoldkitDashboard: () => import("../foldkit/app/dashboard/entry"),
 };
 

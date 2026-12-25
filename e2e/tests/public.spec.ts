@@ -231,3 +231,51 @@ test("/ を開いても API を呼ばない", async ({ page }) => {
 
   expect(apiRequests).toEqual([]);
 });
+
+test("/ の操作の途中で落ちると、再読み込みを促す文言を出し、失敗を console の error に残す", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.scrollTo = () => {
+      throw new Error("scroll できない");
+    };
+  });
+  await page.goto("/");
+  await waitUntilScriptReplacedPrerenderedRoot(page);
+
+  await page.getByRole("link", { name: "myservicelogo", exact: true }).click();
+
+  await expect(page.getByRole("alert")).toHaveText(
+    "画面を表示できませんでした。再読み込みしてください",
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
+  expect(errorsNotVisibleOnScreen).toEqual([
+    expect.stringContaining("failed in command"),
+  ]);
+  errorsNotVisibleOnScreen = [];
+});
+
+for (const { path, remaining } of [
+  { path: "/", remaining: "心安らかな" },
+  {
+    path: "/no-such-page",
+    remaining: "画面を表示できませんでした。再読み込みしてください",
+  },
+]) {
+  test(`${path} の起動の途中で落ちると、白い画面にせず「${remaining}」を見せ、error を browser に出す`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      history.replaceState = () => {
+        throw new Error("replaceState できない");
+      };
+    });
+    await page.goto(path);
+
+    await expect
+      .poll(() => errorsNotVisibleOnScreen)
+      .toEqual([expect.stringContaining("replaceState できない")]);
+    await expect(page.getByText(remaining)).toBeVisible();
+    errorsNotVisibleOnScreen = [];
+  });
+}

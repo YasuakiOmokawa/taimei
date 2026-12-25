@@ -16,7 +16,7 @@ const mountInEmptiedRoot = Layer.unwrap(
   }),
 );
 
-void Effect.runPromise(
+export const startedUntilFailure = Effect.runPromise(
   Layer.launch(
     mountInEmptiedRoot.pipe(
       Layer.tap(() =>
