@@ -405,6 +405,9 @@ export default defineConfig({
         "no-restricted-imports": noRestrictedImportsOf(
           WEB_SRC_RESTRICTED_IMPORTS,
         ),
+        "taimei/effect-ui-update-is-handler-record": "error",
+        "taimei/no-error-in-command-service": "error",
+        "taimei/effect-ui-handler-returns-step": "error",
       },
     },
     ...restrictedImportOverridesOf(WEB_SRC_RESTRICTED_IMPORTS),
