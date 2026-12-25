@@ -30,14 +30,7 @@ const OUTSIDE_WEB_PATHS = [
   "scripts/probe.ts",
 ];
 
-const NEW_TREE_PATHS = ["web/src/probe.ts", "web/src/__tests__/probe.ts"];
-
-const OLD_TREE_PATHS = [
-  "web/foldkit/probe.ts",
-  "web/foldkit/__tests__/probe.ts",
-];
-
-const WEB_PATHS = [...NEW_TREE_PATHS, ...OLD_TREE_PATHS];
+const WEB_PATHS = ["web/src/probe.ts", "web/src/__tests__/probe.ts"];
 
 const NON_WEB_PATHS = [...OUTSIDE_WEB_PATHS, "db/probe.ts"];
 
@@ -127,28 +120,6 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     violatingLines: [3, 5, 7, 9, 10, 12],
     flaggedPaths: ALL_PATHS,
     exemptPaths: [],
-  },
-  {
-    name: "Foldkit の画面の規則に当たる書き方 (module の let と、server で使えない global)",
-    code: "foldkit(",
-    remedy: "Model",
-    source: lines(
-      "export let counter = 0;",
-      "export const here = () => window.location.href;",
-    ),
-    violatingLines: [1],
-    flaggedPaths: [
-      "web/foldkit/probe.ts",
-      "web/foldkit/dashboard/pages/Probe.ts",
-    ],
-    exemptPaths: [
-      "web/src/probe.ts",
-      "web/foldkit/probe.test.ts",
-      "src/probe.ts",
-      "src/server/probe.ts",
-      "scripts/prerender.ts",
-      "src/app/probe/entry.ts",
-    ],
   },
   {
     name: "id の brand を as で作る",
@@ -492,7 +463,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
   {
     name: "web/src/ で Foldkit の package を import する",
     code: "eslint(no-restricted-imports)",
-    remedy: "web/foldkit/",
+    remedy: "effect/ui で書く",
     source: lines(
       'import { Command } from "foldkit";',
       'import type { Html } from "foldkit/html";',
@@ -501,48 +472,12 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1, 2, 3],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/main.ts",
       "web/src/shared/spa-http-client.ts",
       "web/prerender.ts",
     ],
-    exemptPaths: OLD_TREE_PATHS,
-  },
-  {
-    name: "web/src/ で凍結した旧い画面を import する",
-    code: "eslint(no-restricted-imports)",
-    remedy: "凍結した旧い画面",
-    source: lines(
-      'import { view } from "../foldkit/app/public/main";',
-      'export const lazy = () => import("../foldkit/app/public/entry");',
-      'import type { Model } from "../../foldkit/app/public/main";',
-      'import { brandView } from "@/web/foldkit/shared/ui/brand-view";',
-      'import { besidePrerender } from "./foldkit/prerender";',
-      'import { applicationForPath } from "./app/application-for-path";',
-    ),
-    violatingLines: [1, 2, 3, 4, 5],
-    flaggedPaths: [
-      ...NEW_TREE_PATHS,
-      "web/src/main.ts",
-      "web/src/shared/spa-http-client.ts",
-      "web/prerender.ts",
-    ],
-    exemptPaths: OLD_TREE_PATHS,
-  },
-  {
-    name: "web/foldkit/ で effect/ui を import する",
-    code: "eslint(no-restricted-imports)",
-    remedy: "web/src/ に書く",
-    source: lines(
-      'import { Command } from "effect/ui";',
-      'import { Html } from "effect/ui/html";',
-      'import type { View } from "effect/ui";',
-      'export const lazy = () => import("effect/ui/kit");',
-      'import { Schema } from "effect";',
-    ),
-    violatingLines: [1, 2, 3, 4],
-    flaggedPaths: OLD_TREE_PATHS,
-    exemptPaths: NEW_TREE_PATHS,
+    exemptPaths: NON_WEB_PATHS,
   },
   {
     name: "effect/ui の入口の下の file を直に import する",
@@ -561,7 +496,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1, 2, 3, 4, 5, 6],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/app/public/entry.ts",
       "web/src/app/public/route.ts",
       "web/src/shared/ui/button-view.ts",
@@ -657,7 +592,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/main.ts",
       "web/src/app/public/main.ts",
       "web/src/app/started-in-root.ts",
@@ -675,7 +610,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/main.ts",
       "web/src/app/public/entry.ts",
       "web/prerender.ts",
@@ -691,7 +626,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       'import { Html } from "effect/ui/html";',
     ),
     violatingLines: [1],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/app/public/entry.ts"],
+    flaggedPaths: [...WEB_PATHS, "web/src/app/public/entry.ts"],
     exemptPaths: ["web/prerender.ts"],
   },
   {
@@ -704,7 +639,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/app/public/entry.ts",
       "web/prerender.ts",
     ],
@@ -725,7 +660,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1, 2, 3, 4, 5, 6],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/app/dashboard/entry.ts",
       "web/src/app/dashboard/route.ts",
     ],
@@ -741,7 +676,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     ),
     violatingLines: [1],
     flaggedPaths: [
-      ...NEW_TREE_PATHS,
+      ...WEB_PATHS,
       "web/src/app/public/main.ts",
       "web/src/privacy/pages/Privacy.ts",
     ],
@@ -758,7 +693,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       'import { Dialog } from "effect/ui/kit";',
     ),
     violatingLines: [1, 2, 3],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/privacy/pages/Privacy.ts"],
+    flaggedPaths: [...WEB_PATHS, "web/src/privacy/pages/Privacy.ts"],
     exemptPaths: ["web/src/shared/ui/button-view.ts"],
   },
   {
@@ -776,12 +711,10 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "web/src/main.ts",
       "web/src/app/public/main.ts",
       "web/src/app/public/entry.ts",
-      "web/foldkit/app/public/entry.ts",
     ],
     exemptPaths: [
       "web/src/app/started-in-root.ts",
       "web/prerender.ts",
-      "web/foldkit/prerender.ts",
       "web/src/__tests__/probe.ts",
     ],
   },
@@ -800,8 +733,8 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "export const command = SaveTodo.make({ update });",
     ),
     violatingLines: [1, 2, 3, 4, 5],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/app/public/main.ts"],
-    exemptPaths: OLD_TREE_PATHS,
+    flaggedPaths: [...WEB_PATHS, "web/src/app/public/main.ts"],
+    exemptPaths: NON_WEB_PATHS,
   },
   {
     name: "effect/ui の Command.Service に error を書く",
@@ -814,8 +747,8 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       'export const read = Command.make("d", { error: 1 }, () => Effect.void);',
     ),
     violatingLines: [1, 2],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/dashboard/mutation.ts"],
-    exemptPaths: OLD_TREE_PATHS,
+    flaggedPaths: [...WEB_PATHS, "web/src/dashboard/mutation.ts"],
+    exemptPaths: NON_WEB_PATHS,
   },
   {
     name: "値を script か HTML として解釈させる属性と property を書く",
@@ -838,8 +771,8 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "export const byVariable = h.a.attrs({ [onlineKey]: input });",
     ),
     violatingLines: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/shared/ui/button-view.ts"],
-    exemptPaths: OLD_TREE_PATHS,
+    flaggedPaths: [...WEB_PATHS, "web/src/shared/ui/button-view.ts"],
+    exemptPaths: NON_WEB_PATHS,
   },
   {
     name: "effect/ui の update の handler が、step でない Model を返す",
@@ -864,8 +797,8 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "export const command = Save.make({ update: { Reset: () => ({ count: 0 }) } });",
     ),
     violatingLines: [2, 3, 4, 5, 6, 7, 8],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/privacy/pages/Privacy.ts"],
-    exemptPaths: OLD_TREE_PATHS,
+    flaggedPaths: [...WEB_PATHS, "web/src/privacy/pages/Privacy.ts"],
+    exemptPaths: NON_WEB_PATHS,
   },
   {
     name: "document を離れる書き方をする",
@@ -896,7 +829,6 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     exemptPaths: [
       "web/src/app/dashboard/entry.ts",
       "web/src/__tests__/probe.ts",
-      "web/foldkit/probe.ts",
     ],
   },
   {

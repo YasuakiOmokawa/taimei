@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Effect, Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -222,5 +224,22 @@ describe("#678 プライバシーポリシーの page と application public", (
     );
 
     expect(shown).toEqual({ text: "Not Found", title: "Taimei" });
+  });
+});
+
+describe("#677 package.json", () => {
+  const manifest = JSON.parse(
+    readFileSync(
+      path.resolve(import.meta.dirname, "../../../../package.json"),
+      "utf8",
+    ),
+  );
+
+  it("AC-007 lucide は 0.482.0 に固定されている", () => {
+    expect(manifest.dependencies.lucide).toBe("0.482.0");
+  });
+
+  it("AC-008 package.json に workspaces が無い", () => {
+    expect(manifest).not.toHaveProperty("workspaces");
   });
 });

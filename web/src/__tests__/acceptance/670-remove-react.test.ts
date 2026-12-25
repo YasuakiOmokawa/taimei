@@ -124,9 +124,9 @@ describe("#670 React の code", () => {
   });
 
   it("AC-014 web/src に、自分のレベルの entry の形を TeamDetail の levels から Omit で書き写した型が無い", () => {
-    expect(
-      gitGrepLines(`Omit<TeamDetail\\["levels"\\]`, "web/src", "web/foldkit"),
-    ).toEqual([]);
+    expect(gitGrepLines(`Omit<TeamDetail\\["levels"\\]`, "web/src")).toEqual(
+      [],
+    );
   });
 });
 

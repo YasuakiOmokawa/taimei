@@ -55,7 +55,6 @@ const SKIPPED_IN_COPY = new Set(["node_modules"]);
 const SKIPPED_IN_DIR_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 const ACCEPTANCE_DIRS = [
   "web/src/__tests__/acceptance",
-  "web/foldkit/__tests__/acceptance",
   "src/__tests__/acceptance",
 ];
 
@@ -143,9 +142,9 @@ describe("#711 10-4 dashboard の route と先読みの検査の対象", () => {
       const copy = repoCopy();
       replaceIn(
         copy,
-        "web/foldkit/app/dashboard/route.ts",
-        "Members: {},",
-        "Members: {},\n  AcceptanceExtra: {},",
+        "web/src/app/dashboard/route.ts",
+        'Members: Route.make("/members"),',
+        'Members: Route.make("/members"),\n  AcceptanceExtra: Route.make("/acceptance-extra"),',
       );
 
       const result = typecheckIn(copy);

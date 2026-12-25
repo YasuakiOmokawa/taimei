@@ -105,12 +105,6 @@ const SPA_CLIENT_NAME = "client";
 
 const SPA_CLIENT_ACCESSOR = "SpaHttpClient.use";
 
-const APPLICATION_STARTS = new Set(
-  ["embed", "hydrate", "makeApplication", "makeElement", "run"].map(
-    (name) => `Runtime.${name}`,
-  ),
-);
-
 const isFunctionNode = (node: AstNode) =>
   node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression";
 
@@ -311,114 +305,8 @@ const noTimerInWeb = {
   }),
 };
 
-const APPLICATION_START_MESSAGE =
-  "は web/foldkit/app/start-application.ts の startApplication だけが呼ぶ (resources の渡し忘れを型で止めるため)";
-
-const RUNTIME_ALIAS_MESSAGE =
-  "Foldkit の Runtime は別名や namespace で import しない (application を起動する関数を startApplication の外で呼ぶ code を lint が見つけられなくなる)";
-
-const RUNTIME_SOURCES: ReadonlySet<unknown> = new Set([
-  "foldkit",
-  "foldkit/runtime",
-]);
-
 const isTypeOnlyImport = (specifier: AstNode) =>
   specifier.importKind === "type" || specifier.parent?.importKind === "type";
-
-const sourceOf = (specifier: AstNode) => specifier.parent?.source?.value;
-
-const importsApplicationStart = (specifier: AstNode) =>
-  sourceOf(specifier) === "foldkit/runtime" &&
-  APPLICATION_STARTS.has(`Runtime.${specifier.imported?.name}`);
-
-const aliasesRuntime = (specifier: AstNode) =>
-  sourceOf(specifier) === "foldkit" &&
-  specifier.imported?.name === "Runtime" &&
-  specifier.local?.name !== "Runtime" &&
-  !isTypeOnlyImport(specifier);
-
-const noDirectApplicationStart = {
-  create: (context: RuleContext): Visitors => ({
-    MemberExpression: (node) => {
-      const path = memberPathOf(node);
-      if (APPLICATION_STARTS.has(path)) {
-        context.report({
-          node,
-          message: `${path} ${APPLICATION_START_MESSAGE}`,
-        });
-      }
-    },
-    ImportSpecifier: (node) => {
-      if (importsApplicationStart(node)) {
-        context.report({
-          node,
-          message: `${node.imported?.name} ${APPLICATION_START_MESSAGE}`,
-        });
-      }
-      if (aliasesRuntime(node)) {
-        context.report({ node, message: RUNTIME_ALIAS_MESSAGE });
-      }
-    },
-    ImportNamespaceSpecifier: (node) => {
-      if (RUNTIME_SOURCES.has(sourceOf(node)) && !isTypeOnlyImport(node)) {
-        context.report({ node, message: RUNTIME_ALIAS_MESSAGE });
-      }
-    },
-  }),
-};
-
-const MUTATION_MODULE = /(^|\/)mutation$/;
-
-const STARTS_WITH_UPPERCASE = /^[A-Z]/;
-
-const MUTATION_START_MESSAGE =
-  "更新の Command を作るのは web/foldkit/dashboard/mutation.ts の submit だけ。application は Mutation の submit で更新を始める (送信中の二度目を submit が捨てる)";
-
-const MUTATION_NAMESPACE_MESSAGE =
-  "更新の module は import * as Mutation で読み、別名・分割代入・名前の import で取り出さない (取り出した Command の呼び出しを lint が見つけられなくなる)";
-
-const importsMutationModule = (specifier: AstNode) => {
-  const source = sourceOf(specifier);
-  return typeof source === "string" && MUTATION_MODULE.test(source);
-};
-
-const mutationStartOnlyThroughSubmit = {
-  create: (context: RuleContext): Visitors => {
-    const namespaces = new Set<string>();
-    return {
-      ImportNamespaceSpecifier: (node) => {
-        if (importsMutationModule(node)) {
-          namespaces.add(node.local?.name ?? "");
-        }
-      },
-      ImportSpecifier: (node) => {
-        if (importsMutationModule(node) && !isTypeOnlyImport(node)) {
-          context.report({ node, message: MUTATION_NAMESPACE_MESSAGE });
-        }
-      },
-      VariableDeclarator: (node) => {
-        if (
-          node.init?.type === "Identifier" &&
-          namespaces.has(node.init.name ?? "")
-        ) {
-          context.report({ node, message: MUTATION_NAMESPACE_MESSAGE });
-        }
-      },
-      CallExpression: (node) => {
-        const [namespace, member, ...rest] = memberPathOf(node.callee).split(
-          ".",
-        );
-        if (
-          rest.length === 0 &&
-          namespaces.has(namespace ?? "") &&
-          STARTS_WITH_UPPERCASE.test(member ?? "")
-        ) {
-          context.report({ node, message: MUTATION_START_MESSAGE });
-        }
-      },
-    };
-  },
-};
 
 const LEAVING_DOCUMENT_MESSAGE =
   "document を離れる書き方 (location.assign・replace・reload、location とその property への代入) は web/src/shared/leave-spa.ts だけが書く。application はその口を Command の中で呼ぶ";
@@ -444,41 +332,6 @@ const leaveSpaOnlyInLeaveSpa = {
       },
       AssignmentExpression: (node) => {
         if (LOCATION_OR_ITS_PROPERTY.test(memberPathOf(node.left))) {
-          report(node);
-        }
-      },
-    };
-  },
-};
-
-const noFoldkitNavigationLoad = {
-  create: (context: RuleContext): Visitors => {
-    const report = (node: AstNode) =>
-      context.report({
-        node,
-        message:
-          "foldkit/navigation の load は使わない。document を離れるのは web/src/shared/leave-spa.ts の口だけ",
-      });
-    return {
-      MemberExpression: (node) => {
-        if (endsWithMemberPath(memberPathOf(node), "Navigation.load")) {
-          report(node);
-        }
-      },
-      ImportSpecifier: (node) => {
-        if (
-          sourceOf(node) === "foldkit/navigation" &&
-          node.imported?.name === "load" &&
-          !isTypeOnlyImport(node)
-        ) {
-          report(node);
-        }
-      },
-      ImportNamespaceSpecifier: (node) => {
-        if (
-          sourceOf(node) === "foldkit/navigation" &&
-          !isTypeOnlyImport(node)
-        ) {
           report(node);
         }
       },
@@ -514,13 +367,6 @@ const leaveSpaImportOnlyInApp = {
   }),
 };
 
-const importsFoldkit = (program: AstNode) =>
-  (program.body ?? []).some(
-    (statement) =>
-      isValueImportDeclaration(statement) &&
-      /^(foldkit|@foldkit\/)/.test(String(statement.source?.value)),
-  );
-
 const importsCommandOfEffectUi = (program: AstNode) =>
   (program.body ?? []).some(
     (statement) =>
@@ -533,23 +379,24 @@ const importsCommandOfEffectUi = (program: AstNode) =>
       ),
   );
 
-const spaHttpClientOnlyInFilesThat = (
-  makeCommands: (program: AstNode) => boolean,
-  message: string,
-) => ({
+const spaHttpClientOnlyInCommandFiles = {
   create: (context: RuleContext): Visitors => ({
     Program: (program) => {
-      if (makeCommands(program)) {
+      if (importsCommandOfEffectUi(program)) {
         return;
       }
       for (const statement of program.body ?? []) {
         if (isValueImportOf(statement, "spa-http-client")) {
-          context.report({ node: statement, message });
+          context.report({
+            node: statement,
+            message:
+              "SpaHttpClient を使うのは、effect/ui の Command を import して Command を作る file と、application の起動 (web/src/app/*/entry.ts) だけ",
+          });
         }
       }
     },
   }),
-});
+};
 
 const isAstNode = (value: unknown): value is AstNode =>
   typeof value === "object" &&
@@ -1131,24 +978,14 @@ export default {
       () =>
         "<svg> を手で書かない。icon は lucide から取り、web/src/shared/ui/icon-view.ts の部品で描く",
     ),
-    "no-direct-application-start": noDirectApplicationStart,
     "leave-spa-only-in-leave-spa": leaveSpaOnlyInLeaveSpa,
     "leave-spa-import-only-in-app": leaveSpaImportOnlyInApp,
-    "no-foldkit-navigation-load": noFoldkitNavigationLoad,
-    "spa-http-client-only-in-foldkit-files": spaHttpClientOnlyInFilesThat(
-      importsFoldkit,
-      "SpaHttpClient を使うのは Foldkit の file (Command の中) と application の起動 (web/foldkit/app/*/entry.ts) だけ",
-    ),
-    "spa-http-client-only-in-command-files": spaHttpClientOnlyInFilesThat(
-      importsCommandOfEffectUi,
-      "SpaHttpClient を使うのは、effect/ui の Command を import して Command を作る file と、application の起動 (web/src/app/*/entry.ts) だけ",
-    ),
+    "spa-http-client-only-in-command-files": spaHttpClientOnlyInCommandFiles,
     "effect-ui-test-runs-through-runners": effectUiTestRunsThroughRunners,
     "effect-ui-update-is-handler-record": effectUiUpdateIsHandlerRecord,
     "no-error-in-command-service": noErrorInCommandService,
     "no-string-run-as-script-or-html": noStringRunAsScriptOrHtml,
     "effect-ui-handler-returns-step": effectUiHandlerReturnsStep,
-    "mutation-start-only-through-submit": mutationStartOnlyThroughSubmit,
     "cause-lookup-only-in-failure-message": causeLookupOnlyInFailureMessage,
     "mutation-endpoint-only-in-mutation-module":
       mutationEndpointOnlyInMutationModule,

@@ -80,7 +80,7 @@ const sessionMarkOf = ([input, init]: Parameters<
 >) => new Request(input, init).headers.get(SESSION_HEADER);
 
 const startMeClient = async () => {
-  const { SpaHttpClient } = await import("../../../src/shared/spa-http-client");
+  const { SpaHttpClient } = await import("../../shared/spa-http-client");
   const runtime = ManagedRuntime.make(SpaHttpClient.layer(ORIGIN));
   return () =>
     runtime.runPromiseExit(SpaHttpClient.use((client) => client.me.get()));
@@ -95,15 +95,10 @@ const failureTagOf = <A, E extends { readonly _tag: string }>(
       )
     : undefined;
 
-describe("#668 公開ページを Foldkit に切り替える", () => {
+describe("#668 公開ページの切り替え", () => {
   it("AC-013 利用者に届く web の code に、描画済みの DOM を引き継いで起動する呼び出しが無い", () => {
     expect(
-      gitGrepLines(
-        DOM_ADOPTING_START,
-        "web/src",
-        "web/foldkit",
-        "web/index.html",
-      ),
+      gitGrepLines(DOM_ADOPTING_START, "web/src", "web/index.html"),
     ).toEqual([]);
   });
 
@@ -117,13 +112,13 @@ describe("#668 公開ページを Foldkit に切り替える", () => {
       expect(
         oxlintLinesByFile({
           "web/src/main.ts": `${readPathname}\n`,
-          "web/foldkit/app/public/entry.ts": `${readContainer}\n`,
-          "web/foldkit/landing/pages/Probe.ts": `${readPathname}\n${readContainer}\n`,
+          "web/src/app/started-in-root.ts": `${readContainer}\n`,
+          "web/src/landing/pages/Probe.ts": `${readPathname}\n${readContainer}\n`,
         }),
       ).toEqual({
         "web/src/main.ts": [],
-        "web/foldkit/app/public/entry.ts": [],
-        "web/foldkit/landing/pages/Probe.ts": [1, 2],
+        "web/src/app/started-in-root.ts": [],
+        "web/src/landing/pages/Probe.ts": [1, 2],
       });
     },
     LINT_TIMEOUT_MS,
@@ -223,7 +218,7 @@ export const reload = () => location.reload();
 describe("#680 document を離れる口", () => {
   it("AC-028 ログインへ移る口は、今の path と query を callbackUrl にした /auth へ document ごと移る", async () => {
     const location = stubLocation();
-    const { leaveSpaToSignIn } = await import("../../../src/shared/leave-spa");
+    const { leaveSpaToSignIn } = await import("../../shared/leave-spa");
 
     leaveSpaToSignIn();
 
@@ -237,13 +232,13 @@ describe("#680 document を離れる口", () => {
     () => {
       expect(
         oxlintLinesByFile({
-          "web/foldkit/dashboard/pages/Probe.ts": LEAVING_BY_HAND,
-          "web/foldkit/app/dashboard/main.ts": LEAVING_BY_HAND,
+          "web/src/dashboard/pages/Probe.ts": LEAVING_BY_HAND,
+          "web/src/app/dashboard/main.ts": LEAVING_BY_HAND,
           "web/src/shared/leave-spa.ts": LEAVE_SPA_MODULE,
         }),
       ).toEqual({
-        "web/foldkit/dashboard/pages/Probe.ts": [2, 5, 6],
-        "web/foldkit/app/dashboard/main.ts": [5, 6],
+        "web/src/dashboard/pages/Probe.ts": [2, 5, 6],
+        "web/src/app/dashboard/main.ts": [5, 6],
         "web/src/shared/leave-spa.ts": [],
       });
     },
@@ -255,9 +250,7 @@ const FALLBACK_MESSAGE = "チームを取得できませんでした";
 
 describe("#680 失敗の文言と送信の状態", () => {
   it("AC-030 失敗から文言への写像は、契約の 8 つの失敗に今と同じ文言を返し、Unauthenticated・SessionChanged・型の無い失敗には渡した既定の文言を返す", async () => {
-    const { failureMessageOf } = await import(
-      "../../../src/shared/failure-message"
-    );
+    const { failureMessageOf } = await import("../../shared/failure-message");
 
     expect(
       [
@@ -291,20 +284,6 @@ describe("#680 失敗の文言と送信の状態", () => {
     ).toEqual([FALLBACK_MESSAGE, FALLBACK_MESSAGE, FALLBACK_MESSAGE]);
   });
 
-  it("AC-031 送信の状態は Idle・Submitting・Rejected の 3 つで、Rejected は文言を持つ", async () => {
-    const { Submission } = await import("../../shared/submission");
-
-    expect([
-      Submission.Idle(),
-      Submission.Submitting(),
-      Submission.Rejected({ message: "同じ名前がすでにあります" }),
-    ]).toEqual([
-      { _tag: "Idle" },
-      { _tag: "Submitting" },
-      { _tag: "Rejected", message: "同じ名前がすでにあります" },
-    ]);
-  });
-
   it("AC-032 web/src/shared/ の下に、API の client・document を離れる口・失敗の文言のそれぞれを import する試験が在る", () => {
     const testsImporting = (module: string) =>
       gitGrepLines(`from "(\\.\\./)+${module}"`, "web/src/shared").filter(
@@ -323,22 +302,6 @@ describe("#680 失敗の文言と送信の状態", () => {
   });
 });
 
-const API_CLIENT_STUB = "export const SpaHttpClient = {};\n";
-
-const API_CLIENT_OUTSIDE_FOLDKIT = `import { SpaHttpClient } from "../shared/spa-http-client";
-
-export const client = SpaHttpClient;
-`;
-
-const API_CLIENT_AND_CAUSE_LOOKUP_IN_PAGE = `import { Cause } from "effect";
-import { Command } from "foldkit";
-import { SpaHttpClient } from "../../shared/spa-http-client";
-
-export const define = Command.define;
-export const client = SpaHttpClient;
-export const errorOf = (cause: Cause.Cause<unknown>) => Cause.findErrorOption(cause);
-`;
-
 const CAUSE_LOOKUP = `import { Cause } from "effect";
 
 export const errorOf = (cause: Cause.Cause<unknown>) => Cause.findErrorOption(cause);
@@ -351,20 +314,15 @@ export type Client = HttpClient.HttpClient;
 
 describe("#680 lint", () => {
   it(
-    "AC-033 Foldkit を import しない web の file に書いた API の client の import と、web/src/shared/failure-message.ts の外の Cause.findErrorOption の行は lint が指摘し、Foldkit の file の import と failure-message.ts の中の行は指摘しない",
+    "AC-033 web/src/shared/failure-message.ts の外の Cause.findErrorOption の行は lint が指摘し、failure-message.ts の中の行は指摘しない",
     () => {
       expect(
         oxlintLinesByFile({
-          "web/src/shared/spa-http-client.ts": API_CLIENT_STUB,
-          "web/foldkit/dashboard/client-probe.ts": API_CLIENT_OUTSIDE_FOLDKIT,
-          "web/foldkit/dashboard/pages/Probe.ts":
-            API_CLIENT_AND_CAUSE_LOOKUP_IN_PAGE,
+          "web/src/dashboard/pages/Probe.ts": CAUSE_LOOKUP,
           "web/src/shared/failure-message.ts": CAUSE_LOOKUP,
         }),
       ).toEqual({
-        "web/src/shared/spa-http-client.ts": [],
-        "web/foldkit/dashboard/client-probe.ts": [1],
-        "web/foldkit/dashboard/pages/Probe.ts": [7],
+        "web/src/dashboard/pages/Probe.ts": [3],
         "web/src/shared/failure-message.ts": [],
       });
     },
@@ -376,9 +334,9 @@ describe("#680 lint", () => {
     () => {
       expect(
         oxlintLinesByFile({
-          "web/foldkit/dashboard/pages/Probe.ts": EFFECT_HTTP_IN_PAGE,
+          "web/src/dashboard/pages/Probe.ts": EFFECT_HTTP_IN_PAGE,
         }),
-      ).toEqual({ "web/foldkit/dashboard/pages/Probe.ts": [1] });
+      ).toEqual({ "web/src/dashboard/pages/Probe.ts": [1] });
     },
     LINT_TIMEOUT_MS,
   );

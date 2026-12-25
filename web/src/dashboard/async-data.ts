@@ -48,9 +48,8 @@ export const Success = <Value>({
   data,
 }: Readonly<{ data: Value }>): Success<Value> => ({ _tag: "Success", data });
 
-export const isLoading = <Value, E>(
-  self: AsyncData<Value, E>,
-): self is Loading => self._tag === "Loading";
+const isLoading = <Value, E>(self: AsyncData<Value, E>): self is Loading =>
+  self._tag === "Loading";
 
 export const isPending = <Value, E>(
   self: AsyncData<Value, E>,

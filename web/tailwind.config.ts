@@ -6,7 +6,7 @@ const config: Config = {
   darkMode: ["class"],
   content: {
     relative: true,
-    files: ["./index.html", "./src/**/*.ts", "./foldkit/**/*.ts"],
+    files: ["./index.html", "./src/**/*.ts"],
   },
   theme: {
     extend: {

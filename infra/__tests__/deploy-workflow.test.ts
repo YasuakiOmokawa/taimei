@@ -147,3 +147,12 @@ describe("deploy は本番を守る順に進む", () => {
     },
   );
 });
+
+it("lint の job は pull request で走り、本番の bundle を build する (build できない変更を merge の前に止める)", () => {
+  const lintWorkflow = readFileSync(".github/workflows/lint.yml", "utf8");
+
+  expect(lintWorkflow).toMatch(/^\s*pull_request:/m);
+  expect(lintWorkflow).toMatch(
+    /^\s*run:.*scripts\/build-bundle\.sh production\s*$/m,
+  );
+});
