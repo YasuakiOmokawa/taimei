@@ -11,7 +11,6 @@ type DashboardTag =
 export type Tag = "@public" | DashboardTag;
 
 export const UNMIGRATED_TAGS: readonly DashboardTag[] = [
-  "@teams",
   "@team",
   "@team-management",
   "@members",
