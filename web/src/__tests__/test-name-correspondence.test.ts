@@ -20,7 +20,8 @@ const CLICK_HANDLED_BY_BROWSER_ROUTER =
 const DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER =
   "anchor の click を受けるのは effect/ui の BrowserRouter で、browser が要る。dashboard-frame.spec.ts が、画面の中の移動、/privacy への document の読み直し、新しいタブを見る";
 
-const MOVED_WITH_TEAMS_PAGE = "チームの一覧の画面と一緒に移す (#784)";
+const MUTATION_STATE_IS_IN_APPLICATION =
+  "更新の状態は application が持つ。状態の遷移は mutation.story.test.ts、画面に出る結果は 683-dashboard-frame-teams-page.test.ts が見る。作成が成功すると作ったチームの画面へ移って page が作り直されるので、page は成功で名前を空にする処理を持たない";
 
 const YEAR_IS_REQUIRED_PROP =
   "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
@@ -78,10 +79,6 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
   "web/foldkit/__tests__/acceptance/669-dashboard-switch.test.ts": {
     newFile: "web/src/__tests__/acceptance/669-dashboard-switch.test.ts",
     reasonByOmittedName: {
-      "dashboard の画面 > AC-006 前に見た一覧へ戻ると、取り直しの応答を待つ間は前の一覧を描き、応答の後は新しい一覧を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "dashboard の画面 > AC-010 /dashboard/teams の画面の title は Taimei である":
-        MOVED_WITH_TEAMS_PAGE,
       "SPA の build の成果物 > AC-011 React と React 用の package の module を入れない":
         "lint が止める (no-restricted-imports の react)",
       "SPA の build の成果物 > AC-012 web の外の module は契約と、契約が使う値の file だけで、server だけが使う package の module と秘密の名前を入れない":
@@ -114,46 +111,6 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
     reasonByOmittedName: {
       "dashboard の枠 > AC-006 footer のプライバシーポリシーの link を押すと、document を読み直して /privacy へ移り、画面の中では URL を替えない":
         DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER,
-      "チームの一覧 > AC-009 一覧の応答を待つ間、見出しのチームと、読み込み中であることを伝える status を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの一覧 > AC-010 一覧の応答が届くと、説明の文と、チームごとの名前の link を応答の順に描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの一覧 > AC-011 一覧が空で、自分が管理者なら、チームを作る案内を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの一覧 > AC-012 一覧が空で、自分が管理者でなければ、割り当てを頼む案内を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの一覧 > AC-013 一覧の取得が失敗すると、見出しのチームと「チームを取得できませんでした」を描き、作成の form を描かない":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-014 自分が管理者なら、チーム名の必須の input と、submit の button「チームを作る」を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-015 自分が管理者でなければ、チーム名の input も「チームを作る」の button も描かない":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-016 名前を入れて送信すると、その名前の作成を 1 回送り、成功すると、応答の id のチームの画面へ document を読み直さずに移る":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-017 作成が成功した後に一覧へ入ると、取り直しの応答が届くまで前の一覧を描かず、届くと新しい一覧を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-018 作成の応答を待つ間、「チームを作る」の button は無効である":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-019 作成の応答を待つ間にもう一度送信しても、作成の要求は 1 回のままである":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-020 同じ名前のチームが在って作成が失敗すると、alert に「同じ名前がすでにあります」を描き、画面は移らない":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-021 作成が契約の外の失敗で終わると、alert に「チームを作れませんでした」を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-022 作成が失敗した後に一覧へ入り直すと、取り直しの応答を待たずに前の一覧を描く":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-023 失敗の後にもう一度送信して成功すると、alert が消える":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-024 作成の応答が 401 だと、今の path を callbackUrl にした /auth へ document ごと移る":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-025 作成の応答の session の印が最初の応答と違うと、document を読み直し、新しいチームの画面へは移らない":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-028 名前を入れて作成に失敗した後、一覧を離れて戻ると、名前の input は空で、alert は無い":
-        MOVED_WITH_TEAMS_PAGE,
-      "チームの作成 > AC-029 作成の応答を待つ間に一覧を離れ、その後に成功が届いても、新しいチームの画面へ移り、次に一覧へ入ると取り直しの応答が届くまで前の一覧を描かない":
-        MOVED_WITH_TEAMS_PAGE,
-      "link の hover での先読み > AC-026 一覧のチームの link に hover すると、そのチームを 1 回取得し、続けてそのチームの route へ入っても取得は 1 回のままである":
-        MOVED_WITH_TEAMS_PAGE,
       "試験と lint > AC-030 web/src/dashboard の下に、Foldkit の Story で書いた試験と Scene で書いた試験が在る":
         "Foldkit の試験の書き方だけを見る",
       "試験と lint > AC-031 page と application の file に書いた、更新の endpoint を読む行を、lint が指摘する":
@@ -179,6 +136,40 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
       "メニューを閉じた状態で始まり、今年を読む Command を出す":
         YEAR_IS_REQUIRED_PROP,
       "読んだ年を Model に入れる": YEAR_IS_REQUIRED_PROP,
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Teams.scene.test.ts": {
+    newFile: "web/src/dashboard/__tests__/Teams.scene.test.ts",
+    reasonByOmittedName: {
+      "チームの作成の form > 名前を入れて送信すると、応答を待つ間は button が無効になり、成功すると名前が空に戻る":
+        MUTATION_STATE_IS_IN_APPLICATION,
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Teams.story.test.ts": {
+    newFile: "web/src/dashboard/__tests__/Teams.scene.test.ts",
+    reasonByOmittedName: {
+      "チームの一覧の page の名前の form > 空の名前と、未送信の状態で始まる":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 送信すると送信中になり、入力した名前の作成を出す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 送信中にもう一度送信しても、作成は 1 回だけ走る":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 成功すると、名前を空にして未送信に戻り、変えたものと新しいチームの id を application に渡す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 失敗すると、契約の失敗の文言を表示に渡し、名前を残し、application には何も渡さない (一覧に印を付けない)":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 失敗の後の成功は、失敗の表示を消してから、成功を application に渡す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 作成が 401 を受けると、送信中のまま application に渡す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 作成が session の変化 を受けると、送信中のまま application に渡す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 作り直した後に届いた成功も、application に渡す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの一覧の page の名前の form > 送信中でなければ作り直し、送信中なら名前と状態を残す":
+        MUTATION_STATE_IS_IN_APPLICATION,
+      "チームの link の hover を、そのチームの id で application に渡す":
+        "同じ file の「link に hover すると、そのチームの id を application に渡す」が見る",
     },
   },
   "web/foldkit/dashboard/__tests__/mutation.story.test.ts": {

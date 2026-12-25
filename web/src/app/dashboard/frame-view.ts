@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html";
 import type { Me } from "../../../../src/spa-contract";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import { cn } from "../../shared/ui/class-names";
+import { whenHovered } from "../../shared/when-hovered";
 import { PublicRoute } from "../public/route";
 import { DashboardRoute } from "./route";
 
@@ -30,7 +31,7 @@ const navLinkView = <M>(
         "text-muted-foreground": !config.isCurrent,
       }),
     )
-    .on("pointerenter", onHover(config.route))
+    .on("pointerenter", whenHovered(onHover(config.route)))
     .children(config.label);
 
 const headerView = <M>(
@@ -44,7 +45,7 @@ const headerView = <M>(
       h.a
         .attr("href", DashboardRoute.Teams.href())
         .class("text-lg font-bold text-brand")
-        .on("pointerenter", events.onHover(DashboardRoute.Teams()))
+        .on("pointerenter", whenHovered(events.onHover(DashboardRoute.Teams())))
         .children(SERVICE_NAME),
       h.nav.class("flex gap-4 text-sm font-medium").children(
         navLinkView(h, events, {

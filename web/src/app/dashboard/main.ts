@@ -4,6 +4,8 @@ import { Html } from "effect/ui/html";
 import * as AsyncData from "../../dashboard/async-data";
 import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
 import * as Mutation from "../../dashboard/mutation";
+import { TeamsPage, TeamsPageEvents } from "../../dashboard/pages/Teams";
+import { crashView } from "../../shared/crash-view";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import {
   LeaveToSignIn,
@@ -58,18 +60,21 @@ const reloadDocument = ReloadDocument.make().pipe(Command.asNoop);
 const goTo = (route: DashboardRoute) =>
   Router.push(DashboardRoute, route).pipe(Command.asNoop);
 
+const teamRoute = (teamId: string) =>
+  DashboardRoute.Team({ params: { teamId } });
+
 const goAfterChange = (changed: ChangedByMutation, route: DashboardRoute) =>
   ChangedByMutation.match(changed, {
-    TeamCreated: ({ teamId }) => [
-      goTo(DashboardRoute.Team({ params: { teamId } })),
-    ],
+    TeamCreated: ({ teamId }) => [goTo(teamRoute(teamId))],
     Team: () => [],
     TeamDeleted: ({ teamId }) =>
-      Equal.equals(route, DashboardRoute.Team({ params: { teamId } }))
+      Equal.equals(route, teamRoute(teamId))
         ? [goTo(DashboardRoute.Teams())]
         : [],
     MyLevels: () => [],
   });
+
+const teamHref = (teamId: string) => DashboardRoute.print(teamRoute(teamId));
 
 const teamsInsteadOfHome = (route: DashboardRoute) =>
   route._tag === "Home"
@@ -164,7 +169,7 @@ export const DashboardApp = Html.component({
       ),
     ],
     head: () => [Head.title(SERVICE_NAME)],
-    view: (h, { route, caches }) =>
+    view: (h, { route, caches, mutations }) =>
       AsyncData.matchData(caches.me.data, {
         onEmpty: () => h.text(""),
         onFailure: (failureMessage) => loadFailureView(h, failureMessage),
@@ -176,7 +181,24 @@ export const DashboardApp = Html.component({
             me,
             DashboardRoute.match(route, {
               Home: () => null,
-              Teams: () => h.p.children("移行中"),
+              Teams: () =>
+                TeamsPage(h, {
+                  props: {
+                    canManage: me.canManage,
+                    teams: caches.teams,
+                    creation: mutationAt(mutations, { _tag: "CreateTeam" }),
+                    teamHref,
+                  },
+                  onEmit: TeamsPageEvents.match({
+                    Submitted: ({ sent }) =>
+                      DashboardMessage.SubmittedMutation({ sent }),
+                    HoveredTeamLink: ({ teamId }) =>
+                      DashboardMessage.HoveredLink({
+                        route: teamRoute(teamId),
+                      }),
+                  }),
+                  fallback: (failure) => crashView(failure, h),
+                }),
               Team: () => h.p.children("移行中"),
               Members: () => h.p.children("移行中"),
               NotFound: () => h.p.children("Not Found"),

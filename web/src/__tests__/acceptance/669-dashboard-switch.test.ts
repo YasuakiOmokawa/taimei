@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { HtmlLocator } from "effect/ui/html/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type OpenedDashboard,
@@ -28,6 +29,8 @@ const CHANGED_MARK = markedAs("company_b u_1");
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+const link = (name: string) => HtmlLocator.role("link", { name });
 
 const leavingCallsOf = ({ browser: { location } }: OpenedDashboard) =>
   location.assign.mock.calls.length + location.reload.mock.calls.length;
@@ -90,6 +93,28 @@ describe("dashboard が document を離れる時", () => {
 });
 
 describe("dashboard の画面", () => {
+  it("AC-006 前に見た一覧へ戻ると、取り直しの応答を待つ間は前の一覧を描き、応答の後は新しい一覧を描く", async () => {
+    const api = stubApi();
+    api.replyTo(GET_TEAMS, teamsNamed("前の一覧"));
+
+    await withDashboardAt(TEAMS_ROUTE, ({ play, enter, settle }) =>
+      Effect.gen(function* () {
+        yield* enter(MEMBERS_ROUTE);
+        api.hold(GET_TEAMS);
+        yield* enter(TEAMS_ROUTE);
+
+        yield* play.expect(link("前の一覧")).toHaveCount(1);
+        yield* play.expect(HtmlLocator.role("status")).toBeAbsent();
+
+        api.release(GET_TEAMS, 0, teamsNamed("新しい一覧"));
+        yield* settle;
+
+        yield* play.expect(link("新しい一覧")).toHaveCount(1);
+        yield* play.expect(link("前の一覧")).toBeAbsent();
+      }),
+    );
+  });
+
   it("AC-009 /dashboard/teams で自分の情報の取得が失敗した画面の title は Taimei である", async () => {
     const api = stubApi();
     api.replyTo(GET_ME, "Internal Server Error", { status: 500 });
@@ -97,6 +122,17 @@ describe("dashboard の画面", () => {
     await withDashboardAt(TEAMS_ROUTE, ({ text, title }) =>
       Effect.sync(() => {
         expect(text()).toBe("画面を読み込めませんでした");
+        expect(title()).toBe("Taimei");
+      }),
+    );
+  });
+
+  it("AC-010 /dashboard/teams の画面の title は Taimei である", async () => {
+    stubApi();
+
+    await withDashboardAt(TEAMS_ROUTE, ({ play, title }) =>
+      Effect.gen(function* () {
+        yield* play.expect(link("開発")).toHaveCount(1);
         expect(title()).toBe("Taimei");
       }),
     );
