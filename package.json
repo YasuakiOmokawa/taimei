@@ -4,7 +4,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "vite build --config web/vite.config.ts && bun web/foldkit/prerender.ts",
+    "build": "vite build --config web/vite.config.ts && bun web/prerender.ts",
     "dev": "vite --config web/vite.config.ts",
     "start": "bash scripts/wrangler-dev.sh",
     "up:auth-dev": "docker compose -f docker-compose.yml -f ./node_modules/@taimei-code/auth-client-non-production/compose.development.yml -f docker-compose.auth-dev.yml up --build --watch",

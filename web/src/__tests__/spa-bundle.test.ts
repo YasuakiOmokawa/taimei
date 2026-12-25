@@ -53,6 +53,51 @@ it("SPA の成果物に web の外の module は契約だけで、サーバー�
   ).toEqual([]);
 }, 60_000);
 
+const modulesLoadedBy = (
+  output: Awaited<ReturnType<typeof buildSpa>>,
+  entryModule: string,
+) => {
+  const chunks = output.filter((o) => o.type === "chunk");
+  const entry = chunks.find(({ moduleIds }) =>
+    moduleIds.includes(path.join(webRoot, entryModule)),
+  );
+  if (entry === undefined) {
+    throw new Error(`${entryModule} を含む chunk が無い`);
+  }
+  const loaded = new Set([entry]);
+  for (const { imports } of loaded) {
+    for (const chunk of chunks.filter(({ fileName }) =>
+      imports.includes(fileName),
+    )) {
+      loaded.add(chunk);
+    }
+  }
+  return [...loaded].flatMap(({ moduleIds }) => moduleIds);
+};
+
+const BRAND_MODULE_INJECTED_BY_FOLDKIT_VITE_PLUGIN =
+  "node_modules/foldkit/dist/brand/brand.js";
+
+const FOLDKIT_MODULE = /\/node_modules\/(foldkit|@foldkit)\/|\/web\/foldkit\//;
+
+it("公開ページと入口が読む JS に、Foldkit と旧い画面の module が無い (@foldkit/vite-plugin が関数に印を付けるために差し込む 1 つを除く。plugin を消すと落ちるので、除外も消す)", async () => {
+  const output = await buildSpa();
+  const foldkitModulesLoadedBy = (entryModule: string) =>
+    modulesLoadedBy(output, entryModule)
+      .filter((id) => FOLDKIT_MODULE.test(id))
+      .map((id) => id.replace(/^.*\/(?=(node_modules|web\/foldkit)\/)/, ""));
+
+  expect(foldkitModulesLoadedBy("src/main.ts")).toEqual([
+    BRAND_MODULE_INJECTED_BY_FOLDKIT_VITE_PLUGIN,
+  ]);
+  expect(foldkitModulesLoadedBy("src/app/public/entry.ts")).toEqual([
+    BRAND_MODULE_INJECTED_BY_FOLDKIT_VITE_PLUGIN,
+  ]);
+  expect(foldkitModulesLoadedBy("foldkit/app/dashboard/entry.ts")).toContain(
+    "web/foldkit/app/dashboard/main.ts",
+  );
+}, 60_000);
+
 const cssOf = (output: Awaited<ReturnType<typeof buildSpa>>) =>
   output
     .filter((o) => o.type === "asset" && o.fileName.endsWith(".css"))
