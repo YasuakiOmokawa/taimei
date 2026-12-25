@@ -249,19 +249,19 @@ export type Shown = Model;
 export { Alias, AddSkill };
 `;
 
-it("web/src/dashboard/mutation.ts の外では、更新の module の namespace から更新の Command を作る呼び出しと、namespace の別名・分割代入・名前の import の行が指摘され、submit・Sent と Message の constructor・Args の参照・型だけの import・他の module の呼び出しは指摘されない", () => {
+it("web/foldkit/dashboard/mutation.ts の外では、更新の module の namespace から更新の Command を作る呼び出しと、namespace の別名・分割代入・名前の import の行が指摘され、submit・Sent と Message の constructor・Args の参照・型だけの import・他の module の呼び出しは指摘されない", () => {
   expect(
-    taimeiLinesOf("web/src/dashboard/pages/Probe.ts", MUTATION_STARTS),
+    taimeiLinesOf("web/foldkit/dashboard/pages/Probe.ts", MUTATION_STARTS),
   ).toEqual([2, 9, 11, 12]);
   expect(
-    taimeiLinesOf("web/src/dashboard/mutation.ts", MUTATION_STARTS),
+    taimeiLinesOf("web/foldkit/dashboard/mutation.ts", MUTATION_STARTS),
   ).toEqual([]);
 });
 
 it.each([
-  ["web/src/dashboard/pages/nested/Probe.ts", "../../mutation"],
-  ["web/src/dashboard/Probe.ts", "./mutation"],
-  ["web/src/dashboard/pages/Probe.ts", "./../mutation"],
+  ["web/foldkit/dashboard/pages/nested/Probe.ts", "../../mutation"],
+  ["web/foldkit/dashboard/Probe.ts", "./mutation"],
+  ["web/foldkit/dashboard/pages/Probe.ts", "./../mutation"],
 ])(
   "%s が %s を読んでも、更新の Command を作る呼び出しが指摘される",
   (file, specifier) => {
