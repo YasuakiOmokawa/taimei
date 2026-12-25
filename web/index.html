@@ -6,10 +6,10 @@
     <title>Taimei</title>
     <script>
       {
-        const page = /^\/dashboard(?:\/(.*?))?\/?$/.exec(location.pathname);
+        const page = /^\/dashboard(?:\/(teams(?:\/[^/]+)?|members)?)?\/?$/.exec(location.pathname);
         if (page)
           window.taimeiEarlyFetches = new Map(
-            ["/api/me", `/api/${page[1] || "teams"}`].map((url) => [url, fetch(url)]),
+            ["/api/me", `/api/${page[1] ?? "teams"}`].map((url) => [url, fetch(url)]),
           );
       }
     </script>
