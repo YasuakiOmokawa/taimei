@@ -52,6 +52,8 @@ describe("web/index.html が JS を読む前に始める取得", () => {
     ["/", []],
     ["/privacy", []],
     ["/dashboards", []],
+    ["/dashboard/no-such-page", []],
+    ["/dashboard/teams/t_1/skills", []],
   ])("%s を開くと %j を取り始める", (pathname, earlyPaths) => {
     expect([
       ...startEarlyFetches(pathname, async () => new Response()).keys(),
