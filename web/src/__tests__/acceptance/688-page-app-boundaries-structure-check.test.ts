@@ -174,15 +174,15 @@ const OTHER_DOMAIN_FROM_PAGE_FIXTURES = [
 const TO_APP_FIXTURES = [
   fixture(
     "web/src/dashboard/acceptance-fixture-dashboard-to-app.ts",
-    "../app/runtime-for-path",
+    "../app/application-for-path",
   ),
   fixture(
     "web/src/dashboard/pages/AcceptanceFixtureDashboardPageToApp.ts",
-    "../../app/runtime-for-path",
+    "../../app/application-for-path",
   ),
   fixture(
     "web/src/shared/acceptance-fixture-shared-to-app.ts",
-    "../app/runtime-for-path",
+    "../app/application-for-path",
   ),
 ];
 

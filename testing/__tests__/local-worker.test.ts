@@ -34,6 +34,7 @@ vi.mock("@sentry/cloudflare", () => ({
 const ORIGIN = "http://app.example.localhost:3001";
 const env = { AUTH_URL: "http://auth.example.localhost:3100" } as Env;
 const ctx = {} as ExecutionContext;
+const ctxWaiting = { waitUntil: () => {} } as unknown as ExecutionContext;
 
 const AUTH_SERVICE_URL = "http://auth.local:3100";
 const COMPANY = fixtureCompanyId("local-worker");
@@ -291,4 +292,45 @@ it("手元の入口の fetch が AUTH_SERVICE_URL を持つ env と x-taimei-tes
 
   expect(authBinding).not.toHaveBeenCalled();
   expect(getBooleanDetails).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["effect_ui_dashboard を載せた x-taimei-testing-released", true],
+  ["空の x-taimei-testing-released", false],
+])(
+  "%s を付けた手元の GET /api/me は、releasedFeatures.effect_ui_dashboard に %s を返す",
+  async (_, released) => {
+    const response = await local.fetch(
+      new Request(`${ORIGIN}/api/me`, {
+        headers: {
+          Cookie: "session=opaque",
+          "x-taimei-testing-released": released ? "effect_ui_dashboard" : "",
+        },
+      }),
+      testEnv({ AUTH: { fetch: signedInHost(sessionAnswerOf(COMPANY)) } }),
+      ctxWaiting,
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      releasedFeatures: { effect_ui_dashboard: released },
+    });
+  },
+);
+
+it("x-taimei-testing-released の無い手元の GET /api/me は、受けた env の FLAGS の答えを返す (wrangler の Local Explorer で切り替えられる)", async () => {
+  const { env: flags } = bindingAnswering(async () => ({ value: true }));
+
+  const response = await local.fetch(
+    new Request(`${ORIGIN}/api/me`, { headers: { Cookie: "session=opaque" } }),
+    testEnv({
+      ...flags,
+      AUTH: { fetch: signedInHost(sessionAnswerOf(COMPANY)) },
+    }),
+    ctxWaiting,
+  );
+
+  expect(await response.json()).toMatchObject({
+    releasedFeatures: { effect_ui_dashboard: true },
+  });
 });

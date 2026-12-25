@@ -13,7 +13,7 @@ const SECRET_NAMES = [
   "SENTRY_DSN",
 ];
 
-const buildSpa = async () => {
+const buildOnce = async () => {
   const result = (await build({
     configFile: path.join(webRoot, "vite.config.ts"),
     mode: "production",
@@ -22,6 +22,10 @@ const buildSpa = async () => {
   })) as Rollup.RollupOutput | Rollup.RollupOutput[];
   return [result].flat().flatMap((o) => o.output);
 };
+
+let built: ReturnType<typeof buildOnce> | undefined;
+
+const buildSpa = () => (built ??= buildOnce());
 
 it("SPA の成果物に web の外の module は契約だけで、サーバーの module と taimei-auth の SDK と秘密の名前が無い", async () => {
   const output = await buildSpa();
@@ -80,7 +84,7 @@ const BRAND_MODULE_INJECTED_BY_FOLDKIT_VITE_PLUGIN =
 
 const FOLDKIT_MODULE = /\/node_modules\/(foldkit|@foldkit)\/|\/web\/foldkit\//;
 
-it("公開ページと入口が読む JS に、Foldkit と旧い画面の module が無い (@foldkit/vite-plugin が関数に印を付けるために差し込む 1 つを除く。plugin を消すと落ちるので、除外も消す)", async () => {
+it("公開ページと新しい dashboard と入口が読む JS に、Foldkit と旧い画面の module が無い (@foldkit/vite-plugin が関数に印を付けるために差し込む 1 つを除く。plugin を消すと落ちるので、除外も消す)", async () => {
   const output = await buildSpa();
   const foldkitModulesLoadedBy = (entryModule: string) =>
     modulesLoadedBy(output, entryModule)
@@ -93,8 +97,31 @@ it("公開ページと入口が読む JS に、Foldkit と旧い画面の module
   expect(foldkitModulesLoadedBy("src/app/public/entry.ts")).toEqual([
     BRAND_MODULE_INJECTED_BY_FOLDKIT_VITE_PLUGIN,
   ]);
+  expect(foldkitModulesLoadedBy("src/app/dashboard/entry.ts")).toEqual([
+    BRAND_MODULE_INJECTED_BY_FOLDKIT_VITE_PLUGIN,
+  ]);
   expect(foldkitModulesLoadedBy("foldkit/app/dashboard/entry.ts")).toContain(
     "web/foldkit/app/dashboard/main.ts",
+  );
+}, 60_000);
+
+const EFFECT_UI_MODULE = /\/node_modules\/effect\/dist\/ui\//;
+
+it("入口と、旧い dashboard が読む JS に、effect/ui と新しい画面の module が無い", async () => {
+  const output = await buildSpa();
+  const newScreenModulesLoadedBy = (entryModule: string) =>
+    modulesLoadedBy(output, entryModule).filter(
+      (id) =>
+        EFFECT_UI_MODULE.test(id) ||
+        id.startsWith(path.join(webRoot, "src/app/dashboard/")),
+    );
+
+  expect(newScreenModulesLoadedBy("src/main.ts")).toEqual([]);
+  expect(newScreenModulesLoadedBy("foldkit/app/dashboard/entry.ts")).toEqual(
+    [],
+  );
+  expect(newScreenModulesLoadedBy("src/app/dashboard/entry.ts")).toContain(
+    path.join(webRoot, "src/app/dashboard/main.ts"),
   );
 }, 60_000);
 

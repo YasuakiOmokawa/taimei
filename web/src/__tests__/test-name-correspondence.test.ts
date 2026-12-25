@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const VITEST_LIST_TIMEOUT = 120_000;
-const FILE_WITH_EACH = "web/src/app/__tests__/runtime-for-path.test.ts";
+const FILE_WITH_EACH = "web/src/app/__tests__/application-for-path.test.ts";
 
 type Counterpart = {
   readonly newFile: `web/src/${string}`;
@@ -54,6 +54,10 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
       "application public の link > 外の site への link は、document を読み直す":
         CLICK_HANDLED_BY_BROWSER_ROUTER,
     },
+  },
+  "web/foldkit/app/__tests__/dashboard-route.test.ts": {
+    newFile: "web/src/app/__tests__/dashboard-route.test.ts",
+    reasonByOmittedName: {},
   },
   "web/foldkit/landing/__tests__/Landing.scene.test.ts": {
     newFile: "web/src/landing/__tests__/Landing.scene.test.ts",
