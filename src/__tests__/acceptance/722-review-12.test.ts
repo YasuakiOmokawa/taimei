@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamId } from "@/db/ids";
@@ -161,5 +162,17 @@ describe("#722 12-10 DB のテストの接続先", () => {
     );
 
     expect(result.stdout.trim()).toBe("localhost:5436/taimei_test");
+  });
+});
+
+describe("#722 12-6 GLOSSARY の未記入", () => {
+  it("GLOSSARY.md が「未記入」の項を持ち、その項が「未経験」に触れる", () => {
+    const glossary = readFileSync(path.join(REPO_ROOT, "GLOSSARY.md"), "utf8");
+    const entry = glossary
+      .split("\n\n")
+      .find((block) => block.startsWith("**未記入**"));
+
+    expect(entry).toBeDefined();
+    expect(entry).toContain("未経験");
   });
 });

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { SkillId, TeamId } from "../../../../db/ids";
 import type { Level } from "../../../../src/spa-contract";
 import {
+  type Cell,
   type Member,
   type TeamDetail,
   teamSkillMatrix,
@@ -269,4 +270,12 @@ it("自分の保存を重ねると、送ったスキルの自分の記録だけ�
     ]),
   });
   expect(after.levels).toHaveLength(4);
+});
+
+it("未記入かを見ずに、升のレベルと学びたいを読めない (bun run typecheck で見る)", () => {
+  const cell: Cell = { _tag: "Unrecorded", skill: skill(1) };
+  // @ts-expect-error 未記入の升はレベルを持たない
+  expect(cell.level).toBeUndefined();
+  // @ts-expect-error 未記入の升は学びたいを持たない
+  expect(cell.wantsToLearn).toBeUndefined();
 });

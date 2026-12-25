@@ -13,8 +13,10 @@ type Counterpart = {
   readonly reasonByOmittedName: Readonly<Record<string, string>>;
 };
 
-const READS_PACKAGE_JSON =
-  "画面の実装に依らず package.json を見る。旧い file が消えるまでは旧い file が確かめる (移すのは #790)";
+const FOLDKIT_ONLY = "Foldkit の版か API だけを見る";
+
+const REPOS_CHECKOUT =
+  "repos/ を本番の build に入れないことは infra/__tests__/deploy-workflow.test.ts が見る。repos/ は #791 で消える";
 
 const CLICK_HANDLED_BY_BROWSER_ROUTER =
   "anchor の click を受けるのは effect/ui の BrowserRouter で、browser が要る。e2e が /privacy への移動 (public.spec.ts) と /auth への移動 (auth.spec.ts) を見て、部品の試験が横取りしない印を見る。公開ページに /dashboard と外の site への link は無い";
@@ -210,9 +212,9 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
     newFile: "web/src/__tests__/acceptance/722-review-12.test.ts",
     reasonByOmittedName: {
       "#722 12-3 stage の表の、一緒に動く値 > custom domain で出す stage の値に本番以外の入口 (testing/staging-worker.ts) を書くと、bun run typecheck が落ちる":
-        "画面の実装に依らない確認 (stage の表の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/stages.test.ts の「stage の表は、入口と配信のされ方を一緒に動く形でだけ書ける」が @ts-expect-error で見る",
       "#722 12-3 stage の表の、一緒に動く値 > Access の後ろで出す stage の値に本番の入口 (src/worker.ts) を書くと、bun run typecheck が落ちる":
-        "画面の実装に依らない確認 (stage の表の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/stages.test.ts の「stage の表は、入口と配信のされ方を一緒に動く形でだけ書ける」が @ts-expect-error で見る",
       "#722 12-4 送信中だけ意味のある値 > 自分のレベルの保存が成功した後、チームの page の Model は送った値を持たない":
         "型が止める。送った値を持てるのは Mutation.Model の Submitting だけで、Idle と Rejected に欄が無い。遷移は mutation.story.test.ts、画面に出る値は同じ describe の「保存の応答を待つ間は…」が確かめる",
       "#722 12-4 送信中だけ意味のある値 > 自分のレベルの保存が失敗した後、チームの page の Model は送った値を持たない":
@@ -220,39 +222,39 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
       "#722 12-4 確認の付いた更新の取り消し > 失敗の文言が出ているスキルの削除を押すと、出る Command の引数は失敗の文言を持たない":
         "型が止める。Command の引数は Mutation.Sent だけで、失敗の文言の欄が無い",
       "#722 12-6 星取表の升の未記入 > 星取表の升を受け取り、未記入かを見ずにレベルを読む code を書くと、bun run typecheck が落ちる":
-        "画面の実装に依らない確認 (星取表の升の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "skill-matrix.test.ts の「未記入かを見ずに、升のレベルと学びたいを読めない」が @ts-expect-error で見る",
       "#722 12-6 星取表の升の未記入 > 星取表の升を受け取り、未記入かを見ずに学びたいを読む code を書くと、bun run typecheck が落ちる":
-        "画面の実装に依らない確認 (星取表の升の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "skill-matrix.test.ts の「未記入かを見ずに、升のレベルと学びたいを読めない」が @ts-expect-error で見る",
       "#722 12-6 GLOSSARY の未記入 > GLOSSARY.md が「未記入」の項を持ち、その項が「未経験」に触れる":
-        "画面の実装に依らない確認 (GLOSSARY.md の記載)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "src/__tests__/acceptance/722-review-12.test.ts へ移した",
       "#722 12-7 事業所の scope が付いた接続 > Db の Service に scope の外の接続 (db/drizzle/client.ts の db) を渡すと、bun run typecheck が落ちる":
-        "画面の実装に依らない確認 (server の接続の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "src/services/__tests__/db-service.test.ts が @ts-expect-error で見る",
       "#722 12-7 事業所の scope が付いた接続 > チームを読む関数 (findTeam) に scope の外の接続を渡すと、bun run typecheck が落ちる":
-        "画面の実装に依らない確認 (server の接続の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "src/services/__tests__/db-service.test.ts が @ts-expect-error で見る",
       "#722 12-7 事業所の scope が付いた接続 > ReadDb の Service と purgeDeparted と writeInCompanyScope に scope の外の接続 (db) を渡す code は、bun run typecheck を通る":
-        "画面の実装に依らない確認 (server の接続の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "src/services/__tests__/db-service.test.ts が @ts-expect-error で見る",
       "#722 12-8 deploy の順序 > staging の job で migrate の step を印の確認の step より前に置くと、infra の試験が落ちる":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-8 deploy の順序 > staging の job で deploy の step を migrate の step より前に置くと、infra の試験が落ちる":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-8 deploy の順序 > staging の job で smoke の step を deploy の step より前に置くと、infra の試験が落ちる":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-8 deploy の順序 > 本番の job の needs: staging を消すと、infra の試験が落ちる":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-8 deploy の順序 > 本番の job で deploy の step を migrate の step より前に置くと、infra の試験が落ちる":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-8 deploy の順序 > staging の job の deploy の --stage を production にすると、infra の試験が落ちる":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-8 deploy の順序 > 今の deploy.yml では、infra の試験が通る":
-        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "infra/__tests__/deploy-workflow.test.ts が、同じ順序を今の deploy.yml に直に見る",
       "#722 12-9 qa-serve の起動と停止 > serve の migrate が落ちると、それまでに起こした PG の container と auth の compose を止め、0 以外で終わる":
-        "画面の実装に依らない確認 (qa-serve の起動と停止)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "scripts/__tests__/qa-serve.test.ts へ移した",
       "#722 12-9 qa-serve の起動と停止 > down は、serve が起こしていない port 3000 の listener の process を止めない":
-        "画面の実装に依らない確認 (qa-serve の起動と停止)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "scripts/__tests__/qa-serve.test.ts へ移した",
       "#722 12-11 e2e の compose の command > E2E_SERVICE_COMMAND を渡さずに解いた docker-compose.e2e.yml の e2e の service の command は、流すと 0 以外で終わる":
-        "画面の実装に依らない確認 (e2e の compose の command)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "scripts/__tests__/e2e-service-command.test.ts へ移した",
       "#722 12-11 e2e の compose の command > E2E_SERVICE_COMMAND を渡して解いた docker-compose.e2e.yml の e2e の service の command は、流すとその値を流す":
-        "画面の実装に依らない確認 (e2e の compose の command)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+        "scripts/__tests__/e2e-service-command.test.ts へ移した",
     },
   },
   "web/foldkit/dashboard/__tests__/Team.scene.test.ts": {
@@ -339,15 +341,81 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "#677 公開ページが使う UI 部品 > AC-006 部品・page・application public の code に、lucide-react と手書きの <svg が無い":
           "lint が止める (no-restricted-imports の lucide-react と taimei/no-raw-svg-element)",
         "#677 公開ページが使う UI 部品 > AC-007 lucide は 0.482.0 に固定され、@foldkit/ui を宣言する時は 0.170.0 に固定されている":
-          READS_PACKAGE_JSON,
+          "lucide の版は同じ file の「#677 package.json」が見る。@foldkit/ui は #792 で消える",
         "#677 公開ページが使う UI 部品 > AC-008 package.json に workspaces が無い":
-          READS_PACKAGE_JSON,
+          "同じ file の「#677 package.json」へ移した",
         "#678 プライバシーポリシーの page と application public > AC-014 application public と page の code に、契約と API の client が無い":
           NO_API_CLIENT_LAYER,
         "#678 プライバシーポリシーの page と application public > AC-015 web/src/privacy の下に、今の文面の試験の 7 つの試験名を持つ Scene の試験がある":
           "この表が、7 つの試験の名前を見る",
       },
     },
+  "web/foldkit/__tests__/acceptance/668-680-public-switch-spa-http-client.test.ts":
+    {
+      newFile:
+        "web/src/__tests__/acceptance/668-680-public-switch-spa-http-client.test.ts",
+      reasonByOmittedName: {
+        "#668 公開ページを Foldkit に切り替える > AC-013 利用者に届く web の code に、描画済みの DOM を引き継いで起動する呼び出しが無い":
+          "「#668 公開ページの切り替え」の同じ番号の試験へ移した",
+        "#668 公開ページを Foldkit に切り替える > AC-015 SPA の入口と application の起動の file は window・document に触れても lint が指摘せず、page の file に書いた同じ行は指摘する":
+          "「#668 公開ページの切り替え」の同じ番号の試験へ移した",
+        "#680 失敗の文言と送信の状態 > AC-031 送信の状態は Idle・Submitting・Rejected の 3 つで、Rejected は文言を持つ":
+          "web/src/shared/__tests__/submission.test.ts が見る",
+        "#680 lint > AC-033 Foldkit を import しない web の file に書いた API の client の import と、web/src/shared/failure-message.ts の外の Cause.findErrorOption の行は lint が指摘し、Foldkit の file の import と failure-message.ts の中の行は指摘しない":
+          "失敗の取り出しは AC-033 に残した。API の client の import は oxlint-rule-scopes.test.ts の spa-http-client-only-in-command-files が見る",
+      },
+    },
+  "web/foldkit/__tests__/acceptance/671-687-web-boundaries-adr-0012.test.ts": {
+    newFile:
+      "web/src/__tests__/acceptance/671-687-web-boundaries-adr-0012.test.ts",
+    reasonByOmittedName: {
+      "#687 web/index.html の先読みと application dashboard の要求 > AC-015 /dashboard を開くと、先読みした fetch はすべて使われ、先読みの外の GET は 0 件である":
+        "web/src/__tests__/early-fetch-script.test.ts へ移した",
+      "#687 web/index.html の先読みと application dashboard の要求 > AC-015 /dashboard/teams を開くと、先読みした fetch はすべて使われ、先読みの外の GET は 0 件である":
+        "web/src/__tests__/early-fetch-script.test.ts へ移した",
+      "#687 web/index.html の先読みと application dashboard の要求 > AC-015 /dashboard/teams/00000000-0000-4000-8000-0000000000aa を開くと、先読みした fetch はすべて使われ、先読みの外の GET は 0 件である":
+        "web/src/__tests__/early-fetch-script.test.ts へ移した",
+      "#687 web/index.html の先読みと application dashboard の要求 > AC-015 /dashboard/members を開くと、先読みした fetch はすべて使われ、先読みの外の GET は 0 件である":
+        "web/src/__tests__/early-fetch-script.test.ts へ移した",
+    },
+  },
+  "web/foldkit/__tests__/acceptance/674-675-repos-checkout-foldkit-startup.test.ts":
+    {
+      newFile: "web/src/shared/__tests__/crash-view.play.test.ts",
+      reasonByOmittedName: {
+        "#674 bundle を build する job は repos/ を checkout しない > AC-001 deploy・drift・lint の job の checkout は、repos/ を持つ repo から repos/ だけを除いた tree を出す":
+          REPOS_CHECKOUT,
+        "#674 bundle を build する job は repos/ を checkout しない > AC-002 workflow の checkout を repos/ を除かない設定に戻すと IaC の境界の試験が落ち、戻さなければ通る":
+          REPOS_CHECKOUT,
+        "#674 bundle を build する job は repos/ を checkout しない > AC-003 lint の job は pull request で走り、本番の bundle を build する":
+          "infra/__tests__/deploy-workflow.test.ts へ移した",
+        "#674 bundle を build する job は repos/ を checkout しない > AC-004 e2e の image の build context は repos/ を除く":
+          REPOS_CHECKOUT,
+        "#674 bundle を build する job は repos/ を checkout しない > AC-005 unit test の job の checkout は、repos/ を含む全体を出す":
+          REPOS_CHECKOUT,
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-007 foldkit は 0.170.0、@foldkit/vite-plugin は 0.29.0 に固定されている":
+          FOLDKIT_ONLY,
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-008 SPA の build の設定に Foldkit の vite plugin が入っている":
+          FOLDKIT_ONLY,
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-009 resources を渡さずに application を起動する code は型エラーになり、渡す code はならない":
+          FOLDKIT_ONLY,
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-010 起動の口に devTools を渡す code は型エラーになる":
+          FOLDKIT_ONLY,
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-011 回復できない失敗の画面は「画面を表示できませんでした。再読み込みしてください」を出す":
+          "web/src/shared/__tests__/crash-view.play.test.ts が見る",
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-012 回復できない失敗の画面の title は Taimei":
+          "effect/ui の fallback は node だけを返し、title を替えない (#775 で受け入れた違い)",
+        "#675 Foldkit の依存と起動の土台、回復できない失敗の画面 > AC-014 起動の口の外の Runtime.run と Runtime.makeApplication は、その行が lint で指摘され、起動の口では指摘されない":
+          FOLDKIT_ONLY,
+      },
+    },
+  "web/foldkit/app/__tests__/start-application.types.test.ts": {
+    newFile: "web/src/app/__tests__/dashboard-application.story.test.ts",
+    reasonByOmittedName: {
+      "application の起動は、Command が使う service の Layer を必ず受け取り、devTools と失敗の画面を呼び手に決めさせない (typecheck で検査する)":
+        FOLDKIT_ONLY,
+    },
+  },
 };
 
 const mismatches = (
@@ -420,6 +488,18 @@ describe("旧い画面の試験と、新しい画面の試験の、名前の対�
     },
     VITEST_LIST_TIMEOUT,
   );
+
+  it("旧い tree の試験の file は、全て表に載っている", () => {
+    const { stdout } = spawnSync(
+      "git",
+      ["ls-files", "web/foldkit/**/*.test.ts"],
+      { cwd: REPO_ROOT, encoding: "utf8" },
+    );
+
+    expect(Object.keys(COUNTERPART_BY_OLD_FILE).sort()).toEqual(
+      stdout.trim().split("\n").sort(),
+    );
+  });
 
   it(
     "表に載せた旧い file の試験の名前は、除いたもののほかは、対応する新しい file に全て在る",
