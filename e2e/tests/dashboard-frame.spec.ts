@@ -18,9 +18,9 @@ const markDocument = (page: Page) =>
 const isSameDocument = (page: Page) =>
   page.evaluate(() => "openedBefore" in document.documentElement.dataset);
 
-test("footer のプライバシーポリシーは、document を読み直して公開ページへ移る", {
-  tag: "@dashboard-frame",
-}, async ({ signIn }) => {
+test("footer のプライバシーポリシーは、document を読み直して公開ページへ移る", async ({
+  signIn,
+}) => {
   const page = await openFrame(signIn);
   await markDocument(page);
 
@@ -33,9 +33,9 @@ test("footer のプライバシーポリシーは、document を読み直して�
   expect(await isSameDocument(page)).toBe(false);
 });
 
-test("header の設定は、今の画面を残したまま、taimei-auth の設定を新しいタブで開く", {
-  tag: "@dashboard-frame",
-}, async ({ signIn }) => {
+test("header の設定は、今の画面を残したまま、taimei-auth の設定を新しいタブで開く", async ({
+  signIn,
+}) => {
   const page = await openFrame(signIn);
   await markDocument(page);
   const opened = page
@@ -51,9 +51,9 @@ test("header の設定は、今の画面を残したまま、taimei-auth の設�
   expect(await isSameDocument(page)).toBe(true);
 });
 
-test("header のメンバーは、document を読み直さずに移り、窓を先頭から出す", {
-  tag: "@dashboard-frame",
-}, async ({ signIn }) => {
+test("header のメンバーは、document を読み直さずに移り、窓を先頭から出す", async ({
+  signIn,
+}) => {
   const page = await openFrame(signIn);
   await markDocument(page);
   await page.evaluate(() => {

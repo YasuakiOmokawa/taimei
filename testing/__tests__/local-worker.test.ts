@@ -24,6 +24,11 @@ import production, {
 import local, { CompanyTeamListDurableObject } from "../local-worker";
 import nonProduction from "../worker";
 
+vi.mock("@/src/feature-flag-registry", async () => ({
+  FEATURE_FLAG_REGISTRY: (
+    await import("@/src/__tests__/test-feature-flag-registry")
+  ).TEST_FLAG_REGISTRY,
+}));
 vi.mock("@sentry/cloudflare", () => ({
   withSentry: (_options: unknown, wrapped: unknown) => wrapped,
   captureException: vi.fn(),
@@ -295,16 +300,16 @@ it("手元の入口の fetch が AUTH_SERVICE_URL を持つ env と x-taimei-tes
 });
 
 it.each([
-  ["effect_ui_dashboard を載せた x-taimei-testing-released", true],
+  ["pilot_page を載せた x-taimei-testing-released", true],
   ["空の x-taimei-testing-released", false],
 ])(
-  "%s を付けた手元の GET /api/me は、releasedFeatures.effect_ui_dashboard に %s を返す",
+  "%s を付けた手元の GET /api/me は、releasedFeatures.pilot_page に %s を返す",
   async (_, released) => {
     const response = await local.fetch(
       new Request(`${ORIGIN}/api/me`, {
         headers: {
           Cookie: "session=opaque",
-          "x-taimei-testing-released": released ? "effect_ui_dashboard" : "",
+          "x-taimei-testing-released": released ? "pilot_page" : "",
         },
       }),
       testEnv({ AUTH: { fetch: signedInHost(sessionAnswerOf(COMPANY)) } }),
@@ -313,7 +318,7 @@ it.each([
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      releasedFeatures: { effect_ui_dashboard: released },
+      releasedFeatures: { example: false, pilot_page: released },
     });
   },
 );
@@ -331,6 +336,6 @@ it("x-taimei-testing-released の無い手元の GET /api/me は、受けた env
   );
 
   expect(await response.json()).toMatchObject({
-    releasedFeatures: { effect_ui_dashboard: true },
+    releasedFeatures: { example: true, pilot_page: true },
   });
 });
