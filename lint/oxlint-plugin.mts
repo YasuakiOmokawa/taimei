@@ -21,6 +21,12 @@ type AstNode = {
   readonly id?: AstNode | null;
   readonly typeAnnotation?: AstNode;
   readonly expression?: AstNode;
+  readonly expressions?: readonly AstNode[];
+  readonly properties?: readonly AstNode[];
+  readonly argument?: AstNode | null;
+  readonly consequent?: AstNode;
+  readonly alternate?: AstNode | null;
+  readonly right?: AstNode;
 };
 
 type Definition = {
@@ -510,6 +516,147 @@ const spaHttpClientOnlyInFilesThat = (
   }),
 });
 
+const isAstNode = (value: unknown): value is AstNode =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  typeof value.type === "string";
+
+const ASSERTIONS = new Set([
+  "TSAsExpression",
+  "TSNonNullExpression",
+  "TSSatisfiesExpression",
+  "TSTypeAssertion",
+]);
+
+const withoutAssertion = (value: unknown): AstNode | undefined => {
+  if (!isAstNode(value)) {
+    return undefined;
+  }
+  return ASSERTIONS.has(value.type)
+    ? withoutAssertion(value.expression)
+    : value;
+};
+
+const propertiesOf = (value: unknown) => {
+  const node = withoutAssertion(value);
+  return node?.type === "ObjectExpression"
+    ? (node.properties ?? []).filter(({ type }) => type === "Property")
+    : [];
+};
+
+const keyNameOf = ({ computed, key }: AstNode) =>
+  computed === true ? undefined : (key?.name ?? key?.value);
+
+const propertyNamed = (value: unknown, name: string) =>
+  propertiesOf(value).find((property) => keyNameOf(property) === name);
+
+const COMPONENT_DEFINER = /\.(make|logic)$/;
+
+const componentUpdateOf = ({ callee, arguments: given }: AstNode) =>
+  COMPONENT_DEFINER.test(memberPathOf(callee)) &&
+  ["init", "view"].some((name) => propertyNamed(given?.[0], name) !== undefined)
+    ? propertyNamed(given?.[0], "update")
+    : undefined;
+
+const effectUiUpdateIsHandlerRecord = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      const update = componentUpdateOf(node);
+      if (
+        update !== undefined &&
+        withoutAssertion(update.value)?.type !== "ObjectExpression"
+      ) {
+        context.report({
+          node: update,
+          message:
+            "effect/ui の component の update は、message の tag ごとに handler を並べた object literal で書く (`update: { Tag: ($, message) => ... }`)。tag を足すと handler を書くまで型エラーになるので、1 つの関数・変数・Def.update(...) を渡さない",
+        });
+      }
+    },
+  }),
+};
+
+const noErrorInCommandService = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      const error = endsWithMemberPath(
+        memberPathOf(node.callee?.callee),
+        "Command.Service",
+      )
+        ? propertyNamed(node.arguments?.[1], "error")
+        : undefined;
+      if (error !== undefined) {
+        context.report({
+          node: error,
+          message:
+            "Command.Service に error を書かず、body の中で失敗を message に変えて success の message で返す。失敗の変え忘れは toLayer の型エラーになる",
+        });
+      }
+    },
+  }),
+};
+
+const possibleValuesOf = (value: unknown): readonly AstNode[] => {
+  const node = withoutAssertion(value);
+  if (node === undefined) {
+    return [];
+  }
+  if (node.type === "ConditionalExpression") {
+    return [node.consequent, node.alternate].flatMap(possibleValuesOf);
+  }
+  if (node.type === "LogicalExpression") {
+    return [node.left, node.right].flatMap(possibleValuesOf);
+  }
+  return node.type === "SequenceExpression"
+    ? possibleValuesOf(node.expressions?.at(-1))
+    : [node];
+};
+
+const isModelBuiltOutsideStep = (node: AstNode) =>
+  node.type === "ObjectExpression" ||
+  (node.type === "CallExpression" &&
+    endsWithMemberPath(memberPathOf(node.callee), "UiStruct.evolve"));
+
+const isFunctionWithReturn = (node: AstNode) =>
+  isFunctionNode(node) || node.type === "FunctionDeclaration";
+
+const effectUiHandlerReturnsStep = {
+  create: (context: RuleContext): Visitors => {
+    const handlers = new Set<AstNode>();
+    const reportBuiltModels = (returned: unknown) => {
+      for (const node of possibleValuesOf(returned)) {
+        if (isModelBuiltOutsideStep(node)) {
+          context.report({
+            node,
+            message:
+              "effect/ui の update の handler は $.evolve(...)・$.set(...) などの $ の step を返し、何も変えない時は $.model を返す。object literal や UiStruct.evolve(...) で作った Model を返さない",
+          });
+        }
+      }
+    };
+    return {
+      CallExpression: (node) => {
+        for (const property of propertiesOf(componentUpdateOf(node)?.value)) {
+          const handler = withoutAssertion(property.value);
+          if (handler !== undefined && isFunctionNode(handler)) {
+            handlers.add(handler);
+            reportBuiltModels(handler.body);
+          }
+        }
+      },
+      ReturnStatement: (node) => {
+        const owner = context.sourceCode
+          .getAncestors(node)
+          .findLast(isFunctionWithReturn);
+        if (owner !== undefined && handlers.has(owner)) {
+          reportBuiltModels(node.argument);
+        }
+      },
+    };
+  },
+};
+
 const FAILURE_LOOKUPS = new Set(
   ["Cause", "Exit"].flatMap((module) =>
     ["findErrorOption", "findError"].map((lookup) => `${module}.${lookup}`),
@@ -925,6 +1072,9 @@ export default {
       importsCommandOfEffectUi,
       "SpaHttpClient を使うのは、effect/ui の Command を import して Command を作る file と、application の起動 (web/src/app/*/entry.ts) だけ",
     ),
+    "effect-ui-update-is-handler-record": effectUiUpdateIsHandlerRecord,
+    "no-error-in-command-service": noErrorInCommandService,
+    "effect-ui-handler-returns-step": effectUiHandlerReturnsStep,
     "mutation-start-only-through-submit": mutationStartOnlyThroughSubmit,
     "cause-lookup-only-in-failure-message": causeLookupOnlyInFailureMessage,
     "mutation-endpoint-only-in-mutation-module":
