@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { SkillLevel } from "../../../src/spa-contract";
-import { failureMessageOf } from "../shared/failure-message";
+import { apiOutcomeOf } from "../shared/api-outcome";
 import { SpaHttpClient } from "../shared/spa-http-client";
 import { Submission } from "../shared/submission";
 import { ChangedByMutation } from "./changed-by-mutation";
@@ -123,25 +123,6 @@ const isAccepted = (sent: Sent) =>
     ? Effect.sync(() => window.confirm(sent.confirmation))
     : Effect.succeed(true);
 
-const outcomeOf = (
-  request: Effect.Effect<ChangedByMutation, SendFailure>,
-  failedMessage: string,
-) =>
-  request.pipe(
-    Effect.map((changed): Outcome => Outcome.Succeeded({ changed })),
-    Effect.catchTags({
-      Unauthenticated: () => Effect.succeed(Outcome.RequiredSignIn()),
-      SessionChanged: () => Effect.succeed(Outcome.ChangedSession()),
-      HttpClientError: Effect.die,
-      SchemaError: Effect.die,
-    }),
-    Effect.catchCause((cause) =>
-      Effect.succeed(
-        Outcome.Failed({ message: failureMessageOf(cause, failedMessage) }),
-      ),
-    ),
-  );
-
 class SendMutation extends Command.Service<SendMutation>()(
   "taimei/web/src/dashboard/SendMutation",
   { args: { sent: Sent }, success: Outcome },
@@ -151,7 +132,12 @@ class SendMutation extends Command.Service<SendMutation>()(
       const { request, failedMessage } = sendOf(client, sent);
       return Effect.flatMap(isAccepted(sent), (accepted) =>
         accepted
-          ? outcomeOf(request, failedMessage)
+          ? apiOutcomeOf<ChangedByMutation, Outcome>(request, failedMessage, {
+              succeeded: (changed) => Outcome.Succeeded({ changed }),
+              failed: (message) => Outcome.Failed({ message }),
+              requiredSignIn: () => Outcome.RequiredSignIn(),
+              changedSession: () => Outcome.ChangedSession(),
+            })
           : Effect.succeed(Outcome.Canceled()),
       );
     }),
