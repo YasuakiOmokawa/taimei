@@ -7,6 +7,7 @@
   "references": [
     { "path": "./privacy.json" },
     { "path": "./shared.json" },
+    { "path": "./shared.tests.json" },
     { "path": "./core.json" }
   ]
 }

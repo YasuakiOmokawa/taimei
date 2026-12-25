@@ -91,6 +91,8 @@ const PRERENDER = "web/prerender.ts";
 
 const APPLICATION_ENTRIES = "web/src/app/*/entry.ts";
 
+const NEW_TREE_TESTS = "web/src/**/__tests__/**";
+
 const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   {
     group: ["**/repos/**", "repos/**"],
@@ -120,6 +122,19 @@ const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     ],
     message:
       "web の画面は React と Atom を使わない。状態は Model、通信は Command に置く",
+    allowedIn: [],
+  },
+  {
+    group: [
+      "@effect/vitest",
+      "@effect/vitest/**",
+      "happy-dom",
+      "happy-dom/**",
+      "jsdom",
+      "jsdom/**",
+    ],
+    message:
+      "web の試験は DOM の library と @effect/vitest を使わない。effect/ui の試験は web/src/shared/__tests__/effect-ui-runners.ts の runScoped と runOnTestHost で走らせる",
     allowedIn: [],
   },
   { ...EFFECT_HTTP, allowedIn: ["web/src/shared/spa-http-client.ts"] },
@@ -167,10 +182,16 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     allowedIn: [],
   },
   {
+    group: ["**/__tests__/**"],
+    message:
+      "試験の helper (__tests__ の下) を import できるのは試験 (web/src/**/__tests__/**) だけ",
+    allowedIn: [NEW_TREE_TESTS],
+  },
+  {
     group: ["effect/ui/testing", "effect/ui/html/testing"],
     message:
       "effect/ui/testing と effect/ui/html/testing を使えるのは試験 (web/src/**/__tests__/**) だけ",
-    allowedIn: ["web/src/**/__tests__/**"],
+    allowedIn: [NEW_TREE_TESTS],
   },
   {
     group: ["effect/ui/html"],
@@ -456,8 +477,13 @@ export default defineConfig({
     },
     {
       files: NEW_TREE,
-      excludeFiles: ["web/src/**/__tests__/**", APPLICATION_ENTRIES],
+      excludeFiles: [NEW_TREE_TESTS, APPLICATION_ENTRIES],
       rules: { "taimei/spa-http-client-only-in-command-files": "error" },
+    },
+    {
+      files: [NEW_TREE_TESTS],
+      excludeFiles: ["web/src/shared/__tests__/effect-ui-runners.ts"],
+      rules: { "taimei/effect-ui-test-runs-through-runners": "error" },
     },
     {
       files: ["**/__tests__/**", "**/*.test.ts", "**/*.spec.ts", "e2e/**"],

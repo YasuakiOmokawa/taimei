@@ -244,6 +244,41 @@ const noEffectRunInWeb = {
   }),
 };
 
+const EFFECT_UI_TESTING = /^effect\/ui(\/html)?\/testing$/;
+
+const WITHOUT_END_CHECK = [
+  "Story.start",
+  "Scene.start",
+  "HtmlScene.start",
+  "Effect.scoped",
+];
+
+const bypassesTestRunners = (memberPath: string) =>
+  memberPath.startsWith("Effect.run") ||
+  WITHOUT_END_CHECK.some((bypass) => endsWithMemberPath(memberPath, bypass));
+
+const effectUiTestRunsThroughRunners = {
+  create: (context: RuleContext): Visitors => {
+    let importsTesting = false;
+    return {
+      ImportDeclaration: (node) => {
+        importsTesting ||=
+          isValueImportDeclaration(node) &&
+          EFFECT_UI_TESTING.test(String(node.source?.value));
+      },
+      MemberExpression: (node) => {
+        if (importsTesting && bypassesTestRunners(memberPathOf(node))) {
+          context.report({
+            node,
+            message:
+              "effect/ui の試験は web/src/shared/__tests__/effect-ui-runners.ts の runScoped (Story・Scene) か runOnTestHost (Play) で走らせ、Story.start・Scene.start・HtmlScene.start・Effect.scoped・Effect.run* を直に書かない。解決していない Command が残ると落とす検査は、make を helper の Scope で走らせた時だけ効く",
+          });
+        }
+      },
+    };
+  },
+};
+
 const noBrowserGlobalOutsideCommand = {
   create: (context: RuleContext): Visitors => ({
     Identifier: (node) => {
@@ -1072,6 +1107,7 @@ export default {
       importsCommandOfEffectUi,
       "SpaHttpClient を使うのは、effect/ui の Command を import して Command を作る file と、application の起動 (web/src/app/*/entry.ts) だけ",
     ),
+    "effect-ui-test-runs-through-runners": effectUiTestRunsThroughRunners,
     "effect-ui-update-is-handler-record": effectUiUpdateIsHandlerRecord,
     "no-error-in-command-service": noErrorInCommandService,
     "effect-ui-handler-returns-step": effectUiHandlerReturnsStep,
