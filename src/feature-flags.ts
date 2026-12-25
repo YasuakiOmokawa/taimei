@@ -9,7 +9,10 @@ export type FeatureFlagsEnv = {
     getBooleanDetails(
       flag: string,
       defaultValue: false,
-      context: { readonly companyId: CompanyId },
+      context: {
+        readonly companyId: CompanyId;
+        readonly targetingKey: CompanyId;
+      },
     ): Promise<{
       readonly value: boolean;
       readonly reason?: string;
@@ -31,6 +34,7 @@ export const evaluationDetails = (
   Effect.tryPromise(() =>
     env[FEATURE_FLAGS_BINDING].getBooleanDetails(flag, UNRELEASED, {
       companyId,
+      targetingKey: companyId,
     }),
   ).pipe(Effect.timeout(EVALUATION_TIMEOUT));
 

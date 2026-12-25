@@ -84,6 +84,7 @@ it.each([
     expect(await response.json()).toStrictEqual(observed);
     expect(getBooleanDetails).toHaveBeenCalledExactlyOnceWith(flag, false, {
       companyId: COMPANY,
+      targetingKey: COMPANY,
     });
   },
 );
@@ -124,7 +125,7 @@ it("本番以外の入口の観測の route は、事業所 id の形を見ず�
   expect(getBooleanDetails).toHaveBeenCalledExactlyOnceWith(
     "pilot_page",
     false,
-    { companyId: "staging-smoke" },
+    { companyId: "staging-smoke", targetingKey: "staging-smoke" },
   );
 });
 

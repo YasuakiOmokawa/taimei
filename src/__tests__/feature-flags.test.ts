@@ -60,14 +60,19 @@ describe("フィーチャーフラグの評価", () => {
     expect(getBooleanDetails).not.toHaveBeenCalled();
   });
 
-  it("評価の context をそのまま binding に渡す", async () => {
+  it("評価の context に、事業所の id を companyId と targetingKey の両方で渡す (targetingKey が無いと、割合のルールは要求ごとに結果を変える)", async () => {
     const { env, getBooleanDetails } = bindingAnswering(async () => ({
       value: true,
     }));
     await evaluate(env);
     expect(
       getBooleanDetails.mock.calls.map(([flag, , context]) => [flag, context]),
-    ).toEqual(TEST_FLAGS.map((flag) => [flag, { companyId: COMPANY_A }]));
+    ).toEqual(
+      TEST_FLAGS.map((flag) => [
+        flag,
+        { companyId: COMPANY_A, targetingKey: COMPANY_A },
+      ]),
+    );
   });
 
   it("呼び出し側の既定の値は常に off で渡す (無効にした flag が on に倒れない)", async () => {

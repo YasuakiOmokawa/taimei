@@ -99,6 +99,7 @@ serve() {
 
   cat <<NEXT
 ログイン: $APP_URL/dev-home を開き、開発用アカウントを押してから「アプリケーションに戻る」を押す (role は開発者ホームに出る)
+フィーチャーフラグ: $APP_URL/cdn-cgi/local/explorer/flagship/FLAGS で作って on にし、画面を読み直す (qa:down の後も残る)
 定期処理: bun run qa:cron
 log: $STATE/app.log
 止める: bun run qa:down (taimei と taimei-auth の DB も消す)

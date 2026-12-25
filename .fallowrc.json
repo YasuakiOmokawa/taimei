@@ -24,6 +24,10 @@
   ],
   "ignoreExports": [
     {
+      "file": "web/src/app/*/entry.ts",
+      "exports": ["startedUntilFailure"]
+    },
+    {
       "file": "oxlint.config.mts",
       "exports": ["default"]
     },

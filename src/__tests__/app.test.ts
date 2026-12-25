@@ -23,6 +23,7 @@ import {
 } from "@/db/drizzle/schema";
 import type { TeamId } from "@/db/ids";
 import { readWranglerConfig } from "@/infra/wrangler-config";
+import { FEATURE_FLAG_REGISTRY } from "@/src/feature-flag-registry";
 import { sendErrorReportsTo } from "@/src/lib/report-error";
 import {
   fixtureCompanyId,
@@ -1724,13 +1725,12 @@ describe("GET /api/me", () => {
     },
   );
 
-  it("本番の registry が空の間は、releasedFeatures に {} を返し、binding を呼ばない", async () => {
-    const env = baseEnv();
+  it("releasedFeatures に、本番の registry の flag ごとの真偽だけを返す", async () => {
+    const response = await get("/api/me", signedIn());
 
-    const response = await get("/api/me", signedIn(), COOKIE, env);
-
-    expect(await response.json()).toHaveProperty("releasedFeatures", {});
-    expect(env.FLAGS.getBooleanDetails).not.toHaveBeenCalled();
+    expect(Object.keys((await response.json()).releasedFeatures)).toEqual(
+      Object.keys(FEATURE_FLAG_REGISTRY),
+    );
   });
 });
 

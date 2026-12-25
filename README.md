@@ -14,6 +14,7 @@ docker compose up --build --watch
 
 `http://app.taimei-code.localhost:3001/dev-home` で開発用アカウントを選んでログインする (Chrome で確かめている)。
 
+- フィーチャーフラグは、初めはどれも off。Local Explorer (http://localhost:3001/cdn-cgi/local/explorer/flagship/FLAGS) で、[`src/feature-flag-registry.ts`](./src/feature-flag-registry.ts) の名前の flag を作って切り替え、画面を読み直す
 - DB は `docker compose down` の後も残る。空にするのは `docker compose down -v`
 - SDK と本番以外の package (`@taimei-code/auth-client-non-production`) を上げたら watch を起動し直す
 - 画面だけを直すときは `bun run dev`
