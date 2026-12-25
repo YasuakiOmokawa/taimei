@@ -39,9 +39,10 @@ const SKIPPED_IN_COPY = new Set(["node_modules"]);
 const SKIPPED_IN_WEB_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 const ACCEPTANCE_DIR = "web/src/__tests__/acceptance";
 
-const FROZEN_TREE_TESTS_NOT_RUNNABLE_IN_COPY = [
+const TESTS_NOT_RUNNABLE_WITHOUT_ACCEPTANCE_TESTS_AND_GIT = [
   "web/foldkit/__tests__/acceptance",
   "web/src/__tests__/foldkit-tree-frozen.test.ts",
+  "web/src/__tests__/test-name-correspondence.test.ts",
 ];
 
 const PAGES_IMPORTED_BY_FIXTURES = [
@@ -80,7 +81,7 @@ const repoCopy = () => {
   }
   for (const removed of [
     ACCEPTANCE_DIR,
-    ...FROZEN_TREE_TESTS_NOT_RUNNABLE_IN_COPY,
+    ...TESTS_NOT_RUNNABLE_WITHOUT_ACCEPTANCE_TESTS_AND_GIT,
   ]) {
     rmSync(path.join(copy, removed), { recursive: true, force: true });
   }
