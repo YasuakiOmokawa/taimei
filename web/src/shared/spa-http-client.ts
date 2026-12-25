@@ -1,7 +1,6 @@
 import { Context, Layer, Schema } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Http } from "foldkit";
 import {
   SESSION_HEADER,
   SessionChanged,
@@ -40,7 +39,8 @@ export class SpaHttpClient extends Context.Service<SpaHttpClient, SpaClient>()(
 ) {
   static readonly layer = (baseUrl: string) =>
     Layer.effect(SpaHttpClient, HttpApiClient.make(SpaApi, { baseUrl })).pipe(
-      Layer.provide(Http.layer),
+      Layer.provide(FetchHttpClient.layer),
+      Layer.provide(Layer.succeed(HttpClient.TracerPropagationEnabled, false)),
       Layer.provide(
         Layer.sync(FetchHttpClient.Fetch, () =>
           withinFirstSessionOfDocument(

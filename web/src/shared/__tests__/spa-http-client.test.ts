@@ -113,3 +113,16 @@ it("client を組み直すと (別の document)、前の印を持ち越さない
     true,
   ]);
 });
+
+it("要求に、trace を伝える header (traceparent と b3) を付けない", async () => {
+  const fetch = stubFetch(() => Response.json(ME));
+
+  await getMe(startClient());
+
+  expect(
+    fetch.mock.calls.map(([input, init]) => {
+      const { headers } = new Request(input, init);
+      return ["traceparent", "b3"].filter((name) => headers.has(name));
+    }),
+  ).toEqual([[]]);
+});
