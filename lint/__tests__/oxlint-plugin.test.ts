@@ -36,6 +36,49 @@ export const titleAtDecisionTime = () => document.title;
 export const later = (run: () => void) => setTimeout(run, 1);
 `;
 
+const EFFECT_UI_SCREEN = `import { Effect } from "effect";
+import { Command } from "effect/ui";
+import { Html } from "effect/ui/html";
+
+export const ReadHref = Command.make("ReadHref", {}, () =>
+  Effect.succeed(window.location.href),
+);
+
+export class SaveTitle extends Command.Service<SaveTitle>()("SaveTitle", {}) {
+  static readonly layer = SaveTitle.toLayer(() =>
+    Effect.sync(() => document.title),
+  );
+}
+
+export const readInGenerator = Effect.gen(function* () {
+  yield* Effect.void;
+  return window.scrollY;
+});
+
+export const readByFn = Effect.fnUntraced(function* () {
+  yield* Effect.void;
+  return window.scrollY;
+});
+
+export const readByTry = Effect.tryPromise({
+  try: () => fetch("/"),
+  catch: (cause) => cause,
+});
+
+export const Page = Html.component("Page")({ message: {} }).make({
+  init: () => ({ href: window.location.href }),
+  update: {
+    ClickedLogo: ($) => $.evolve({ href: () => window.location.href }),
+  },
+  view: ({ h }) => h.div.children(document.title),
+});
+
+export const evaluatedNow = Effect.succeed(window.location.href);
+export const evaluatedByEager = Effect.mapEager(Effect.void, () => document.title);
+export const heldInValue = Effect.succeed({ read: () => window.location.href });
+export const otherMethod = Page.toLayerX(() => window.location.href);
+`;
+
 const DIRECT_STARTS = `import { Runtime } from "foldkit";
 import { Runtime as Aliased } from "foldkit";
 import * as Foldkit from "foldkit";
@@ -68,10 +111,16 @@ it("Command の execute と Effect.sync の外の browser の global と、timer
   ]);
 });
 
-it("web/src/app/start-application.ts の外では、Foldkit の起動の関数 (run・hydrate・embed・makeApplication・makeElement) の import と呼び出し、Runtime の別名と namespace の import の行がすべて指摘され、型だけの import は指摘されない", () => {
-  expect(taimeiLinesOf("web/src/app/public/entry.ts", DIRECT_STARTS)).toEqual([
-    2, 3, 4, 5, 13, 14, 15, 16, 17,
+it("effect/ui の component の init・update・view と、すぐ評価する値の中の browser の global だけが指摘され、Command の body と Effect の関数の中は指摘されない", () => {
+  expect(taimeiLinesOf("web/src/probe/Page.ts", EFFECT_UI_SCREEN)).toEqual([
+    31, 33, 35, 38, 39, 40, 41,
   ]);
+});
+
+it("web/foldkit/app/start-application.ts の外では、Foldkit の起動の関数 (run・hydrate・embed・makeApplication・makeElement) の import と呼び出し、Runtime の別名と namespace の import の行がすべて指摘され、型だけの import は指摘されない", () => {
+  expect(
+    taimeiLinesOf("web/foldkit/app/public/entry.ts", DIRECT_STARTS),
+  ).toEqual([2, 3, 4, 5, 13, 14, 15, 16, 17]);
 });
 
 const COMMENTED = `import type { Html } from "foldkit/html";
@@ -117,9 +166,9 @@ export const readHref = Effect.sync(() => window.location.href);
 `;
 
 it("web/src/shared/leave-spa.ts の外では、foldkit の load (import・Navigation.load・namespace の import)・location.replace・location とその property への代入の行が指摘され、口の型だけの import と location.href の読み取りは指摘されない", () => {
-  expect(taimeiLinesOf("web/src/probe/leaving.ts", LEAVING_DOCUMENT)).toEqual([
-    3, 4, 9, 11, 13, 16, 19,
-  ]);
+  expect(
+    taimeiLinesOf("web/foldkit/probe/leaving.ts", LEAVING_DOCUMENT),
+  ).toEqual([3, 4, 9, 11, 13, 16, 19]);
 });
 
 const API_CLIENT_BESIDE_FOLDKIT_TYPES = `import type { Html } from "foldkit/html";
@@ -132,7 +181,10 @@ export const client = SpaHttpClient;
 
 it("Foldkit の型だけを import する file は Foldkit の file に数えず、API の client の import の行が指摘される", () => {
   expect(
-    taimeiLinesOf("web/src/probe/client.ts", API_CLIENT_BESIDE_FOLDKIT_TYPES),
+    taimeiLinesOf(
+      "web/foldkit/probe/client.ts",
+      API_CLIENT_BESIDE_FOLDKIT_TYPES,
+    ),
   ).toEqual([3]);
 });
 
@@ -257,16 +309,19 @@ export const rowViews = <Message>(
   h.keyed("textarea")("d", []),
   h.keyed("svg")("e", []),
   h.keyed("li")("f", []),
+  h.el("button").children("g"),
+  h.el("svg"),
+  h.el("li"),
 ];
 `;
 
-it("h.keyed で書いた form の要素と svg は、h.<要素> と同じ場所でだけ指摘されず、ほかの要素の h.keyed は指摘されない", () => {
+it("h.keyed と h.el で書いた form の要素と svg は、h.<要素> と同じ場所でだけ指摘されず、ほかの要素は指摘されない", () => {
   expect(
     taimeiLinesOf("web/src/dashboard/pages/Probe.ts", KEYED_ELEMENTS),
-  ).toEqual([6, 7, 8, 9, 10]);
+  ).toEqual([6, 7, 8, 9, 10, 12, 13]);
   expect(
     taimeiLinesOf("web/src/shared/ui/probe-view.ts", KEYED_ELEMENTS),
-  ).toEqual([10]);
+  ).toEqual([10, 13]);
   expect(
     taimeiLinesOf("web/src/shared/ui/icon-view.ts", KEYED_ELEMENTS),
   ).toEqual([]);

@@ -71,6 +71,9 @@ const memberPathOf = (node: AstNode | undefined): string => {
   return "";
 };
 
+const endsWithMemberPath = (path: string, suffix: string) =>
+  path === suffix || path.endsWith(`.${suffix}`);
+
 const BROWSER_GLOBALS = new Set([
   "window",
   "document",
@@ -102,16 +105,40 @@ const APPLICATION_STARTS = new Set(
   ),
 );
 
-const DEFERRED_EFFECT_CONSTRUCTORS = new Set(
-  ["sync", "try", "tryPromise", "promise", "suspend", "callback"].map(
-    (name) => `Effect.${name}`,
-  ),
-);
+const isFunctionNode = (node: AstNode) =>
+  node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression";
+
+const DEFERRING_EFFECT_FUNCTION = /^Effect\.(?!\w*Eager$)\w+$/;
+
+const EFFECT_FUNCTION_MAKERS = new Set(["Effect.fn", "Effect.fnUntraced"]);
+
+const EFFECT_FUNCTIONS_TAKING_OBJECT = new Set([
+  "Effect.try",
+  "Effect.tryPromise",
+]);
+
+const runsArgumentLater = (callee: AstNode | undefined) =>
+  DEFERRING_EFFECT_FUNCTION.test(memberPathOf(callee)) ||
+  (callee?.type === "CallExpression" &&
+    EFFECT_FUNCTION_MAKERS.has(memberPathOf(callee.callee))) ||
+  memberPathOf(callee) === "Command.make" ||
+  endsWithMemberPath(memberPathOf(callee), "toLayer");
+
+const calleeTaking = (argument: AstNode | undefined) =>
+  argument?.parent?.type === "CallExpression"
+    ? argument.parent.callee
+    : undefined;
+
+const isInObjectTakenByEffect = (node: AstNode) =>
+  node.parent?.type === "Property" &&
+  EFFECT_FUNCTIONS_TAKING_OBJECT.has(
+    memberPathOf(calleeTaking(node.parent.parent)),
+  );
 
 const isDeferredByRuntime = (node: AstNode) =>
   (node.type === "Property" && node.key?.name === "execute") ||
-  (node.type === "CallExpression" &&
-    DEFERRED_EFFECT_CONSTRUCTORS.has(memberPathOf(node.callee)));
+  (isFunctionNode(node) &&
+    (runsArgumentLater(calleeTaking(node)) || isInObjectTakenByEffect(node)));
 
 const isDeclaredIn = (scope: Scope | null, name: string): boolean =>
   scope !== null && (scope.set.has(name) || isDeclaredIn(scope.upper, name));
@@ -125,6 +152,8 @@ const isPropertyName = (node: AstNode) =>
 const isGlobalReference = (context: RuleContext, node: AstNode, name: string) =>
   !isPropertyName(node) &&
   !isDeclaredIn(context.sourceCode.getScope(node), name);
+
+const ELEMENT_MAKERS_TAKING_NAME = new Set(["h.keyed", "h.el"]);
 
 const noElementOfH = (
   elements: ReadonlySet<string>,
@@ -144,7 +173,7 @@ const noElementOfH = (
     CallExpression: (node) => {
       const element = node.arguments?.[0]?.value;
       if (
-        memberPathOf(node.callee) === "h.keyed" &&
+        ELEMENT_MAKERS_TAKING_NAME.has(memberPathOf(node.callee)) &&
         typeof element === "string" &&
         elements.has(element)
       ) {
@@ -173,7 +202,7 @@ const mutationEndpointOnlyInMutationModule = {
       if (typeof group === "string" && MUTATION_ENDPOINT_GROUPS.has(group)) {
         context.report({
           node,
-          message: `更新の endpoint (client.${group}) を呼ぶのは web/src/dashboard/mutation.ts の Command だけ。page は Mutation の submit を fold し、成功の OutMessage を application に渡す`,
+          message: `更新の endpoint (client.${group}) を呼ぶのは web/src/dashboard/mutation.ts の Command だけ。page は操作を event で知らせ、application が Mutation の submit で始める`,
         });
       }
     };
@@ -202,7 +231,7 @@ const noEffectRunInWeb = {
         context.report({
           node,
           message:
-            "web の画面は Effect を自分で走らせない。Foldkit の update か init が Command を返し、runtime が走らせる",
+            "web の画面は Effect を自分で走らせない。update か init の step に Command を足し、runtime が走らせる。Effect.run* を書けるのは、application の起動 (web/src/app/*/entry.ts) と web/prerender.ts だけ",
         });
       }
     },
@@ -220,7 +249,7 @@ const noBrowserGlobalOutsideCommand = {
       ) {
         context.report({
           node,
-          message: `Foldkit の update・view・init は ${name} に触れない。Command の execute か、Effect.sync などの中に置く`,
+          message: `update・view・init は ${name} に触れない。Command の body (Command.make・toLayer に渡す関数) か、Effect.sync などに渡す関数の中に置く`,
         });
       }
     },
@@ -234,7 +263,7 @@ const noTimerInWeb = {
       if (TIMER_GLOBALS.has(name) && isGlobalReference(context, node, name)) {
         context.report({
           node,
-          message: `web の画面は ${name} を使わない。待つのは Effect.sleep、次の描画は Foldkit の Subscription で書く`,
+          message: `web の画面は ${name} を使わない。待つのは Effect.sleep、次の描画は Subscription で書く`,
         });
       }
     },
@@ -242,7 +271,7 @@ const noTimerInWeb = {
 };
 
 const APPLICATION_START_MESSAGE =
-  "は web/src/app/start-application.ts の startApplication だけが呼ぶ (resources の渡し忘れを型で止めるため)";
+  "は web/foldkit/app/start-application.ts の startApplication だけが呼ぶ (resources の渡し忘れを型で止めるため)";
 
 const RUNTIME_ALIAS_MESSAGE =
   "Foldkit の Runtime は別名や namespace で import しない (application を起動する関数を startApplication の外で呼ぶ code を lint が見つけられなくなる)";
@@ -302,7 +331,7 @@ const MUTATION_MODULE = /(^|\/)mutation$/;
 const STARTS_WITH_UPPERCASE = /^[A-Z]/;
 
 const MUTATION_START_MESSAGE =
-  "更新の Command を作るのは web/src/dashboard/mutation.ts の submit だけ。page は Mutation の submit を fold する (送信中の二度目を submit が捨てる)";
+  "更新の Command を作るのは web/src/dashboard/mutation.ts の submit だけ。application は Mutation の submit で更新を始める (送信中の二度目を submit が捨てる)";
 
 const MUTATION_NAMESPACE_MESSAGE =
   "更新の module は import * as Mutation で読み、別名・分割代入・名前の import で取り出さない (取り出した Command の呼び出しを lint が見つけられなくなる)";
@@ -351,17 +380,13 @@ const mutationStartOnlyThroughSubmit = {
 };
 
 const LEAVING_DOCUMENT_MESSAGE =
-  "document を離れる書き方 (location.assign・replace・reload、location とその property への代入、foldkit/navigation の load) は web/src/shared/leave-spa.ts だけが書く。application はその口を Command の中で呼ぶ";
+  "document を離れる書き方 (location.assign・replace・reload、location とその property への代入) は web/src/shared/leave-spa.ts だけが書く。application はその口を Command の中で呼ぶ";
 
-const LEAVING_DOCUMENT_CALLS = [
-  ...["assign", "replace", "reload"].map((method) => `location.${method}`),
-  "Navigation.load",
-];
+const LEAVING_DOCUMENT_CALLS = ["assign", "replace", "reload"].map(
+  (method) => `location.${method}`,
+);
 
 const LOCATION_OR_ITS_PROPERTY = /(^|\.)location(\.[A-Za-z]+)?$/;
-
-const endsWithMemberPath = (path: string, suffix: string) =>
-  path === suffix || path.endsWith(`.${suffix}`);
 
 const leaveSpaOnlyInLeaveSpa = {
   create: (context: RuleContext): Visitors => {
@@ -378,6 +403,24 @@ const leaveSpaOnlyInLeaveSpa = {
       },
       AssignmentExpression: (node) => {
         if (LOCATION_OR_ITS_PROPERTY.test(memberPathOf(node.left))) {
+          report(node);
+        }
+      },
+    };
+  },
+};
+
+const noFoldkitNavigationLoad = {
+  create: (context: RuleContext): Visitors => {
+    const report = (node: AstNode) =>
+      context.report({
+        node,
+        message:
+          "foldkit/navigation の load は使わない。document を離れるのは web/src/shared/leave-spa.ts の口だけ",
+      });
+    return {
+      MemberExpression: (node) => {
+        if (endsWithMemberPath(memberPathOf(node), "Navigation.load")) {
           report(node);
         }
       },
@@ -423,7 +466,7 @@ const leaveSpaImportOnlyInApp = {
         context.report({
           node,
           message:
-            "document を離れるのは application (web/src/app/**) だけ。page は結果を OutMessage で返し、application の update が web/src/shared/leave-spa.ts の口を Command の中で呼ぶ",
+            "document を離れるのは application (web/src/app/**) だけ。page は結果を event で知らせ、application の update が web/src/shared/leave-spa.ts の口を呼ぶ Command を足す",
         });
       }
     },
@@ -437,24 +480,35 @@ const importsFoldkit = (program: AstNode) =>
       /^(foldkit|@foldkit\/)/.test(String(statement.source?.value)),
   );
 
-const spaHttpClientOnlyInFoldkitFiles = {
+const importsCommandOfEffectUi = (program: AstNode) =>
+  (program.body ?? []).some(
+    (statement) =>
+      statement.source?.value === "effect/ui" &&
+      isValueImportDeclaration(statement) &&
+      (statement.specifiers ?? []).some(
+        (specifier) =>
+          specifier.imported?.name === "Command" &&
+          !isTypeOnlyImport(specifier),
+      ),
+  );
+
+const spaHttpClientOnlyInFilesThat = (
+  makeCommands: (program: AstNode) => boolean,
+  message: string,
+) => ({
   create: (context: RuleContext): Visitors => ({
     Program: (program) => {
-      if (importsFoldkit(program)) {
+      if (makeCommands(program)) {
         return;
       }
       for (const statement of program.body ?? []) {
         if (isValueImportOf(statement, "spa-http-client")) {
-          context.report({
-            node: statement,
-            message:
-              "SpaHttpClient を使うのは Foldkit の file (Command の中) と application の起動 (web/src/app/*/entry.ts) だけ",
-          });
+          context.report({ node: statement, message });
         }
       }
     },
   }),
-};
+});
 
 const FAILURE_LOOKUPS = new Set(
   ["Cause", "Exit"].flatMap((module) =>
@@ -862,7 +916,15 @@ export default {
     "no-direct-application-start": noDirectApplicationStart,
     "leave-spa-only-in-leave-spa": leaveSpaOnlyInLeaveSpa,
     "leave-spa-import-only-in-app": leaveSpaImportOnlyInApp,
-    "spa-http-client-only-in-foldkit-files": spaHttpClientOnlyInFoldkitFiles,
+    "no-foldkit-navigation-load": noFoldkitNavigationLoad,
+    "spa-http-client-only-in-foldkit-files": spaHttpClientOnlyInFilesThat(
+      importsFoldkit,
+      "SpaHttpClient を使うのは Foldkit の file (Command の中) と application の起動 (web/foldkit/app/*/entry.ts) だけ",
+    ),
+    "spa-http-client-only-in-command-files": spaHttpClientOnlyInFilesThat(
+      importsCommandOfEffectUi,
+      "SpaHttpClient を使うのは、effect/ui の Command を import して Command を作る file と、application の起動 (web/src/app/*/entry.ts) だけ",
+    ),
     "mutation-start-only-through-submit": mutationStartOnlyThroughSubmit,
     "cause-lookup-only-in-failure-message": causeLookupOnlyInFailureMessage,
     "mutation-endpoint-only-in-mutation-module":

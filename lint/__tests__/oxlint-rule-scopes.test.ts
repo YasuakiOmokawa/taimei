@@ -430,7 +430,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       'import { Schema } from "effect";',
     ),
     violatingLines: [1],
-    flaggedPaths: ALL_PATHS,
+    flaggedPaths: NON_WEB_PATHS,
     exemptPaths: [],
   },
   {
@@ -450,20 +450,43 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     exemptPaths: [],
   },
   {
-    name: "web で repos/・effect/reactivity・Radix・effect/persistence・auth-client を import する (深い subpath を含む)",
+    name: "web で repos/ を import する",
     code: "eslint(no-restricted-imports)",
-    remedy: "Foldkit",
+    remedy: "package (foldkit など) から import する",
     source: lines(
-      'import { Repo } from "../../repos/foldkit";',
+      'import { Repo } from "../../repos/probe";',
+      'import { Schema } from "effect";',
+    ),
+    violatingLines: [1],
+    flaggedPaths: WEB_PATHS,
+    exemptPaths: NON_WEB_PATHS,
+  },
+  {
+    name: "web で effect/reactivity・Radix・effect/persistence を import する (深い subpath を含む)",
+    code: "eslint(no-restricted-imports)",
+    remedy: "Model",
+    source: lines(
       'import { Registry } from "effect/reactivity/x/y";',
       'import { Dialog } from "@radix-ui/react-dialog/x";',
       'import { Persisted } from "effect/persistence/x/y";',
-      'import { ConsumerApi } from "@taimei-code/auth-client/consumer-api/x";',
       'import { Schema } from "effect";',
     ),
-    violatingLines: [1, 2, 3, 4, 5],
+    violatingLines: [1, 2, 3],
     flaggedPaths: WEB_PATHS,
     exemptPaths: NON_WEB_PATHS,
+  },
+  {
+    name: "web で taimei-auth の SDK を import する (深い subpath と、本番以外の道具を含む)",
+    code: "eslint(no-restricted-imports)",
+    remedy: "API の応答から受け取る",
+    source: lines(
+      'import { ConsumerApi } from "@taimei-code/auth-client/consumer-api/x";',
+      'import { testingAuth } from "@taimei-code/auth-client-non-production";',
+      'import { Schema } from "effect";',
+    ),
+    violatingLines: [1, 2],
+    flaggedPaths: WEB_PATHS,
+    exemptPaths: [],
   },
   {
     name: "web/src/ で Foldkit の package を import する",
@@ -480,6 +503,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       ...NEW_TREE_PATHS,
       "web/src/main.ts",
       "web/src/shared/spa-http-client.ts",
+      "web/prerender.ts",
     ],
     exemptPaths: OLD_TREE_PATHS,
   },
@@ -492,11 +516,225 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       'export const lazy = () => import("../foldkit/app/public/entry");',
       'import type { Model } from "../../foldkit/app/public/main";',
       'import { brandView } from "@/web/foldkit/shared/ui/brand-view";',
+      'import { besidePrerender } from "./foldkit/prerender";',
       'import { runtimeForPath } from "./app/runtime-for-path";',
     ),
-    violatingLines: [1, 2, 3, 4],
-    flaggedPaths: [...NEW_TREE_PATHS, "web/src/shared/spa-http-client.ts"],
+    violatingLines: [1, 2, 3, 4, 5],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/shared/spa-http-client.ts",
+      "web/prerender.ts",
+    ],
     exemptPaths: ["web/src/main.ts", ...OLD_TREE_PATHS],
+  },
+  {
+    name: "web/foldkit/ で effect/ui を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/src/ に書く",
+    source: lines(
+      'import { Command } from "effect/ui";',
+      'import { Html } from "effect/ui/html";',
+      'import type { View } from "effect/ui";',
+      'export const lazy = () => import("effect/ui/kit");',
+      'import { Schema } from "effect";',
+    ),
+    violatingLines: [1, 2, 3, 4],
+    flaggedPaths: OLD_TREE_PATHS,
+    exemptPaths: NEW_TREE_PATHS,
+  },
+  {
+    name: "effect/ui の入口の下の file を直に import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "から名前で import する",
+    source: lines(
+      'import { make } from "effect/ui/Route";',
+      'import * as Command from "effect/ui/Command";',
+      'import { mount } from "effect/ui/html/BrowserHost";',
+      'import { Button } from "effect/ui/kit/Button";',
+      'import { make as makeStory } from "effect/ui/testing/Story";',
+      'import { make as makeScene } from "effect/ui/html/testing/HtmlScene";',
+      'import { Command as Allowed } from "effect/ui";',
+      'import { Html } from "effect/ui/html";',
+      'import { Dialog } from "effect/ui/kit";',
+    ),
+    violatingLines: [1, 2, 3, 4, 5, 6],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/app/public/entry.ts",
+      "web/src/app/public/route.ts",
+      "web/src/shared/ui/button-view.ts",
+      "web/prerender.ts",
+    ],
+    exemptPaths: [],
+  },
+  {
+    name: "effect/ui の試験の道具を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "試験 (web/src/**/__tests__/**)",
+    source: lines(
+      'import { Story } from "effect/ui/testing";',
+      'import { HtmlScene } from "effect/ui/html/testing";',
+      'import { Schema } from "effect";',
+    ),
+    violatingLines: [1, 2],
+    flaggedPaths: ["web/src/probe.ts", "web/src/app/public/entry.ts"],
+    exemptPaths: [
+      "web/src/__tests__/probe.ts",
+      "web/src/shared/ui/__tests__/probe.test.ts",
+    ],
+  },
+  {
+    name: "application を起動する BrowserHost・BrowserRouter を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/src/app/*/entry.ts",
+    source: lines(
+      'import { BrowserHost } from "effect/ui/html";',
+      'import { BrowserRouter as Aliased } from "effect/ui/html";',
+      'import { Html } from "effect/ui/html";',
+    ),
+    violatingLines: [1, 2],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/main.ts",
+      "web/src/app/public/main.ts",
+      "web/prerender.ts",
+    ],
+    exemptPaths: ["web/src/app/public/entry.ts"],
+  },
+  {
+    name: "HTML を書き出す HtmlServer を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/prerender.ts",
+    source: lines(
+      'import { HtmlServer } from "effect/ui/html";',
+      'import { Html } from "effect/ui/html";',
+    ),
+    violatingLines: [1],
+    flaggedPaths: [...NEW_TREE_PATHS, "web/src/app/public/entry.ts"],
+    exemptPaths: ["web/prerender.ts"],
+  },
+  {
+    name: "prerender した HTML を引き継ぐ HtmlHydrate を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "#root を空にしてから BrowserHost.mount で描く",
+    source: lines(
+      'import { HtmlHydrate } from "effect/ui/html";',
+      'import { Html } from "effect/ui/html";',
+    ),
+    violatingLines: [1],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/app/public/entry.ts",
+      "web/prerender.ts",
+    ],
+    exemptPaths: [],
+  },
+  {
+    name: "effect/ui の Query・QueryPersistence・UiAtom・UiHttpApi・UiRpc を、名前か namespace か再 export で import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "application の Model",
+    source: lines(
+      'import { Query } from "effect/ui";',
+      'import { QueryPersistence } from "effect/ui";',
+      'import { UiAtom } from "effect/ui";',
+      'import { UiHttpApi } from "effect/ui";',
+      'import { UiRpc } from "effect/ui";',
+      'export { Query as Renamed } from "effect/ui";',
+      'import { Command, UiSchema } from "effect/ui";',
+    ),
+    violatingLines: [1, 2, 3, 4, 5, 6],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/app/dashboard/entry.ts",
+      "web/src/app/dashboard/route.ts",
+    ],
+    exemptPaths: [],
+  },
+  {
+    name: "effect/ui の Route を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/src/app/*/route.ts",
+    source: lines(
+      'import { Route } from "effect/ui";',
+      'import { Router } from "effect/ui";',
+    ),
+    violatingLines: [1],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/app/public/main.ts",
+      "web/src/privacy/pages/Privacy.ts",
+    ],
+    exemptPaths: ["web/src/app/public/route.ts"],
+  },
+  {
+    name: "effect/ui/kit の Button・Input・Select を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/src/shared/ui/",
+    source: lines(
+      'import { Button } from "effect/ui/kit";',
+      'import { Input } from "effect/ui/kit";',
+      'import { Select } from "effect/ui/kit";',
+      'import { Dialog } from "effect/ui/kit";',
+    ),
+    violatingLines: [1, 2, 3],
+    flaggedPaths: [...NEW_TREE_PATHS, "web/src/privacy/pages/Privacy.ts"],
+    exemptPaths: ["web/src/shared/ui/button-view.ts"],
+  },
+  {
+    name: "Effect を自分で走らせる",
+    code: "taimei(no-effect-run-in-web)",
+    remedy: "runtime が走らせる",
+    source: lines(
+      "export const forked = () => Effect.runFork(Effect.void);",
+      "export const awaited = () => Effect.runPromise(Effect.void);",
+      "export const described = Effect.void;",
+    ),
+    violatingLines: [1, 2],
+    flaggedPaths: [
+      "web/src/probe.ts",
+      "web/src/main.ts",
+      "web/src/app/public/main.ts",
+      "web/foldkit/app/public/entry.ts",
+    ],
+    exemptPaths: [
+      "web/src/app/public/entry.ts",
+      "web/src/app/dashboard/entry.ts",
+      "web/prerender.ts",
+      "web/foldkit/prerender.ts",
+      "web/src/__tests__/probe.ts",
+    ],
+  },
+  {
+    name: "document を離れる書き方をする",
+    code: "taimei(leave-spa-only-in-leave-spa)",
+    remedy: "web/src/shared/leave-spa.ts だけが書く",
+    source: lines(
+      'export const replace = Effect.sync(() => window.location.replace("/auth"));',
+      'export const assign = Effect.sync(() => { window.location.href = "/auth"; });',
+      "export const read = Effect.sync(() => window.location.href);",
+    ),
+    violatingLines: [1, 2],
+    flaggedPaths: ["web/src/probe.ts", "web/src/app/public/main.ts"],
+    exemptPaths: ["web/src/shared/leave-spa.ts", "web/src/__tests__/probe.ts"],
+  },
+  {
+    name: "Command を import しない file が SpaHttpClient を import する",
+    code: "taimei(spa-http-client-only-in-command-files)",
+    remedy: "Command を import して Command を作る file",
+    source: lines(
+      'import { SpaHttpClient } from "../shared/spa-http-client";',
+      'import { type SpaHttpClient as Shape } from "../shared/spa-http-client";',
+      'import type { Command } from "effect/ui";',
+      'import { type Command as CommandType, UiSchema } from "effect/ui";',
+      'import { Command as OtherCommand } from "foldkit";',
+    ),
+    violatingLines: [1],
+    flaggedPaths: ["web/src/probe.ts", "web/src/dashboard/pages/Probe.ts"],
+    exemptPaths: [
+      "web/src/app/dashboard/entry.ts",
+      "web/src/__tests__/probe.ts",
+      "web/foldkit/probe.ts",
+    ],
   },
   {
     name: "web の外の test でない file にコメントを書く (印の ponytail: ・shortcut: ・@effect-leakable-service は通る)",
@@ -590,9 +828,7 @@ it.each(
 
 it.each(
   SCOPED_RULES.flatMap((rule) =>
-    rule.flaggedPaths
-      .filter((file) => !file.startsWith("web/"))
-      .map((file) => ({ rule, file })),
+    rule.flaggedPaths.map((file) => ({ rule, file })),
   ),
 )(
   "$rule.name と、$file の指摘の文言は直し方 ($rule.remedy) を言う",
@@ -605,8 +841,14 @@ it.each(
   },
 );
 
+const probePathOf = (file: string) =>
+  file.replace(/\*\*$/, "probe.ts").replace(/\*+/g, "probe");
+
 const probeSpecifierOf = ({ group: [first = ""] }: RestrictedImport) =>
-  first.replace(/^\*\*\//, "../").replace(/\/\*\*$/, "/probe");
+  first
+    .replace(/^\*\*\//, "../")
+    .replace(/\/\*\*$/, "/probe")
+    .replace("**/[A-Z]*", "Probe");
 
 const importsOf = (table: readonly RestrictedImport[]) =>
   lines(
@@ -623,6 +865,7 @@ const allowedFileExpectations = [
 ].flatMap((table) =>
   allowedFilesOf(table).map((file) => ({
     file,
+    probe: probePathOf(file),
     source: importsOf(table),
     flaggedLines: table.flatMap(({ allowedIn }, index) =>
       allowedIn.includes(file) ? [] : [index + 1],
@@ -632,15 +875,15 @@ const allowedFileExpectations = [
 
 const lintedAllowedFiles = oxlintLinesByFile(
   Object.fromEntries(
-    allowedFileExpectations.map(({ file, source }) => [file, source]),
+    allowedFileExpectations.map(({ probe, source }) => [probe, source]),
   ),
   "eslint(no-restricted-imports)",
 );
 
 it.each(allowedFileExpectations)(
   "$file では、使ってよい制限の import だけが外れ、ほかの制限は効き続ける",
-  ({ file, flaggedLines }) => {
+  ({ probe, flaggedLines }) => {
     expect(flaggedLines).not.toEqual([]);
-    expect(lintedAllowedFiles[file]).toEqual(flaggedLines);
+    expect(lintedAllowedFiles[probe]).toEqual(flaggedLines);
   },
 );
