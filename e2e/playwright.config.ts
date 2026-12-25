@@ -1,8 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import {
-  RELEASING_EFFECT_UI_DASHBOARD,
-  UNMIGRATED_TAGS,
-} from "./tests/utils/tags";
+import { RELEASING_EFFECT_UI_DASHBOARD } from "./tests/utils/tags";
 
 const CHROMIUM_REACHING_ONLY_APP = {
   ...devices["Desktop Chrome"],
@@ -35,9 +32,6 @@ export default defineConfig({
         ...CHROMIUM_REACHING_ONLY_APP,
         extraHTTPHeaders: RELEASING_EFFECT_UI_DASHBOARD,
       },
-      grepInvert: ["@public", ...UNMIGRATED_TAGS].map(
-        (tag) => new RegExp(`${tag}(?![\\w-])`),
-      ),
       testIgnore: ["public.spec.ts", "dashboard-parity.spec.ts"],
     },
   ],
