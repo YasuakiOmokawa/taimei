@@ -14,8 +14,8 @@ type Counterpart = {
 const READS_PACKAGE_JSON =
   "画面の実装に依らず package.json を見る。旧い file が消えるまでは旧い file が確かめる (移すのは #790)";
 
-const WRITTEN_WITH_PRIVACY_PAGE =
-  "プライバシーポリシーの page と application public の試験。#775 で書く";
+const CLICK_HANDLED_BY_BROWSER_ROUTER =
+  "anchor の click を受けるのは effect/ui の BrowserRouter で、browser が要る。e2e が /privacy への移動 (public.spec.ts) と /auth への移動 (auth.spec.ts) を見て、部品の試験が横取りしない印を見る。公開ページに /dashboard と外の site への link は無い";
 
 const COUNTERPART_BY_OLD_FILE: Readonly<
   Record<`web/foldkit/${string}`, Counterpart>
@@ -32,6 +32,25 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "新しい icon の部品は tag の表を持たず、lucide の図形をそのまま描くので、図形を落とせない",
     },
   },
+  "web/foldkit/privacy/__tests__/Privacy.scene.test.ts": {
+    newFile: "web/src/privacy/__tests__/Privacy.scene.test.ts",
+    reasonByOmittedName: {},
+  },
+  "web/foldkit/app/__tests__/public-application.story.test.ts": {
+    newFile: "web/src/app/__tests__/public-application.story.test.ts",
+    reasonByOmittedName: {
+      "application public の LP の page > LP の page の Message を page に渡し、URL が替わると開いていたメニューを閉じる":
+        "LP の page の試験。#776 で書く",
+      "application public の link > 自分の route への link は、document を読み直さずに URL を替える":
+        CLICK_HANDLED_BY_BROWSER_ROUTER,
+      "application public の link > 同じ origin でも自分の route でない /auth への link は、document を読み直す":
+        CLICK_HANDLED_BY_BROWSER_ROUTER,
+      "application public の link > 同じ origin でも自分の route でない /dashboard/teams への link は、document を読み直す":
+        CLICK_HANDLED_BY_BROWSER_ROUTER,
+      "application public の link > 外の site への link は、document を読み直す":
+        CLICK_HANDLED_BY_BROWSER_ROUTER,
+    },
+  },
   "web/foldkit/__tests__/acceptance/677-678-public-ui-parts-privacy-page.test.ts":
     {
       newFile:
@@ -43,18 +62,10 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
           READS_PACKAGE_JSON,
         "#677 公開ページが使う UI 部品 > AC-008 package.json に workspaces が無い":
           READS_PACKAGE_JSON,
-        "#678 プライバシーポリシーの page と application public > AC-010 application public で /privacy を開くと、今のプライバシーポリシーと同じ文面が出る":
-          WRITTEN_WITH_PRIVACY_PAGE,
-        "#678 プライバシーポリシーの page と application public > AC-011 application public で /privacy を開くと、title がプライバシーポリシーになる":
-          WRITTEN_WITH_PRIVACY_PAGE,
-        "#678 プライバシーポリシーの page と application public > AC-012 application public をほかの path で開いた後、URL が /privacy に変わると title がプライバシーポリシーになる":
-          WRITTEN_WITH_PRIVACY_PAGE,
-        "#678 プライバシーポリシーの page と application public > AC-013 application public を /privacy でない path で開くと、プライバシーポリシーの見出しは出ず、title は Taimei":
-          WRITTEN_WITH_PRIVACY_PAGE,
         "#678 プライバシーポリシーの page と application public > AC-014 application public と page の code に、契約と API の client が無い":
-          WRITTEN_WITH_PRIVACY_PAGE,
+          "公開ページの entry は SpaHttpClient の Layer を渡さないので、API の client を使う Command を足すと型エラーになる",
         "#678 プライバシーポリシーの page と application public > AC-015 web/src/privacy の下に、今の文面の試験の 7 つの試験名を持つ Scene の試験がある":
-          WRITTEN_WITH_PRIVACY_PAGE,
+          "この表が、7 つの試験の名前を見る",
       },
     },
 };

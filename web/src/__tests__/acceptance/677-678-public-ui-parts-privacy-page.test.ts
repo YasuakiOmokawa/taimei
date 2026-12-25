@@ -5,6 +5,8 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { ArrowRight, Menu } from "lucide";
 import { describe, expect, it } from "vitest";
+import { withPublicAppAt } from "../../app/__tests__/opened-public-application";
+import { privacyFacts } from "../../privacy/facts";
 import { runScoped } from "../../shared/__tests__/effect-ui-runners";
 import { SERVICE_NAME, serviceLogoView } from "../../shared/ui/brand-view";
 import { buttonView, externalLinkView } from "../../shared/ui/button-view";
@@ -31,6 +33,31 @@ const ICON_ATTRIBUTES_OF_REACT_LANDING = {
   "aria-hidden": "true",
 };
 const ARROW_RIGHT_PATHS_OF_REACT_LANDING = ["M5 12h14", "m12 5 7 7-7 7"];
+
+const PRIVACY_TITLE = "プライバシーポリシー";
+const PRIVACY_SECTION_TITLES = [
+  "預かる情報",
+  "使い道",
+  "見える人",
+  "保存場所",
+  "消す時期",
+  "問い合わせ先",
+];
+const PRIVACY_PARAGRAPHS = [
+  "認証 (taimei-auth) は、名前・メールアドレスと、所属する事業所での役割を預かります。taimei は事業所ごとに、チーム・スキル・チームへの割り当てと、各メンバーが自分について記入したレベルと学びたいを預かります。",
+  "星取表と、チームとしての集計 (偏り、スキルごとの学びたいの人数) の表示だけに使います。レベルと学びたいを、人の評価・ランキング・エクスポートに使いません。人ごとの合計も作りません。",
+  "星取表を見られるのは、同じ事業所の管理者 (OWNER・ADMIN) と、そのチームに割り当てられたメンバーです。レベルと学びたいを書けるのは本人だけで、管理者も他人の行を書き換えられません。ほかの事業所からは見えません。",
+  `除名・退会・事業所の削除の後、1 時間ごとの処理で、taimei にあるその人・その事業所のデータを物理削除します (通常は数時間以内)。データベースの復元用の履歴には、消した後も ${privacyFacts.backupRetention}残ります。チーム・スキル・割り当てを消した時は、そこに記入したレベルと学びたいもすぐに消えます。`,
+  privacyFacts.contact,
+];
+const PRIVACY_STORAGE_LOCATIONS = [
+  `データベース (taimei): Neon (${privacyFacts.databaseRegion})`,
+  `データベース (認証): Neon (${privacyFacts.authDatabaseRegion})`,
+  "アプリ: Cloudflare",
+  "認証: Cloudflare",
+  "メールの送信: Resend",
+  "エラーの記録: Sentry (米国)。入力した内容は送らない",
+];
 
 const Message = UiSchema.TaggedEnum({ ClickedMenu: {} });
 type Message = typeof Message.Type;
@@ -153,5 +180,47 @@ describe("#677 公開ページが使う UI 部品", () => {
       }),
     );
     expect(SERVICE_NAME).toBe("Taimei");
+  });
+});
+
+describe("#678 プライバシーポリシーの page と application public", () => {
+  it("AC-010 application public で /privacy を開くと、今のプライバシーポリシーと同じ文面が出る", async () => {
+    const textsOf = (locator: Locator.Locator) =>
+      withPublicAppAt("/privacy", ({ root }) =>
+        Effect.sync(() => root.all(locator).map(Locator.textOf)),
+      );
+
+    expect(await textsOf(HtmlLocator.role("heading", { level: 1 }))).toEqual([
+      PRIVACY_TITLE,
+    ]);
+    expect(await textsOf(HtmlLocator.role("heading", { level: 2 }))).toEqual(
+      PRIVACY_SECTION_TITLES,
+    );
+    expect(await textsOf(Locator.tag("p"))).toEqual(PRIVACY_PARAGRAPHS);
+    expect(await textsOf(HtmlLocator.role("listitem"))).toEqual(
+      PRIVACY_STORAGE_LOCATIONS,
+    );
+  });
+
+  it("AC-011 application public で /privacy を開くと、title がプライバシーポリシーになる", async () => {
+    expect(
+      await withPublicAppAt("/privacy", (app) => Effect.sync(app.title)),
+    ).toBe(PRIVACY_TITLE);
+  });
+
+  it("AC-012 application public をほかの path で開いた後、URL が /privacy に変わると title がプライバシーポリシーになる", async () => {
+    expect(
+      await withPublicAppAt("/", (app) =>
+        app.navigate("/privacy").pipe(Effect.map(app.title)),
+      ),
+    ).toBe(PRIVACY_TITLE);
+  });
+
+  it("AC-013 application public を /privacy でない path で開くと、プライバシーポリシーの見出しは出ず、title は Taimei", async () => {
+    const shown = await withPublicAppAt("/no-such-page", (app) =>
+      Effect.sync(() => ({ text: app.root.text(), title: app.title() })),
+    );
+
+    expect(shown).toEqual({ text: "Not Found", title: "Taimei" });
   });
 });

@@ -1,3 +1,4 @@
+import path from "node:path";
 import recommended from "@foldkit/oxlint-plugin/recommended.json" with {
   type: "json",
 };
@@ -93,6 +94,9 @@ const APPLICATION_ENTRIES = "web/src/app/*/entry.ts";
 
 const NEW_TREE_TESTS = "web/src/**/__tests__/**";
 
+const OLD_AND_NEW_PRERENDER_TEST =
+  "web/src/__tests__/old-and-new-prerender.test.ts";
+
 const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   {
     group: ["**/repos/**", "repos/**"],
@@ -167,13 +171,13 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     group: ["foldkit", "foldkit/**", "@foldkit/**"],
     message:
       "web/src/ は Foldkit を使わない。Foldkit で書いた画面は web/foldkit/ に凍結してある (#756)",
-    allowedIn: [],
+    allowedIn: [OLD_AND_NEW_PRERENDER_TEST],
   },
   {
     group: ["../**/foldkit/**", "./foldkit/**", "**/web/foldkit/**"],
     message:
       "web/foldkit/ は凍結した旧い画面。使えるのは、画面を選んで起動する入口 (web/src/main.ts) だけ (#756)",
-    allowedIn: ["web/src/main.ts"],
+    allowedIn: ["web/src/main.ts", OLD_AND_NEW_PRERENDER_TEST],
   },
   {
     group: ["effect/ui/**/[A-Z]*"],
@@ -261,9 +265,17 @@ const noRestrictedImportsOf = (
   },
 ];
 
-export const allowedFilesOf = (table: readonly RestrictedImport[]) => [
-  ...new Set(table.flatMap(({ allowedIn }) => allowedIn)),
-];
+const isGlob = (file: string) => file.includes("*");
+
+export const allowedFilesOf = (table: readonly RestrictedImport[]) => {
+  const files = [...new Set(table.flatMap(({ allowedIn }) => allowedIn))];
+  return [...files.filter(isGlob), ...files.filter((file) => !isGlob(file))];
+};
+
+export const isAllowedIn = (
+  { allowedIn }: RestrictedImport,
+  file: string,
+): boolean => allowedIn.some((allowed) => path.matchesGlob(file, allowed));
 
 const restrictedImportOverridesOf = (
   table: readonly RestrictedImport[],
@@ -272,7 +284,7 @@ const restrictedImportOverridesOf = (
     files: [file],
     rules: {
       "no-restricted-imports": noRestrictedImportsOf(
-        table.filter(({ allowedIn }) => !allowedIn.includes(file)),
+        table.filter((restriction) => !isAllowedIn(restriction, file)),
       ),
     },
   }));
