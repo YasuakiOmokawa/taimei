@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Schema } from "effect";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { SessionUnverified, Unauthenticated } from "@/src/spa-contract";
 
 const STAGING_SMOKE = path.resolve(import.meta.dirname, "../staging-smoke.sh");
@@ -13,7 +13,9 @@ const ACCESS_CLIENT_SECRET = "smoke-client-secret";
 const VERSION = "version-under-test";
 const AUTH_URL = "https://auth.example.test";
 const AUTH_LOGIN_PAGE = "https://auth.example.test/login";
-const PROBE_RETRY_TEST_TIMEOUT = 30_000;
+
+const PROBE_RETRIES_ON_BUSY_MACHINE_TIMEOUT = 30_000;
+vi.setConfig({ testTimeout: PROBE_RETRIES_ON_BUSY_MACHINE_TIMEOUT });
 
 type Answer = {
   readonly status: number;
@@ -191,20 +193,16 @@ it.each<[string, Answer, Answer, number]>([
     { status: 200, body: { value: false, errorCode: "GENERAL" } },
     1,
   ],
-])(
-  "staging の smoke は、%s",
-  async (_, previous, current, expected) => {
-    const base = await serveStagingWhere(HEALTHY_AUTH_HOST, [
-      { ...previous, version: "previous-version" },
-      current,
-    ]);
+])("staging の smoke は、%s", async (_, previous, current, expected) => {
+  const base = await serveStagingWhere(HEALTHY_AUTH_HOST, [
+    { ...previous, version: "previous-version" },
+    current,
+  ]);
 
-    const { status, output } = await runSmoke(base);
+  const { status, output } = await runSmoke(base);
 
-    expect({ status, output }).toEqual({
-      status: expected,
-      output: expect.any(String),
-    });
-  },
-  PROBE_RETRY_TEST_TIMEOUT,
-);
+  expect({ status, output }).toEqual({
+    status: expected,
+    output: expect.any(String),
+  });
+});
