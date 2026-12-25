@@ -25,8 +25,6 @@ const DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER =
 const MUTATION_STATE_IS_IN_APPLICATION =
   "更新の状態は application が持つ。状態の遷移は mutation.story.test.ts、画面に出る結果は 683-dashboard-frame-teams-page.test.ts が見る。作成が成功すると作ったチームの画面へ移って page が作り直されるので、page は成功で名前を空にする処理を持たない";
 
-const MOVED_WITH_TEAM_MANAGEMENT = "チームの管理と一緒に移す (#786)";
-
 const YEAR_IS_REQUIRED_PROP =
   "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
 
@@ -183,68 +181,6 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "Foldkit の試験の書き方だけを見る",
     },
   },
-  "web/foldkit/dashboard/__tests__/Team.scene.test.ts": {
-    newFile: "web/src/dashboard/__tests__/Team.scene.test.ts",
-    reasonByOmittedName: {
-      "自分のレベルの form > 記入して保存すると、応答を待つ間は自分の行に送った値を描いて button を無効にし、成功すると application に渡す":
-        "更新の状態は application が持ち、成功を受け取るのも application で、page は渡さない。状態の遷移は mutation.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
-      "チームの管理 > 管理者でなければ、スキルと割り当てたメンバーの一覧だけを描き、管理の部品を描かない":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 管理者には、削除と外すの button、スキルを足す form、先頭の候補を選んだ割り当ての select、チーム名の form を描く":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > スキルを足すと、応答を待つ間は「スキルを足す」を無効にし、他の更新と保存は有効のまま":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > チームの取り直しの間は管理の button を無効にし、form を送っても更新を出さず、保存は有効のまま":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 割り当ての下書きが候補に無ければ、先頭の候補を出して送る":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 名前の下書きは、書いた時のチームの名前が今の名前と違えば使わない":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 「チームを削除」は確認の文言を持つ削除を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-    },
-  },
-  "web/foldkit/dashboard/__tests__/Team.story.test.ts": {
-    newFile: "web/src/dashboard/__tests__/Team.scene.test.ts",
-    reasonByOmittedName: {
-      "チームの page と自分のレベルの記入 > 下書きの無い、未送信の状態で始まる":
-        "page の Model の形で、更新の状態は application が持つ。始めに画面へ出る値は Team.scene.test.ts の「記入済みのスキルは保存したレベルを選び、未記入のスキルは「—: 未記入」を選ぶ」と my-levels-form.story.test.ts の「下書きの無い、未送信の状態で始まる」が見る",
-      "チームの page と自分のレベルの記入 > 記入の送信を記入の module に渡し、保存の間は送信中で、成功すると変えた自分のレベルを application に渡す":
-        "記入の module への配線は無くなり、更新の状態は application が持つ。page が送信を出すことは my-levels-form.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
-      "チームの管理 > 名前を書くと、書いた時のチームの名前と組で下書きに入れる":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 名前の変更 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > スキルの追加 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 割り当て を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > スキルの削除 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 外すこと を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > チームの削除 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 送信中にもう一度始めても、更新は 1 回だけ走る":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > チームの取り直しの間の送信は、何も変えず、更新も出さない":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > スキルの追加が成功すると、スキル名の下書きを空にし、変えたチームを application に渡す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > スキルの追加が失敗すると、スキル名の下書きを残す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 確認を取り消すと、送信の前の失敗の文言に戻し、application には何も渡さない":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "チームの管理 > 管理の更新の送信中は保存中ではなく、保存の値で星取表を描く判定は保存だけを見る":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "割り当ての下書き > 候補に在る下書きを送り、成功すると下書きを消す":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "割り当ての下書き > 候補に無い下書きは使わず、先頭の候補を送る":
-        MOVED_WITH_TEAM_MANAGEMENT,
-      "名前の下書き > 送信した時に、書いた時のチームの名前が今の名前と同じ下書きを送る":
-        MOVED_WITH_TEAM_MANAGEMENT,
-    },
-  },
   "web/foldkit/dashboard/__tests__/my-levels-form.story.test.ts": {
     newFile: "web/src/dashboard/__tests__/my-levels-form.story.test.ts",
     reasonByOmittedName: {
@@ -256,6 +192,88 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "保存の結果を受け取るのは application。遷移は mutation.story.test.ts、ログインの画面へ移り button が無効のままであることは 684-team-page.test.ts の AC-025 が見る",
       "自分のレベルの保存 > 保存が session の変化 を受けると、送信中のまま application に渡す":
         "保存の結果を受け取るのは application。document を読み直し button が無効のままであることは 684-team-page.test.ts の AC-026 が見る",
+    },
+  },
+  "web/foldkit/__tests__/acceptance/685-team-management.test.ts": {
+    newFile: "web/src/__tests__/acceptance/685-team-management.test.ts",
+    reasonByOmittedName: {
+      "チームの一覧の page と試験 > AC-037 web/src/dashboard の下に、スキルを足す form を描く Scene の試験と、チームの管理を扱う Story の試験が在る":
+        "Foldkit の試験の書き方 (foldkit/scene と foldkit/story の file が在ること) だけを見る",
+      "チームの一覧の page と試験 > AC-038 web/src/dashboard/pages に Command.mapMessage を書かない":
+        "Foldkit の書き方 (子の Command の包み直し) だけを見る。新しいページは Command を持たず event を emit し、Team-management.scene.test.ts が emitted を確かめる",
+    },
+  },
+  "web/foldkit/__tests__/acceptance/722-review-12.test.ts": {
+    newFile: "web/src/__tests__/acceptance/722-review-12.test.ts",
+    reasonByOmittedName: {
+      "#722 12-3 stage の表の、一緒に動く値 > custom domain で出す stage の値に本番以外の入口 (testing/staging-worker.ts) を書くと、bun run typecheck が落ちる":
+        "画面の実装に依らない確認 (stage の表の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-3 stage の表の、一緒に動く値 > Access の後ろで出す stage の値に本番の入口 (src/worker.ts) を書くと、bun run typecheck が落ちる":
+        "画面の実装に依らない確認 (stage の表の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-4 送信中だけ意味のある値 > 自分のレベルの保存が成功した後、チームの page の Model は送った値を持たない":
+        "型が止める。送った値を持てるのは Mutation.Model の Submitting だけで、Idle と Rejected に欄が無い。遷移は mutation.story.test.ts、画面に出る値は同じ describe の「保存の応答を待つ間は…」が確かめる",
+      "#722 12-4 送信中だけ意味のある値 > 自分のレベルの保存が失敗した後、チームの page の Model は送った値を持たない":
+        "型が止める。送った値を持てるのは Mutation.Model の Submitting だけで、Idle と Rejected に欄が無い。遷移は mutation.story.test.ts、画面に出る値は同じ describe の「保存の応答を待つ間は…」が確かめる",
+      "#722 12-4 確認の付いた更新の取り消し > 失敗の文言が出ているスキルの削除を押すと、出る Command の引数は失敗の文言を持たない":
+        "型が止める。Command の引数は Mutation.Sent だけで、失敗の文言の欄が無い",
+      "#722 12-6 星取表の升の未記入 > 星取表の升を受け取り、未記入かを見ずにレベルを読む code を書くと、bun run typecheck が落ちる":
+        "画面の実装に依らない確認 (星取表の升の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-6 星取表の升の未記入 > 星取表の升を受け取り、未記入かを見ずに学びたいを読む code を書くと、bun run typecheck が落ちる":
+        "画面の実装に依らない確認 (星取表の升の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-6 GLOSSARY の未記入 > GLOSSARY.md が「未記入」の項を持ち、その項が「未経験」に触れる":
+        "画面の実装に依らない確認 (GLOSSARY.md の記載)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-7 事業所の scope が付いた接続 > Db の Service に scope の外の接続 (db/drizzle/client.ts の db) を渡すと、bun run typecheck が落ちる":
+        "画面の実装に依らない確認 (server の接続の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-7 事業所の scope が付いた接続 > チームを読む関数 (findTeam) に scope の外の接続を渡すと、bun run typecheck が落ちる":
+        "画面の実装に依らない確認 (server の接続の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-7 事業所の scope が付いた接続 > ReadDb の Service と purgeDeparted と writeInCompanyScope に scope の外の接続 (db) を渡す code は、bun run typecheck を通る":
+        "画面の実装に依らない確認 (server の接続の型)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > staging の job で migrate の step を印の確認の step より前に置くと、infra の試験が落ちる":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > staging の job で deploy の step を migrate の step より前に置くと、infra の試験が落ちる":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > staging の job で smoke の step を deploy の step より前に置くと、infra の試験が落ちる":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > 本番の job の needs: staging を消すと、infra の試験が落ちる":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > 本番の job で deploy の step を migrate の step より前に置くと、infra の試験が落ちる":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > staging の job の deploy の --stage を production にすると、infra の試験が落ちる":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-8 deploy の順序 > 今の deploy.yml では、infra の試験が通る":
+        "画面の実装に依らない確認 (deploy の順序)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-9 qa-serve の起動と停止 > serve の migrate が落ちると、それまでに起こした PG の container と auth の compose を止め、0 以外で終わる":
+        "画面の実装に依らない確認 (qa-serve の起動と停止)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-9 qa-serve の起動と停止 > down は、serve が起こしていない port 3000 の listener の process を止めない":
+        "画面の実装に依らない確認 (qa-serve の起動と停止)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-11 e2e の compose の command > E2E_SERVICE_COMMAND を渡さずに解いた docker-compose.e2e.yml の e2e の service の command は、流すと 0 以外で終わる":
+        "画面の実装に依らない確認 (e2e の compose の command)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+      "#722 12-11 e2e の compose の command > E2E_SERVICE_COMMAND を渡して解いた docker-compose.e2e.yml の e2e の service の command は、流すとその値を流す":
+        "画面の実装に依らない確認 (e2e の compose の command)。旧い file が消えるまでは旧い file が確かめる (移すのは #790)",
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Team.scene.test.ts": {
+    newFile: [
+      "web/src/dashboard/__tests__/Team.scene.test.ts",
+      "web/src/dashboard/__tests__/Team-management.scene.test.ts",
+      "web/src/__tests__/acceptance/685-team-management.test.ts",
+    ],
+    reasonByOmittedName: {
+      "自分のレベルの form > 記入して保存すると、応答を待つ間は自分の行に送った値を描いて button を無効にし、成功すると application に渡す":
+        "更新の状態は application が持ち、成功を受け取るのも application で、page は渡さない。状態の遷移は mutation.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Team.story.test.ts": {
+    newFile: [
+      "web/src/dashboard/__tests__/Team.scene.test.ts",
+      "web/src/dashboard/__tests__/Team-management.scene.test.ts",
+      "web/src/__tests__/acceptance/685-team-management.test.ts",
+    ],
+    reasonByOmittedName: {
+      "チームの page と自分のレベルの記入 > 下書きの無い、未送信の状態で始まる":
+        "page の Model の形で、更新の状態は application が持つ。始めに画面へ出る値は Team.scene.test.ts の「記入済みのスキルは保存したレベルを選び、未記入のスキルは「—: 未記入」を選ぶ」と my-levels-form.story.test.ts の「下書きの無い、未送信の状態で始まる」が見る",
+      "チームの page と自分のレベルの記入 > 記入の送信を記入の module に渡し、保存の間は送信中で、成功すると変えた自分のレベルを application に渡す":
+        "記入の module への配線は無くなり、更新の状態は application が持つ。page が送信を出すことは my-levels-form.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
     },
   },
   "web/foldkit/dashboard/__tests__/mutation.story.test.ts": {

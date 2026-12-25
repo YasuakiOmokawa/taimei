@@ -21,3 +21,17 @@ export const withMutationAt = (
 
 export const onlySubmitting = (mutations: Mutations): Mutations =>
   HashMap.filter(mutations, Mutation.Model.is("Submitting"));
+
+export const teamMutationsAt = (mutations: Mutations, teamId: string) => {
+  const at = (_tag: Mutation.Sent["_tag"]) =>
+    mutationAt(mutations, { _tag, teamId });
+  return {
+    SaveMyLevels: at("SaveMyLevels"),
+    RenameTeam: at("RenameTeam"),
+    AddSkill: at("AddSkill"),
+    AssignMember: at("AssignMember"),
+    RemoveSkill: at("RemoveSkill"),
+    UnassignMember: at("UnassignMember"),
+    DeleteTeam: at("DeleteTeam"),
+  };
+};

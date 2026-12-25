@@ -168,7 +168,6 @@ const STATES: readonly State[] = [
       await page.getByLabel("実装 を学びたい", { exact: true }).check();
       await page.getByRole("button", { name: "保存", exact: true }).click();
       await expect(page.getByRole("alert")).toBeVisible();
-      await page.mouse.move(0, 0);
     },
   },
   {
@@ -179,6 +178,99 @@ const STATES: readonly State[] = [
       return { user: owner, path };
     },
     shows: "チームを削除",
+  },
+  {
+    name: "管理者が見る、何も無いチーム",
+    tag: "@team-management",
+    arrange: async () => {
+      const user = await createUser({ name: "所有者" });
+      const teamId = await insertTeam(user.companyIds[0], "開発");
+      return { user, path: `/dashboard/teams/${teamId}` };
+    },
+    shows: "割り当てたメンバーがいません",
+  },
+  {
+    name: "管理者が見る、事業所にいない人と候補のあるチーム",
+    tag: "@team-management",
+    arrange: async () => {
+      const user = await createUser({ name: "所有者" });
+      const companyId = user.companyIds[0];
+      await memberOf(companyId, "候補");
+      const teamId = await insertTeam(companyId, "開発");
+      await insertSkill(companyId, teamId, "設計");
+      await assignMember(companyId, teamId, user.userId);
+      await assignMember(companyId, teamId, "departed");
+      return { user, path: `/dashboard/teams/${teamId}` };
+    },
+    shows: "事業所にいない人の割り当て",
+  },
+  {
+    name: "全ての更新に失敗した後のチーム",
+    tag: "@team-management",
+    arrange: async () => {
+      const user = await createUser({ name: "所有者" });
+      const companyId = user.companyIds[0];
+      await memberOf(companyId, "候補");
+      const teamId = await insertTeam(companyId, "開発");
+      await insertSkill(companyId, teamId, "設計");
+      await assignMember(companyId, teamId, user.userId);
+      return { user, path: `/dashboard/teams/${teamId}` };
+    },
+    intercept: (page) =>
+      page.route(/\/api\/(teams|skills)\//, (route) =>
+        route.request().method() === "GET"
+          ? route.continue()
+          : route.fulfill({ status: 500 }),
+      ),
+    shows: "チームを削除",
+    act: async (page) => {
+      page.on("dialog", (dialog) => void dialog.accept());
+      await page.getByLabel("スキル名", { exact: true }).fill("実装");
+      await page.getByLabel("チーム名", { exact: true }).fill("営業");
+      for (const name of [
+        "スキルを足す",
+        "設計 を削除",
+        "割り当てる",
+        "所有者 を外す",
+        "名前を変える",
+        "チームを削除",
+        "保存",
+      ]) {
+        await page.getByRole("button", { name, exact: true }).click();
+      }
+      await expect(page.getByRole("alert")).toHaveCount(7);
+    },
+  },
+  {
+    name: "取り直しを待っている間のチーム",
+    tag: "@team-management",
+    arrange: async () => {
+      const { owner, path } = await teamWithLevels();
+      return { user: owner, path };
+    },
+    intercept: async (page) => {
+      let teamGets = 0;
+      await page.route(/\/api\/teams\/[^/]+$/, (route) => {
+        teamGets += 1;
+        return teamGets === 1 ? route.continue() : undefined;
+      });
+      await page.route("**/api/teams/*/skills", (route) =>
+        route.fulfill({ json: {} }),
+      );
+    },
+    shows: "チームを削除",
+    act: async (page) => {
+      await page.getByLabel("スキル名", { exact: true }).fill("試験");
+      await page
+        .getByRole("button", { name: "スキルを足す", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "名前を変える", exact: true }),
+      ).toHaveAttribute("aria-disabled", "true");
+      await expect(page.getByLabel("スキル名", { exact: true })).toHaveValue(
+        "",
+      );
+    },
   },
   {
     name: "メンバーの一覧",
@@ -205,6 +297,8 @@ const opened = async (
   await expect(page.getByText(shows).first()).toBeVisible();
   await expectStartedDashboard(page, releasedFeatures);
   await act?.(page);
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => document.fonts.ready);
   return page;
 };

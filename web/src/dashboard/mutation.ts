@@ -186,3 +186,8 @@ export const sentNameOf = (model: Model) =>
   Model.is("Submitting")(model) && "name" in model.sent
     ? Option.some(model.sent.name)
     : Option.none();
+
+export const sentUserIdOf = (model: Model) =>
+  Model.is("Submitting")(model) && "userId" in model.sent
+    ? Option.some(model.sent.userId)
+    : Option.none();
