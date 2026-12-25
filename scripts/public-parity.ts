@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
@@ -16,9 +22,12 @@ type Shown = {
   readonly aria: string;
   readonly text: string;
   readonly externalRequests: string;
+  readonly pageErrors: string;
 };
 
 const ORIGIN = "http://localhost";
+
+const PRERENDERED_MARK = "data-prerendered-path";
 
 const UNKNOWN_PATH = "/no-such-page";
 
@@ -82,6 +91,7 @@ const show = async (
   state: State,
 ): Promise<Shown> => {
   const { path: pathname, viewport, javaScriptEnabled, opensMenu } = state;
+  const pageErrors: string[] = [];
   const context = await browser.newContext({
     baseURL: ORIGIN,
     viewport,
@@ -98,10 +108,11 @@ const show = async (
       return route.fulfill({ path: servedFile(dist, requested) });
     });
     const page = await context.newPage();
+    page.on("pageerror", ({ message }) => pageErrors.push(message));
     await page.goto(pathname, { waitUntil: "load" });
     if (javaScriptEnabled) {
       await page
-        .locator("[data-prerendered-path]")
+        .locator(`[${PRERENDERED_MARK}]`)
         .waitFor({ state: "detached" });
     }
     if (opensMenu) {
@@ -122,10 +133,14 @@ const show = async (
       title: await page.title(),
       aria: await body.ariaSnapshot(),
       text: await body.innerText(),
-      externalRequests: externalRequests.join("\n"),
+      externalRequests: externalRequests.toSorted().join("\n"),
+      pageErrors: pageErrors.join("\n"),
     };
   } catch (error) {
-    throw new Error(`${dist} の ${nameOf(state)} を開けない`, { cause: error });
+    throw new Error(
+      `${dist} の ${nameOf(state)} を開けない (画面の error: ${pageErrors.join(" / ") || "無し"})`,
+      { cause: error },
+    );
   } finally {
     await context.close();
   }
@@ -195,7 +210,7 @@ const differenceOf = async (
     show(browser, afterDist, state),
   ]);
   const differingTexts = (
-    ["title", "aria", "text", "externalRequests"] as const
+    ["title", "aria", "text", "externalRequests", "pageErrors"] as const
   ).filter((field) => before[field] !== after[field]);
   const marked = before.screenshot.equals(after.screenshot)
     ? undefined
@@ -229,7 +244,12 @@ const main = async ([before, after]: readonly string[]) => {
     throw new Error("bun scripts/public-parity.ts <前の dist> <後の dist>");
   }
   for (const dist of [before, after]) {
-    if (!isFile(path.join(dist, "privacy.html"))) {
+    const isPrerendered = ["index.html", "privacy.html"].every(
+      (file) =>
+        isFile(path.join(dist, file)) &&
+        readFileSync(path.join(dist, file), "utf8").includes(PRERENDERED_MARK),
+    );
+    if (!isPrerendered) {
       throw new Error(
         `${dist} に prerender した HTML が無い (bun run build の後に流す)`,
       );
