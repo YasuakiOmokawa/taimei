@@ -25,6 +25,9 @@ const DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER =
 const MUTATION_STATE_IS_IN_APPLICATION =
   "更新の状態は application が持つ。状態の遷移は mutation.story.test.ts、画面に出る結果は 683-dashboard-frame-teams-page.test.ts が見る。作成が成功すると作ったチームの画面へ移って page が作り直されるので、page は成功で名前を空にする処理を持たない";
 
+const shownByMembersAcceptance = (criteria: string) =>
+  `page は状態を持たない view の関数なので、application を開いて見る 686-members-page.test.ts の ${criteria} が見る`;
+
 const YEAR_IS_REQUIRED_PROP =
   "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
 
@@ -274,6 +277,32 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "page の Model の形で、更新の状態は application が持つ。始めに画面へ出る値は Team.scene.test.ts の「記入済みのスキルは保存したレベルを選び、未記入のスキルは「—: 未記入」を選ぶ」と my-levels-form.story.test.ts の「下書きの無い、未送信の状態で始まる」が見る",
       "チームの page と自分のレベルの記入 > 記入の送信を記入の module に渡し、保存の間は送信中で、成功すると変えた自分のレベルを application に渡す":
         "記入の module への配線は無くなり、更新の状態は application が持つ。page が送信を出すことは my-levels-form.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
+    },
+  },
+  "web/foldkit/__tests__/acceptance/686-members-page.test.ts": {
+    newFile: "web/src/__tests__/acceptance/686-members-page.test.ts",
+    reasonByOmittedName: {
+      "試験 > AC-011 web/src/dashboard の下に招待の link を描く Scene の試験が在り、web/src の下の Story の試験が /dashboard/members を扱う":
+        "この表が、試験の名前を見る",
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Members.scene.test.ts": {
+    newFile: "web/src/__tests__/acceptance/686-members-page.test.ts",
+    reasonByOmittedName: {
+      "メンバーの page > 見出し・説明と、taimei-auth のメンバーの画面を新しいタブで開く招待の link を描く":
+        shownByMembersAcceptance("AC-001 と AC-007"),
+      "メンバーの page > メンバーごとに、名前・メールアドレス・役割の行を渡された順に描く":
+        shownByMembersAcceptance("AC-002"),
+      "メンバーの page > 役割は taimei-auth の画面と同じ表示名で描く":
+        shownByMembersAcceptance("AC-003"),
+      "メンバーの page > 一覧が空なら、列の見出しだけの表を描き、案内の文言を足さない":
+        shownByMembersAcceptance("AC-005"),
+      "メンバーの page > 読み込み中は、見出しと招待の link と、読み込み中の status を描き、表を描かない":
+        shownByMembersAcceptance("AC-001"),
+      "メンバーの page > 取得の失敗は、見出しと招待の link と失敗の文言を描き、表を描かない":
+        shownByMembersAcceptance("AC-006"),
+      "メンバーの page > 裏で取り直している間は、前の一覧を描き、読み込み中の status を描かない":
+        shownByMembersAcceptance("AC-009"),
     },
   },
   "web/foldkit/dashboard/__tests__/mutation.story.test.ts": {

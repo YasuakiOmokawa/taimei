@@ -281,6 +281,36 @@ const STATES: readonly State[] = [
     },
     shows: "メールアドレス",
   },
+  {
+    name: "役割の違う人のいるメンバーの一覧",
+    tag: "@members",
+    arrange: async () => {
+      const user = await createUser({ name: "所有者" });
+      const companyId = user.companyIds[0];
+      await createUser({
+        companies: [{ companyId, role: "ADMIN" }],
+        name: "管理者",
+      });
+      await memberOf(companyId);
+      return { user, path: "/dashboard/members" };
+    },
+    shows: "メールアドレス",
+  },
+  {
+    name: "取得を待っているメンバーの一覧",
+    tag: "@members",
+    arrange: ownerAt("/dashboard/members"),
+    intercept: (page) => page.route("**/api/members", () => {}),
+    shows: "読み込み中…",
+  },
+  {
+    name: "取得できないメンバーの一覧",
+    tag: "@members",
+    arrange: ownerAt("/dashboard/members"),
+    intercept: (page) =>
+      page.route("**/api/members", (route) => route.fulfill({ status: 500 })),
+    shows: "メンバー一覧を取得できませんでした",
+  },
 ];
 
 const opened = async (
