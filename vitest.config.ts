@@ -44,7 +44,7 @@ export default defineConfig({
           root: __dirname,
           environment: "node",
           globals: true,
-          include: ["web/src/**/*.test.ts"],
+          include: ["web/{src,foldkit}/**/*.test.ts"],
         },
       },
     ],

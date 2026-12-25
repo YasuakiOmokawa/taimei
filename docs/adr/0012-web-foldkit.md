@@ -18,11 +18,11 @@
 
 - application `public` は `/`・`/privacy`・知らない path を受け、application `dashboard` は `/dashboard` の下を受ける
 - 入口 (`web/src/main.ts`) が path で 1 つだけを dynamic import して起動する。公開ページは dashboard の JS を読まない
-- 2 つの application の間は document を読み直して移る。link の扱い (自分の route は画面の中で移り、ほかは document を読み直す) は `web/src/app/document-navigation.ts` の 1 か所が決める
+- 2 つの application の間は document を読み直して移る。link の扱い (自分の route は画面の中で移り、ほかは document を読み直す) は `web/foldkit/app/document-navigation.ts` の 1 か所が決める
 
 ### prerender の形
 
-- build の時に、application `public` の起動の Command を済ませた Model を `renderToString` (`isHydratable: false`) で描き、`index.html` と `privacy.html` に書く (`web/prerender.ts`)。footer の年も HTML に入る
+- build の時に、application `public` の起動の Command を済ませた Model を `renderToString` (`isHydratable: false`) で描き、`index.html` と `privacy.html` に書く (`web/foldkit/prerender.ts`)。footer の年も HTML に入る
 - client は hydrate せず、`Runtime.run` が描画済みの `#root` を置き換える。起動の描画には年が無いが、Command の結果が次の frame で入るので、年の無い footer は paint されない (e2e の `public.spec.ts` が見る)
 - prerender していない path では、`web/index.html` の script が `#root` を空にしてから JS が描く。ランディングページは見えない
 
@@ -45,6 +45,7 @@
 
 - web の domain の境界は taimei-auth の ADR-0025 と同じ形で型にする。`web/domain-projects/` の project references を `bun run typecheck` が `tsc -b` で build し、参照していない project の file の import は TS6307 で落ちる
 - 層は core・`shared`・domain (`landing`・`privacy`・`dashboard`)・domain の page と試験 (`<domain>.pages.json`)・`shared` の試験 (`shared.tests.json`)・`app` (`main.ts` を含む)。`shared` は core だけ、domain は `shared` と core だけ、page と試験は同じ domain と `shared` と core だけ、`shared` の試験は `shared` と core だけを参照する。page を参照するのは `app` だけである。`web/src/__tests__/` (受け入れテストと repo を見る試験) はどの層にも入れず、`-p web` が型を見る
+- Foldkit で書いた画面と試験は `web/foldkit/` に凍結してあり、`web/src/` には新しく書く画面と、両方が使う module だけを置く (#769)。`web/foldkit/` は 1 つの project (`foldkit.json`) で、参照するのは `app` だけである。中身を変えると `web/src/__tests__/foldkit-tree-frozen.test.ts` が落ちる
 - taimei-auth の構造の規則と、`web/src` の直下の dir が `web/domain-projects/` に定義を持つことは、`web/src/__tests__/web-structure.test.ts` が見る。規則と直し方は違反の文言にある
 - taimei の core は契約 (`src/spa-contract.ts`) と、契約が使う値の file (`db/ids.ts`・`db/column-values.ts`・`src/feature-flag-registry.ts`) だけを `files` に並べる。`src/feature-flag-registry.ts` は #765 で足した。#711 で、契約が知る session を data (利用者の id・名前・role) だけにし、`src/services/` の型の import を外した。#709 の時点では契約を変えず、契約と、契約が型で辿る server の file (`src/services/`・`src/lib/`・`db/`) の計 16 file を並べていた
 
@@ -77,7 +78,7 @@
 - repo 全体の lint を oxlint (`oxlint.config.mts`) だけにした。Biome (`biome.json`) は format と import の並び (`assist.organizeImports`) だけを見る。import の並びを Biome に残したのは、誰が書いても同じ見た目になる検査を減らさないため。流す順は `package.json` の `lint`
 - Biome の plugin (`biome-plugins/` の grit 9 つ) は `lint/oxlint-plugin.mts` の `taimei/*` の rule に、`noRestrictedImports` の 6 つは `oxlint.config.mts` の `no-restricted-imports` に移し、文言はそのままにした。規則ごとの範囲は `oxlint.config.mts` の override が決める
 - 設定は TypeScript で書き、`no-restricted-imports` は制限ごとに使ってよい file (`allowedIn`) を持つ表 (web の外と web) から生成する。使ってよい file では、その制限だけが外れ、ほかの制限は効き続ける。例外のために `oxlint-disable-next-line no-restricted-imports` を書くと、`taimei/disable-directive-names-rule-and-reason` が止める。使ってよい file を増やすのは表の `allowedIn`。範囲の試験が表の file ごとに確かめる
-- Foldkit の規則は web にだけ効く。`@foldkit/oxlint-plugin/recommended.json` の rule と override を、`oxlint.config.mts` が `web/` の下に写して生成する。版を上げて rule が増えても、設定は書き直さない
+- Foldkit の規則は、凍結した `web/foldkit/` にだけ効く (#769 までは `web/` 全体)。`@foldkit/oxlint-plugin/recommended.json` の rule と override を、`oxlint.config.mts` が `web/foldkit/` の下に写して生成する。`taimei/*` の rule は `web/src/` と `web/foldkit/` の両方に効く。版を上げて rule が増えても、設定は書き直さない
 - `curly` と `no-unused-vars` など、web にだけ効いていた oxlint の汎用の規則は、repo 全体に効く。web の外で `{}` が抜けていた 83 か所は `oxlint --fix` で直した
 - `taimei/no-code-comment` は web 全体に、同じ規則の `taimei/no-code-comment-outside-web` は web の外の test でない file (`db/`・`src/`・`infra/`・`testing/`・`scripts/`・`lint/`) に効く。web の外では `/** @effect-leakable-service */`・`// ponytail:`・`// shortcut:` の印も通す
 - 決まった形でない lint の抑止は、`taimei/disable-directive-names-rule-and-reason` と `lint/__tests__/lint-suppression-form.test.ts` が止める。後者は file 全体の抑止で rule 自身を黙らせる書き方を oxlint の外で見る。`--report-unused-disable-directives` が、要らなくなった directive を挙げる

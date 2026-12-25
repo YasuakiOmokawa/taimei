@@ -4,7 +4,10 @@ import defaultTheme from "tailwindcss/defaultTheme";
 
 const config: Config = {
   darkMode: ["class"],
-  content: { relative: true, files: ["./index.html", "./src/**/*.ts"] },
+  content: {
+    relative: true,
+    files: ["./index.html", "./src/**/*.ts", "./foldkit/**/*.ts"],
+  },
   theme: {
     extend: {
       fontFamily: {

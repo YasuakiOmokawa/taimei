@@ -5,8 +5,8 @@ import { type RuntimeForPath, runtimeForPath } from "./app/runtime-for-path";
 import { CRASH_MESSAGE, CRASH_STYLE } from "./shared/crash-message";
 
 const startRuntime: Record<RuntimeForPath, () => Promise<unknown>> = {
-  FoldkitPublic: () => import("./app/public/entry"),
-  FoldkitDashboard: () => import("./app/dashboard/entry"),
+  FoldkitPublic: () => import("../foldkit/app/public/entry"),
+  FoldkitDashboard: () => import("../foldkit/app/dashboard/entry"),
 };
 
 const showCrashInEmptyRoot = () => {
