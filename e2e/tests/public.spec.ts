@@ -20,7 +20,7 @@ const TITLE_BY_PUBLIC_PATH = {
 const ENTRY_SCRIPT = /\/assets\/index-[^/]+\.js$/;
 
 const waitUntilScriptReplacedPrerenderedRoot = (page: Page) =>
-  expect(page.locator("#root")).toHaveCount(0);
+  expect(page.locator("[data-prerendered-path]")).toHaveCount(0);
 
 const screenshotAfterFontsAndImagesLoad = async (page: Page) => {
   await page.evaluate(() =>
