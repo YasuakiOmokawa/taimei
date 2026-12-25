@@ -43,7 +43,7 @@ app と binding を定義に足す PR (#763) を出す時に、staging と本番
 ### flag を作る
 
 1. [`src/feature-flag-registry.ts`](../../src/feature-flag-registry.ts) に flag の行がある version を deploy する
-2. dashboard の Flagship で app `taimei` を開き、次の形の flag を作る。公開するまでは無効のままにする
+2. dashboard の Flagship で app `taimei` を開き、次の形の flag を作る。「Enable flag」は初めから on なので off にし、公開するまでは無効のままにする
 
 | 項目 | 値 |
 |---|---|
@@ -51,6 +51,8 @@ app と binding を定義に足す PR (#763) を出す時に、staging と本番
 | 型 | boolean |
 | Variants | `on` (true) と `off` (false) |
 | Default | `off` |
+
+作った後の変更は、有効と無効の切り替えも含めて、右上の「Save」を押すまで反映しない。
 
 ### 事業所に公開する
 
@@ -60,31 +62,31 @@ app と binding を定義に足す PR (#763) を出す時に、staging と本番
    select company_id, string_agg(name, ' / ' order by name) from teams group by company_id;
    ```
 
-2. flag の Targeting Rules に、`companyId` が調べた id のリストのどれかなら `on` を返すルールを作る。公開する事業所を増やす時は、このルールのリストに id を足す
-3. flag を有効にし、公開した事業所で[反映を確かめる](#反映を確かめる)
+2. flag の「Targeting rules」に、`companyId` が `In` で調べた id のリスト、Serve が `on` のルールを作る。公開する事業所を増やす時は、このルールのリストに id を足す
+3. flag を有効にして「Save」を押し、公開した事業所で[反映を確かめる](#反映を確かめる)
 
 ### 全体に公開する
 
-1. 「When no rules match, serve」を percentage にし、`on` を 100、`off` を 0 にする。Targeting Rules には条件の無いルールを保存できない。Default は `off` のままにする
-2. flag を有効にし、ルールのリストに無い事業所で[反映を確かめる](#反映を確かめる)
+1. 「Targeting rules」の最後の行「Everyone else」の Serve を「a percentage split」にし、`on` を 100、`off` を 0 にする。初めは 50 ずつである。この欄では `on` を直接選べない。Variants の Default は `off` のままにする
+2. flag を有効にして「Save」を押し、ルールのリストに無い事業所で[反映を確かめる](#反映を確かめる)
 
 割合は 100 と 0 のほかにしない。Flagship が振り分けに使う `targetingKey` を taimei は渡していないので、途中の割合にすると、同じ事業所でも要求ごとに `true` と `false` が入れ替わる。少しずつ公開する時は、事業所のリストを増やす。
 
 ### 止める
 
-- **全ての事業所で止める**: flag を無効にする。ルールは残るので、有効にすれば元の公開に戻る
+- **全ての事業所で止める**: flag を無効にする。スイッチの表示は「Save」を押す前から「Disabled」に変わるので、押し忘れると公開が続く。ルールは残るので、有効にすれば元の公開に戻る
 - **1 つの事業所だけ止める**: ルールのリストからその事業所の id を外す。全体に公開している間は、事業所ごとには止められない
-- **全体への公開だけをやめる**: 「When no rules match, serve」を `off` に戻す。ルールのリストの事業所には公開したままになる
+- **全体への公開だけをやめる**: 「Everyone else」の Serve を `off (default)` に戻す。ルールのリストの事業所には公開したままになる
 
-止めた事業所で[反映を確かめる](#反映を確かめる)。
+どれも「Save」を押し、止めた事業所で[反映を確かめる](#反映を確かめる)。
 
 ### 反映を確かめる
 
-切り替えてから約 30 秒待ち、その事業所の利用者でログインして `https://app.taimei-code.com/api/me` を開く。`releasedFeatures` の flag の値は、公開なら `true`、停止なら `false` になる。開いたままの画面には読み直すまで反映しないものがある。
+「Save」を押してから約 1 分待ち、その事業所の利用者でログインして `https://app.taimei-code.com/api/me` を開く。`releasedFeatures` の flag の値は、公開なら `true`、停止なら `false` になる。開いたままの画面には読み直すまで反映しないものがある。
 
 公開したのに `false` のままなら、次の順に見る。
 
-1. flag が有効か
+1. flag が有効で、「Save」を押してあるか
 2. flag の key が registry の名前と同じか。違っていても warning は出ない
 3. ルールの属性が `companyId` で、id がその利用者の今の事業所の id か
 4. Workers Logs に `feature-flags: evaluation failed` が出ていないか。評価の失敗と timeout も `false` になる

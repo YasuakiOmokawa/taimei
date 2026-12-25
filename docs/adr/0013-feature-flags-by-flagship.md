@@ -13,7 +13,7 @@
 ### 置き場は Flagship にする
 
 - app と Worker の binding は `infra/alchemy.run.ts` で宣言する。flag とルールは dashboard で作り、宣言しない。宣言すると、dashboard での切り替えが定義との差として報告される
-- flag の Default は off にし、ルールは「`companyId` が事業所の id のリストのどれか」と「全体に公開 (条件の無いルール)」の 2 つの形に限る。dashboard では全体への公開を「When no rules match」の割合を 100 にして作る
+- flag の Default は off にし、ルールは「`companyId` が事業所の id のリストのどれか」と「全体に公開 (条件の無いルール)」の 2 つの形に限る。dashboard では全体への公開を、どのルールにも当たらない時の割合を 100 にして作る
 - 途中の割合での公開は使わない。Flagship は割合の振り分けに既定で `targetingKey` を使い、値が無いと評価のたびに無作為に振り分ける。taimei が渡すのは `companyId` だけなので、同じ事業所でも要求ごとに結果が変わる
 - 製品の評価は [`src/feature-flags.ts`](../../src/feature-flags.ts) だけが行い、session の事業所の id を必ず渡す
 - 評価できない時は未公開にする。timeout は taimei-auth の 2 秒より短くする。dashboard の起動が必ず `GET /api/me` を待つためである
@@ -60,5 +60,5 @@
 - flag が隠すのは画面だけである。未公開の機能が使う API も、権限のある利用者は直接呼べる。flag を権限の検査の代わりにしない
 - 登録した flag がある間、`GET /api/me` は全ての flag の評価を待つ
 - dashboard の key を書き間違えても warning は出ない。flag をまだ作っていない時と区別できないためである
-- 切り替えが全ての要求に行き渡るまで、最大で約 30 秒かかる
+- 切り替えが反映するまで約 1 分かかることがある。Cloudflare の文書は最大 30 秒と書くが、staging では停止に 42〜51 秒かかった (2026-12-25)
 - Flagship は open beta で、料金は公表されていない (2026-12 の時点)。無料の範囲で使えなくなったら、この ADR を見直す
