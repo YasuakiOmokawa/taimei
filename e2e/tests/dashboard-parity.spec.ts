@@ -87,6 +87,36 @@ const STATES: readonly State[] = [
     shows: "営業",
   },
   {
+    name: "チームの無い一覧 (管理者)",
+    tag: "@teams",
+    arrange: ownerAt("/dashboard/teams"),
+    shows: "まだチームがありません",
+  },
+  {
+    name: "割り当てられていないメンバーの一覧",
+    tag: "@teams",
+    arrange: async () => ({
+      user: await memberOf(await companyOfNewOwner()),
+      path: "/dashboard/teams",
+    }),
+    shows: "まだどのチームにも割り当てられていません",
+  },
+  {
+    name: "取得を待っている一覧",
+    tag: "@teams",
+    arrange: ownerAt("/dashboard/teams"),
+    intercept: (page) => page.route("**/api/teams", () => {}),
+    shows: "読み込み中…",
+  },
+  {
+    name: "取得できない一覧",
+    tag: "@teams",
+    arrange: ownerAt("/dashboard/teams"),
+    intercept: (page) =>
+      page.route("**/api/teams", (route) => route.fulfill({ status: 500 })),
+    shows: "チームを取得できませんでした",
+  },
+  {
     name: "割り当てられたメンバーが見る、記入のあるチーム",
     tag: "@team",
     arrange: async () => {

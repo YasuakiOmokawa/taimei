@@ -181,3 +181,8 @@ export const sentLevelsOf = (model: Model) =>
   Model.is("Submitting")(model) && Sent.is("SaveMyLevels")(model.sent)
     ? Option.some(model.sent.entries)
     : Option.none();
+
+export const sentNameOf = (model: Model) =>
+  Model.is("Submitting")(model) && "name" in model.sent
+    ? Option.some(model.sent.name)
+    : Option.none();
