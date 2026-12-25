@@ -3,6 +3,7 @@ import { Head, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { LandingPage } from "../../landing/pages/Landing";
 import { PRIVACY_TITLE, privacyView } from "../../privacy/pages/Privacy";
+import { crashView } from "../../shared/crash-view";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import { PublicRoute } from "./route";
 
@@ -41,6 +42,7 @@ export const PublicApp = Html.component({
             privacyHref: PublicRoute.Privacy.href(),
             currentYear: h.props.currentYear,
           },
+          fallback: (failure) => crashView(failure, h),
         }),
       Privacy: () => privacyView(h),
       NotFound: () => h.p.children("Not Found"),

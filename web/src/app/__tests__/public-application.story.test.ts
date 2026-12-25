@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { HtmlLocator } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CRASH_MESSAGE } from "../../shared/crash-message";
 import { PublicRoute } from "../public/route";
 import { withPublicAppAt } from "./opened-public-application";
 
@@ -56,5 +58,24 @@ describe("application public の LP の page", () => {
     );
 
     expect(scrollTo.mock.calls).toEqual([[{ top: 0, behavior: "instant" }]]);
+  });
+
+  it("LP の操作の途中で落ちると、LP の代わりに、再読み込みを促す文言を alert で出す", async () => {
+    vi.stubGlobal("window", {
+      scrollTo: () => {
+        throw new Error("scroll できない");
+      },
+    });
+
+    const shown = await withPublicAppAt("/", ({ play, root }) =>
+      play.click(HtmlLocator.role("link", { name: "myservicelogo" })).pipe(
+        Effect.map(() => ({
+          alerts: root.all(HtmlLocator.role("alert")).map(Locator.textOf),
+          text: root.text(),
+        })),
+      ),
+    );
+
+    expect(shown).toEqual({ alerts: [CRASH_MESSAGE], text: CRASH_MESSAGE });
   });
 });

@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Logger } from "effect";
 import { BrowserHost, BrowserRouter } from "effect/ui/html";
 import { crashView } from "../../shared/crash-view";
 import { PublicApp, publicAppProps } from "./main";
@@ -8,13 +8,17 @@ const root = document.getElementById("root");
 if (root === null) {
   throw new Error("root element #root not found");
 }
-root.replaceChildren();
 
-Effect.runFork(
+const mountInEmptiedRoot = Layer.unwrap(
+  Effect.map(publicAppProps, (props) => {
+    root.replaceChildren();
+    return BrowserHost.mount(PublicApp, props, root, { fallback: crashView });
+  }),
+);
+
+void Effect.runPromise(
   Layer.launch(
-    BrowserHost.mount(PublicApp, publicAppProps, root, {
-      fallback: crashView,
-    }).pipe(
+    mountInEmptiedRoot.pipe(
       Layer.tap(() =>
         Effect.sync(() => root.removeAttribute("data-prerendered-path")),
       ),
@@ -25,6 +29,9 @@ Effect.runFork(
           focus: false,
           restore: false,
         }),
+      ),
+      Layer.provide(
+        Logger.layer([Logger.withLeveledConsole(Logger.formatSimple)]),
       ),
     ),
   ),
