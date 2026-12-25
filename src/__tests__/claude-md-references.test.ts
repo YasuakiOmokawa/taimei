@@ -10,7 +10,7 @@ const dependencies = new Set(
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8" }).trim().split("\n");
 
-const trackedPaths = git("ls-files", "--", ":!repos");
+const trackedPaths = git("ls-files");
 
 const claudeMdFiles = trackedPaths.filter((path) => path.endsWith("CLAUDE.md"));
 
@@ -53,16 +53,7 @@ const isCodeIdentifier = (token: string) =>
 const appearsInCode = (token: string) => {
   const name = token.split(".").at(-1) ?? token;
   try {
-    execFileSync("git", [
-      "grep",
-      "-q",
-      "-w",
-      "-F",
-      name,
-      "--",
-      ":!*.md",
-      ":!repos",
-    ]);
+    execFileSync("git", ["grep", "-q", "-w", "-F", name, "--", ":!*.md"]);
     return true;
   } catch {
     return false;

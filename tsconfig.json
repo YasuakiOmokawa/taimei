@@ -63,5 +63,5 @@
     ]
   },
   "include": ["**/*.ts"],
-  "exclude": ["node_modules", "e2e", "web", "repos"]
+  "exclude": ["node_modules", "e2e", "web"]
 }

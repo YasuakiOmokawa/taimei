@@ -12,7 +12,6 @@ export default defineConfig({
       "**/dump/**",
       "**/.{git,cache,output,temp,wrangler}/**",
       "**/e2e/**",
-      "repos/**",
       ".claude/**",
       ".code-proof/**",
     ],
