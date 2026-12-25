@@ -10,10 +10,7 @@ type DashboardTag =
 
 export type Tag = "@public" | DashboardTag;
 
-export const UNMIGRATED_TAGS: readonly DashboardTag[] = [
-  "@team-management",
-  "@members",
-];
+export const UNMIGRATED_TAGS: readonly DashboardTag[] = ["@members"];
 
 const RELEASED_FLAGS_HEADER = "x-taimei-testing-released";
 
