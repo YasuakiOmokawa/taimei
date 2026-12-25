@@ -241,11 +241,6 @@ import { layerMemory } from "effect/persistence/KeyValueStore";
 export const stores = [KeyValueStore, layerMemory];
 `;
 
-const REPOS_IMPORT = `import { Runtime } from "../../../../repos/foldkit/packages/foldkit/src/index";
-
-export const runtime = Runtime;
-`;
-
 const EFFECT_RUN_IN_UPDATE = `import { Effect } from "effect";
 
 export const update = (model: number) => {
@@ -261,7 +256,6 @@ const FORM_IN_SHARED_UI = "web/src/shared/ui/form-probe-view.ts";
 const SVG_IN_PAGE = "web/src/dashboard/pages/SvgProbe.ts";
 const STORAGE_IN_NEW_FILE = "web/src/dashboard/storage-probe.ts";
 const PERSISTENCE_IN_NEW_FILE = "web/src/dashboard/persistence-probe.ts";
-const REPOS_IN_PAGE = "web/src/dashboard/pages/ReposProbe.ts";
 const EFFECT_RUN_IN_PAGE = "web/src/dashboard/pages/EffectRunProbe.ts";
 const UNFORMATTED_NEW_FILE = "web/src/dashboard/pages/UnformattedProbe.ts";
 
@@ -275,7 +269,6 @@ describe("#673 新しい web の file の違反を、bun run lint が流す oxli
       [SVG_IN_PAGE]: SVG_VIEW,
       [STORAGE_IN_NEW_FILE]: STORAGE_WRITES,
       [PERSISTENCE_IN_NEW_FILE]: PERSISTENCE_IMPORTS,
-      [REPOS_IN_PAGE]: REPOS_IMPORT,
       [EFFECT_RUN_IN_PAGE]: EFFECT_RUN_IN_UPDATE,
       [UNFORMATTED_NEW_FILE]: UNFORMATTED,
     });
@@ -299,10 +292,6 @@ describe("#673 新しい web の file の違反を、bun run lint が流す oxli
 
   it("AC-016 effect/persistence と、その下の import の行が指摘される", () => {
     expect(result.oxlintLinesOf(PERSISTENCE_IN_NEW_FILE)).toEqual([1, 2]);
-  });
-
-  it("AC-017 repos/ の下の import の行が指摘される", () => {
-    expect(result.oxlintLinesOf(REPOS_IN_PAGE)).toEqual([1]);
   });
 
   it("AC-018 update の中の Effect.runPromise の行が指摘される", () => {

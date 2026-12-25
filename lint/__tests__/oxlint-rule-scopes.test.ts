@@ -422,18 +422,6 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     exemptPaths: [],
   },
   {
-    name: "web で repos/ を import する",
-    code: "eslint(no-restricted-imports)",
-    remedy: "package (foldkit など) から import する",
-    source: lines(
-      'import { Repo } from "../../repos/probe";',
-      'import { Schema } from "effect";',
-    ),
-    violatingLines: [1],
-    flaggedPaths: WEB_PATHS,
-    exemptPaths: NON_WEB_PATHS,
-  },
-  {
     name: "web で effect/reactivity・Radix・effect/persistence を import する (深い subpath を含む)",
     code: "eslint(no-restricted-imports)",
     remedy: "Model",

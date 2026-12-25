@@ -77,9 +77,7 @@ const lintedSourceFiles = () =>
     .split("\0")
     .filter(
       (file) =>
-        LINTED_SOURCE.test(file) &&
-        !file.startsWith("repos/") &&
-        existsSync(path.join(REPO_ROOT, file)),
+        LINTED_SOURCE.test(file) && existsSync(path.join(REPO_ROOT, file)),
     );
 
 describe("lint の例外は、外す行の上の // oxlint-disable-next-line <rule> -- <理由> だけ", () => {

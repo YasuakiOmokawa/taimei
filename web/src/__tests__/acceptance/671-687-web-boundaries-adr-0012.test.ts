@@ -55,7 +55,7 @@ afterAll(() => {
   }
 });
 
-const SKIPPED_IN_COPY = new Set([".git", "repos", "web", "node_modules"]);
+const SKIPPED_IN_COPY = new Set([".git", "web", "node_modules"]);
 const SKIPPED_IN_WEB_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 
 const repoCopy = () => {

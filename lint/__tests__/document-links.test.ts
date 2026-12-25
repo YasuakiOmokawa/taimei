@@ -13,7 +13,6 @@ const documents = execFileSync(
     "--exclude-standard",
     "--",
     "*.md",
-    ":!repos",
   ],
   { encoding: "utf8" },
 )

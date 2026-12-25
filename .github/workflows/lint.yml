@@ -12,14 +12,10 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Checkout without repos/, with the history fallow audit needs for the merge-base with origin/main
+      - name: Checkout with the history fallow audit needs for the merge-base with origin/main
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
-          sparse-checkout: |
-            /*
-            !/repos/
-          sparse-checkout-cone-mode: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -39,9 +35,6 @@ jobs:
       - name: Security audit
         run: bun run audit:high
 
-      - name: Fetch the blobs of origin/main in one request, so fallow audit does not fetch the base's repos/ one blob at a time until the job times out
-        run: git ls-tree -r origin/main | awk '{print $3}' | git -c fetch.negotiationAlgorithm=noop fetch --quiet --no-tags --no-write-fetch-head --recurse-submodules=no --filter=blob:none --stdin origin
-
       - name: oxlint + Biome (format と import の並び) + fallow audit
         run: bun run lint
 
@@ -51,5 +44,5 @@ jobs:
       - name: Type check
         run: bun run typecheck
 
-      - name: Build the production bundle without repos/, so a PR that imports repos/ stops before the merge
+      - name: Build the production bundle, so a PR that breaks it stops before the merge
         run: bash scripts/build-bundle.sh production

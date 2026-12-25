@@ -95,12 +95,6 @@ const WEB_SRC_TESTS = "web/src/**/__tests__/**";
 
 const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   {
-    group: ["**/repos/**", "repos/**"],
-    message:
-      "repos/ は agent が読む Foldkit の source の写しで、本番の build に入らない。package (foldkit など) から import する",
-    allowedIn: [],
-  },
-  {
     group: ["effect/persistence", "effect/persistence/**"],
     message:
       "画面の cache は Model (メモリ) だけに持つ。effect/persistence は使わない",
@@ -310,7 +304,7 @@ export default defineConfig({
   plugins: ["typescript", "unicorn", "oxc", "import"],
   jsPlugins: [{ name: "taimei", specifier: "./lint/oxlint-plugin.mts" }],
   categories: { correctness: "error" },
-  ignorePatterns: ["repos/**", ".claude/**"],
+  ignorePatterns: [".claude/**"],
   rules: {
     curly: ["error", "all"],
     "no-var": "error",
