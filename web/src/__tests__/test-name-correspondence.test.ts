@@ -17,6 +17,12 @@ const READS_PACKAGE_JSON =
 const CLICK_HANDLED_BY_BROWSER_ROUTER =
   "anchor の click を受けるのは effect/ui の BrowserRouter で、browser が要る。e2e が /privacy への移動 (public.spec.ts) と /auth への移動 (auth.spec.ts) を見て、部品の試験が横取りしない印を見る。公開ページに /dashboard と外の site への link は無い";
 
+const YEAR_IS_REQUIRED_PROP =
+  "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
+
+const NO_API_CLIENT_LAYER =
+  "公開ページの entry は SpaHttpClient の Layer を渡さないので、API の client を使う Command を足すと型エラーになる";
+
 const COUNTERPART_BY_OLD_FILE: Readonly<
   Record<`web/foldkit/${string}`, Counterpart>
 > = {
@@ -39,8 +45,6 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
   "web/foldkit/app/__tests__/public-application.story.test.ts": {
     newFile: "web/src/app/__tests__/public-application.story.test.ts",
     reasonByOmittedName: {
-      "application public の LP の page > LP の page の Message を page に渡し、URL が替わると開いていたメニューを閉じる":
-        "LP の page の試験。#776 で書く",
       "application public の link > 自分の route への link は、document を読み直さずに URL を替える":
         CLICK_HANDLED_BY_BROWSER_ROUTER,
       "application public の link > 同じ origin でも自分の route でない /auth への link は、document を読み直す":
@@ -49,6 +53,30 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         CLICK_HANDLED_BY_BROWSER_ROUTER,
       "application public の link > 外の site への link は、document を読み直す":
         CLICK_HANDLED_BY_BROWSER_ROUTER,
+    },
+  },
+  "web/foldkit/landing/__tests__/Landing.scene.test.ts": {
+    newFile: "web/src/landing/__tests__/Landing.scene.test.ts",
+    reasonByOmittedName: {
+      "LP の link と footer > 年を読み終えるまでは、年の無い著作権の表示を描く":
+        YEAR_IS_REQUIRED_PROP,
+    },
+  },
+  "web/foldkit/landing/__tests__/Landing.story.test.ts": {
+    newFile: "web/src/landing/__tests__/Landing.scene.test.ts",
+    reasonByOmittedName: {
+      "メニューを閉じた状態で始まり、今年を読む Command を出す":
+        YEAR_IS_REQUIRED_PROP,
+      "読んだ年を Model に入れる": YEAR_IS_REQUIRED_PROP,
+    },
+  },
+  "web/foldkit/__tests__/acceptance/679-landing-page.test.ts": {
+    newFile: "web/src/__tests__/acceptance/679-landing-page.test.ts",
+    reasonByOmittedName: {
+      "#679 LP の page と application public の / > AC-009 application public と公開ページの page の code に、契約と API の client が無い":
+        NO_API_CLIENT_LAYER,
+      "#679 LP の page と application public の / > AC-011 web/src/landing の下に、Foldkit の Story で書いた試験と Scene で書いた試験がある":
+        "Foldkit の試験の書き方だけを見る",
     },
   },
   "web/foldkit/__tests__/acceptance/677-678-public-ui-parts-privacy-page.test.ts":
@@ -63,7 +91,7 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "#677 公開ページが使う UI 部品 > AC-008 package.json に workspaces が無い":
           READS_PACKAGE_JSON,
         "#678 プライバシーポリシーの page と application public > AC-014 application public と page の code に、契約と API の client が無い":
-          "公開ページの entry は SpaHttpClient の Layer を渡さないので、API の client を使う Command を足すと型エラーになる",
+          NO_API_CLIENT_LAYER,
         "#678 プライバシーポリシーの page と application public > AC-015 web/src/privacy の下に、今の文面の試験の 7 つの試験名を持つ Scene の試験がある":
           "この表が、7 つの試験の名前を見る",
       },

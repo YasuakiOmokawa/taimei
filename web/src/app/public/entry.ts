@@ -1,8 +1,7 @@
 import { Effect, Layer } from "effect";
-import { Router } from "effect/ui";
 import { BrowserHost, BrowserRouter } from "effect/ui/html";
 import { crashView } from "../../shared/crash-view";
-import { PublicApp } from "./main";
+import { PublicApp, publicAppProps } from "./main";
 import { PublicRoute } from "./route";
 
 const root = document.getElementById("root");
@@ -13,7 +12,7 @@ root.replaceChildren();
 
 Effect.runFork(
   Layer.launch(
-    BrowserHost.mount(PublicApp, Router.props(PublicRoute), root, {
+    BrowserHost.mount(PublicApp, publicAppProps, root, {
       fallback: crashView,
     }).pipe(
       Layer.tap(() =>

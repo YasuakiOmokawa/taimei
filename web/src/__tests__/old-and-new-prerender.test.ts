@@ -12,10 +12,17 @@ const TEMPLATE = readFileSync(
   "utf8",
 );
 
-const oldRendered = (url: string) => {
+const oldRendered = async (url: string) => {
   const absoluteUrl = `http://localhost${url}`;
-  const { model } = OldPublicApplication.init(
+  const started = OldPublicApplication.init(
     Option.getOrThrow(fromString(absoluteUrl)),
+  );
+  const messages = await Promise.all(
+    (started.commands ?? []).map(({ effect }) => Effect.runPromise(effect)),
+  );
+  const model = messages.reduce(
+    (current, message) => OldPublicApplication.update(current, message).model,
+    started.model,
   );
   return Effect.runPromise(
     renderToString(
@@ -45,6 +52,15 @@ const inOneAttributeOrder = (html: string) =>
     },
   );
 
+const withoutTabindexOfFocusableButton = (html: string) =>
+  html.replace(/(<button[^>]*) tabindex="0"/g, "$1");
+
+const withoutSpacesInStyle = (html: string) =>
+  html.replace(/ style="[^"]*"/g, (style) => ` ${style.replaceAll(" ", "")}`);
+
+const withoutLeavingMarks = (html: string) =>
+  html.replaceAll(' rel="external"', "");
+
 const withoutEffectUiMarks = (html: string) =>
   html.replace(/<!--[[\]].*?-->/g, "");
 
@@ -54,19 +70,30 @@ const bodyIn = (document: string) =>
   )?.[1] ?? "";
 
 describe("effect/ui で書いた公開ページの prerender", () => {
-  it.each(["/privacy"])(
-    "%s の本文は、属性と class の順をそろえ effect/ui の印を除くと、Foldkit の prerender と同じ",
+  it.each(["/", "/privacy"])(
+    "%s の本文は、書き方 (属性・class の順と style の空白) をそろえ、effect/ui の印・document を離れる link の印・button の余分な tabindex を除くと、Foldkit の prerender と同じ",
     async (url) => {
       const rendered = bodyIn(await prerenderedDocument(TEMPLATE, url));
 
       expect(rendered).toContain("</h1>");
-      expect(inOneAttributeOrder(withoutEffectUiMarks(rendered))).toBe(
-        inOneAttributeOrder((await oldRendered(url)).html),
+      expect(
+        inOneAttributeOrder(
+          withoutLeavingMarks(withoutEffectUiMarks(rendered)),
+        ),
+      ).toBe(
+        inOneAttributeOrder(
+          withoutSpacesInStyle(
+            withoutTabindexOfFocusableButton((await oldRendered(url)).html),
+          ),
+        ),
       );
     },
   );
 
-  it.each([["/privacy", "プライバシーポリシー"]])(
+  it.each([
+    ["/", "Taimei"],
+    ["/privacy", "プライバシーポリシー"],
+  ])(
     "%s の title は %s の 1 つだけで、title と本文のほかは template のまま",
     async (url, title) => {
       const document = await prerenderedDocument(TEMPLATE, url);
