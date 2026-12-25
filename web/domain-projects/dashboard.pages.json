@@ -7,6 +7,7 @@
   "references": [
     { "path": "./dashboard.json" },
     { "path": "./shared.json" },
+    { "path": "./shared.tests.json" },
     { "path": "./core.json" }
   ]
 }
