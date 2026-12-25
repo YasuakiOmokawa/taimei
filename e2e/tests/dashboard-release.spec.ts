@@ -1,20 +1,18 @@
 import { expect, test } from "./utils/fixtures";
+import { expectStartedDashboard } from "./utils/started-dashboard";
+import { releasedFeaturesOf } from "./utils/tags";
 import { createUser } from "./utils/testing-auth";
 
-test("flag effect_ui_dashboard を on にした要求には新しい dashboard を、付けない要求には今の dashboard を出す", async ({
-  signIn,
-}) => {
+test("project の header どおりに、/api/me が flag を答え、入口が新しい dashboard か今の dashboard を起動する", {
+  tag: "@dashboard-release",
+}, async ({ signIn, extraHTTPHeaders }) => {
+  const releasedFeatures = releasedFeaturesOf(extraHTTPHeaders);
   const context = await signIn(await createUser());
   const page = await context.newPage();
+  const answered = page.waitForResponse("**/api/me");
 
   await page.goto("/dashboard/teams");
-  await expect(
-    page.getByRole("heading", { name: "チーム", exact: true }),
-  ).toBeVisible();
 
-  await page.setExtraHTTPHeaders({
-    "x-taimei-testing-released": "effect_ui_dashboard",
-  });
-  await page.reload();
-  await expect(page.getByText("移行中", { exact: true })).toBeVisible();
+  expect(await (await answered).json()).toMatchObject({ releasedFeatures });
+  await expectStartedDashboard(page, releasedFeatures);
 });
