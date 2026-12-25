@@ -10,3 +10,4 @@ export const DashboardRoute = Route.union({
   Members: Route.make("/members"),
   NotFound: Route.make("/*"),
 });
+export type DashboardRoute = typeof DashboardRoute.Type;

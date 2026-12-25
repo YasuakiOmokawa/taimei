@@ -17,6 +17,11 @@ const READS_PACKAGE_JSON =
 const CLICK_HANDLED_BY_BROWSER_ROUTER =
   "anchor の click を受けるのは effect/ui の BrowserRouter で、browser が要る。e2e が /privacy への移動 (public.spec.ts) と /auth への移動 (auth.spec.ts) を見て、部品の試験が横取りしない印を見る。公開ページに /dashboard と外の site への link は無い";
 
+const DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER =
+  "anchor の click を受けるのは effect/ui の BrowserRouter で、browser が要る。dashboard-frame.spec.ts が、画面の中の移動、/privacy への document の読み直し、新しいタブを見る";
+
+const MOVED_WITH_TEAMS_PAGE = "チームの一覧の画面と一緒に移す (#784)";
+
 const YEAR_IS_REQUIRED_PROP =
   "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
 
@@ -53,6 +58,108 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         CLICK_HANDLED_BY_BROWSER_ROUTER,
       "application public の link > 外の site への link は、document を読み直す":
         CLICK_HANDLED_BY_BROWSER_ROUTER,
+    },
+  },
+  "web/foldkit/app/__tests__/dashboard-application.story.test.ts": {
+    newFile: "web/src/app/__tests__/dashboard-application.story.test.ts",
+    reasonByOmittedName: {
+      "更新が変えたものを cache に反映する > 自分のレベルの変更に、契約に無い level を渡すと型エラーになり (bun run typecheck で見る)、実行しても作れない":
+        "effect/ui の constructor は値を検査しない。作れないことは型が見て、API の応答は契約の decode が見る",
+      "document を離れる > dashboard の route への link は、document を読み直さずに URL を替える":
+        DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER,
+      "document を離れる > dashboard の route でない link は、その行き先へ document を読み直す (0)":
+        DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER,
+      "document を離れる > dashboard の route でない link は、その行き先へ document を読み直す (1)":
+        "/dashboard の下の知らない path への link は、読み直さずに画面の中で Not Found を出す形に変わった。今の画面にその link は無い",
+      "document を離れる > dashboard の route でない link は、その行き先へ document を読み直す (2)":
+        DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER,
+    },
+  },
+  "web/foldkit/__tests__/acceptance/669-dashboard-switch.test.ts": {
+    newFile: "web/src/__tests__/acceptance/669-dashboard-switch.test.ts",
+    reasonByOmittedName: {
+      "dashboard の画面 > AC-006 前に見た一覧へ戻ると、取り直しの応答を待つ間は前の一覧を描き、応答の後は新しい一覧を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "dashboard の画面 > AC-010 /dashboard/teams の画面の title は Taimei である":
+        MOVED_WITH_TEAMS_PAGE,
+      "SPA の build の成果物 > AC-011 React と React 用の package の module を入れない":
+        "lint が止める (no-restricted-imports の react)",
+      "SPA の build の成果物 > AC-012 web の外の module は契約と、契約が使う値の file だけで、server だけが使う package の module と秘密の名前を入れない":
+        "spa-bundle.test.ts が同じことを見る",
+    },
+  },
+  "web/foldkit/__tests__/acceptance/681-dashboard-application-cache.test.ts": {
+    newFile:
+      "web/src/__tests__/acceptance/681-dashboard-application-cache.test.ts",
+    reasonByOmittedName: {
+      "application dashboard が document を離れる時 > AC-011 401 の応答を受けた取得は、その結果を application の update に渡すまで document を離れない":
+        "取得の Command は document を離れる関数を持たず、結果 (RequiredSignIn) だけを返す。離れる Command を出すのは application の update だけ",
+      "application dashboard が、更新が変えたものを cache に反映する時 > AC-017 web/src/app・web/src/dashboard・web/src/shared に、browser の storage と effect/persistence を書かない":
+        "lint が止める (no-restricted-globals・no-restricted-properties・no-restricted-imports)",
+      "application dashboard の URL と link > AC-019 dashboard の route への link を押すと document を読み直さずに URL を替え、dashboard の外の path への link を押すと document を読み直す":
+        DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER,
+      "application public の link > AC-020 / の画面でプライバシーポリシーの link を押すと、document を読み直さずに /privacy へ移り、title がプライバシーポリシーになる":
+        "公開ページの試験で、public.spec.ts が見る",
+      "application public の link > AC-021 / の画面でログインの link を押すと、document を読み直して /auth へ移る":
+        "公開ページの試験で、auth.spec.ts が見る",
+      "application の定義の置き方 > AC-022 web/src/app/public と web/src/app/dashboard に、URL を積む・置き換える Foldkit の関数の呼び出しを書かない":
+        "Foldkit の関数だけを見る。新しい tree は Foldkit を import できない",
+      "application の定義の置き方 > AC-023 web/src/app/__tests__/ の下に、application dashboard の定義を import する Story テストが在る":
+        "この表が、試験の名前を見る",
+    },
+  },
+  "web/foldkit/__tests__/acceptance/683-dashboard-frame-teams-page.test.ts": {
+    newFile:
+      "web/src/__tests__/acceptance/683-dashboard-frame-teams-page.test.ts",
+    reasonByOmittedName: {
+      "dashboard の枠 > AC-006 footer のプライバシーポリシーの link を押すと、document を読み直して /privacy へ移り、画面の中では URL を替えない":
+        DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER,
+      "チームの一覧 > AC-009 一覧の応答を待つ間、見出しのチームと、読み込み中であることを伝える status を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの一覧 > AC-010 一覧の応答が届くと、説明の文と、チームごとの名前の link を応答の順に描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの一覧 > AC-011 一覧が空で、自分が管理者なら、チームを作る案内を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの一覧 > AC-012 一覧が空で、自分が管理者でなければ、割り当てを頼む案内を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの一覧 > AC-013 一覧の取得が失敗すると、見出しのチームと「チームを取得できませんでした」を描き、作成の form を描かない":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-014 自分が管理者なら、チーム名の必須の input と、submit の button「チームを作る」を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-015 自分が管理者でなければ、チーム名の input も「チームを作る」の button も描かない":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-016 名前を入れて送信すると、その名前の作成を 1 回送り、成功すると、応答の id のチームの画面へ document を読み直さずに移る":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-017 作成が成功した後に一覧へ入ると、取り直しの応答が届くまで前の一覧を描かず、届くと新しい一覧を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-018 作成の応答を待つ間、「チームを作る」の button は無効である":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-019 作成の応答を待つ間にもう一度送信しても、作成の要求は 1 回のままである":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-020 同じ名前のチームが在って作成が失敗すると、alert に「同じ名前がすでにあります」を描き、画面は移らない":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-021 作成が契約の外の失敗で終わると、alert に「チームを作れませんでした」を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-022 作成が失敗した後に一覧へ入り直すと、取り直しの応答を待たずに前の一覧を描く":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-023 失敗の後にもう一度送信して成功すると、alert が消える":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-024 作成の応答が 401 だと、今の path を callbackUrl にした /auth へ document ごと移る":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-025 作成の応答の session の印が最初の応答と違うと、document を読み直し、新しいチームの画面へは移らない":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-028 名前を入れて作成に失敗した後、一覧を離れて戻ると、名前の input は空で、alert は無い":
+        MOVED_WITH_TEAMS_PAGE,
+      "チームの作成 > AC-029 作成の応答を待つ間に一覧を離れ、その後に成功が届いても、新しいチームの画面へ移り、次に一覧へ入ると取り直しの応答が届くまで前の一覧を描かない":
+        MOVED_WITH_TEAMS_PAGE,
+      "link の hover での先読み > AC-026 一覧のチームの link に hover すると、そのチームを 1 回取得し、続けてそのチームの route へ入っても取得は 1 回のままである":
+        MOVED_WITH_TEAMS_PAGE,
+      "試験と lint > AC-030 web/src/dashboard の下に、Foldkit の Story で書いた試験と Scene で書いた試験が在る":
+        "Foldkit の試験の書き方だけを見る",
+      "試験と lint > AC-031 page と application の file に書いた、更新の endpoint を読む行を、lint が指摘する":
+        "oxlint-plugin.test.ts が web/src の probe で見る",
+      "試験と lint > AC-032 page の file に書いた h.keyed の form の要素の行を lint が指摘し、h.keyed の li の行と、web/src/shared/ui/ の下の同じ行は指摘しない":
+        "oxlint-rule-scopes.test.ts が web/src の probe で見る",
     },
   },
   "web/foldkit/app/__tests__/dashboard-route.test.ts": {

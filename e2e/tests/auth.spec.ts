@@ -42,6 +42,27 @@ test("未ログインで /dashboard を開くと、dashboard に戻る taimei-au
   );
 });
 
+test("画面を開いた後にログインが切れると、次の取得で、今の画面に戻る taimei-auth のログインへ送る", {
+  tag: "@dashboard-frame",
+}, async ({ signIn }) => {
+  const context = await signIn(await createUser());
+  const page = await context.newPage();
+  await page.goto("/dashboard/no-such-page");
+  await page.route("**/api/members", async (route) => {
+    await page.waitForURL("**/dashboard/members");
+    await route.fulfill({ status: 401, json: { _tag: "Unauthenticated" } });
+  });
+
+  const [signInUrl] = await Promise.all([
+    requestToAuth(page),
+    page.getByRole("link", { name: "メンバー", exact: true }).click(),
+  ]);
+
+  expect(afterSignInUrlOf(signInUrl).searchParams.get("callbackUrl")).toBe(
+    "/dashboard/members",
+  );
+});
+
 test("ランディングページのログインは、taimei に戻る taimei-auth のログインへ送る", {
   tag: "@public",
 }, async ({ page }) => {
