@@ -29,6 +29,7 @@ type State = {
     releasedFeatures: ReturnType<typeof releasedFeaturesOf>,
   ) => Promise<unknown>;
   readonly shows: string;
+  readonly act?: (page: Page) => Promise<unknown>;
 };
 
 const VIEWPORTS = [
@@ -126,6 +127,51 @@ const STATES: readonly State[] = [
     shows: "自分のレベル",
   },
   {
+    name: "スキルの無いチーム (割り当てられたメンバー)",
+    tag: "@team",
+    arrange: async () => {
+      const companyId = await companyOfNewOwner();
+      const user = await memberOf(companyId);
+      const teamId = await insertTeam(companyId, "開発");
+      await assignMember(companyId, teamId, user.userId);
+      return { user, path: `/dashboard/teams/${teamId}` };
+    },
+    shows: "スキルがありません",
+  },
+  {
+    name: "取得を待っているチーム",
+    tag: "@team",
+    arrange: ownerAt("/dashboard/teams/00000000-0000-4000-8000-000000000000"),
+    intercept: (page) => page.route("**/api/teams/*", () => {}),
+    shows: "読み込み中…",
+  },
+  {
+    name: "見つからないチーム",
+    tag: "@team",
+    arrange: ownerAt("/dashboard/teams/00000000-0000-4000-8000-000000000000"),
+    shows: "チームが見つかりません",
+  },
+  {
+    name: "レベルを選び、保存に失敗したチーム",
+    tag: "@team",
+    arrange: async () => {
+      const { member, path } = await teamWithLevels();
+      return { user: member, path };
+    },
+    intercept: (page) =>
+      page.route("**/api/teams/*/my-levels", (route) =>
+        route.fulfill({ status: 403, json: { _tag: "NotAssigned" } }),
+      ),
+    shows: "自分のレベル",
+    act: async (page) => {
+      await page.getByLabel("設計 のレベル", { exact: true }).selectOption("3");
+      await page.getByLabel("実装 を学びたい", { exact: true }).check();
+      await page.getByRole("button", { name: "保存", exact: true }).click();
+      await expect(page.getByRole("alert")).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
     name: "管理者が見る、記入のあるチーム",
     tag: "@team-management",
     arrange: async () => {
@@ -148,7 +194,7 @@ const STATES: readonly State[] = [
 const opened = async (
   browser: Browser,
   options: BrowserContextOptions,
-  { intercept, shows }: State,
+  { intercept, shows, act }: State,
   path: string,
 ) => {
   const context = await browser.newContext(options);
@@ -158,6 +204,7 @@ const opened = async (
   await page.goto(path);
   await expect(page.getByText(shows).first()).toBeVisible();
   await expectStartedDashboard(page, releasedFeatures);
+  await act?.(page);
   await page.evaluate(() => document.fonts.ready);
   return page;
 };
