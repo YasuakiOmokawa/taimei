@@ -135,11 +135,6 @@ const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
 export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   ...WEB_RESTRICTED_IMPORTS,
   {
-    group: ["foldkit", "foldkit/**", "@foldkit/**"],
-    message: "web の画面は Foldkit を使わない。effect/ui で書く (#756)",
-    allowedIn: [],
-  },
-  {
     group: ["effect/ui/**/[A-Z]*"],
     message:
       "effect/ui は effect/ui・effect/ui/html・effect/ui/kit と、試験の effect/ui/testing・effect/ui/html/testing から名前で import する (その下の file を直に読むと、名前ごとの置き場の制限が効かない)",

@@ -63,7 +63,6 @@ type BiomeReport = {
 
 type OxlintReport = {
   readonly diagnostics: readonly {
-    readonly code: string;
     readonly filename: string;
     readonly labels: readonly { readonly span: { readonly line: number } }[];
   }[];
@@ -74,7 +73,6 @@ type Fixture = Readonly<Record<string, string>>;
 type LintResult = {
   readonly biomeCategoriesOf: (file: string) => readonly string[];
   readonly oxlintLinesOf: (file: string) => readonly number[];
-  readonly oxlintCodesOf: (file: string) => readonly string[];
 };
 
 const fixtureDirs: string[] = [];
@@ -140,8 +138,6 @@ const lint = (fixture: Fixture): LintResult => {
           ),
         ),
       ].sort((left, right) => left - right),
-    oxlintCodesOf: (file) =>
-      uniqueSorted(oxlintOf(file).map(({ code }) => code)),
   };
 };
 
@@ -316,13 +312,7 @@ describe("#673 lint の入口", () => {
     );
   });
 
-  it("AC-025 @foldkit/oxlint-plugin は 0.15.4 に固定され、oxlint が依存にある", () => {
-    expect({
-      plugin: pinnedVersionsOf(["@foldkit/oxlint-plugin"]),
-      oxlint: typeof declaredVersionOf("oxlint"),
-    }).toEqual({
-      plugin: pinnedAt(["@foldkit/oxlint-plugin"], "0.15.4"),
-      oxlint: "string",
-    });
+  it("AC-025 oxlint が依存にある", () => {
+    expect(declaredVersionOf("oxlint")).toBeTypeOf("string");
   });
 });
