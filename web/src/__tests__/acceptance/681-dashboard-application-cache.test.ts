@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { Effect, HashMap, ManagedRuntime, Option } from "effect";
-import { AsyncData } from "foldkit";
 import { UrlRequest } from "foldkit/navigation";
 import { expect as expectInScene, given, role, scene } from "foldkit/scene";
 import { fromString } from "foldkit/url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SkillId } from "../../../../db/ids";
 import { SESSION_HEADER } from "../../../../src/spa-contract";
+import * as AsyncData from "../../dashboard/async-data";
 import { SpaHttpClient } from "../../shared/spa-http-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");

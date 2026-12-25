@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { expect, it } from "vitest";
 import {
   allowedFilesOf,
+  FOLDKIT_FREE_FILES,
   OUTSIDE_WEB_RESTRICTED_IMPORTS,
   type RestrictedImport,
   WEB_RESTRICTED_IMPORTS,
@@ -11,6 +14,8 @@ import {
   oxlintLinesByFile,
   sortedLines,
 } from "./oxlint-fixture";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
 type ScopedRule = {
   readonly name: string;
@@ -597,5 +602,29 @@ it.each(allowedFileExpectations)(
   ({ file, flaggedLines }) => {
     expect(flaggedLines).not.toEqual([]);
     expect(lintedAllowedFiles[file]).toEqual(flaggedLines);
+  },
+);
+
+const lintedFoldkitFreeFiles = oxlintLinesByFile(
+  Object.fromEntries(
+    FOLDKIT_FREE_FILES.map((file) => [
+      file,
+      lines(
+        'import { Command } from "foldkit";',
+        'import type { Html } from "foldkit/html";',
+        'import * as Button from "@foldkit/ui/button";',
+        'import * as Sentry from "@sentry/cloudflare";',
+        'import { Schema } from "effect";',
+      ),
+    ]),
+  ),
+  "eslint(no-restricted-imports)",
+);
+
+it.each(FOLDKIT_FREE_FILES)(
+  "新旧の画面が共有する %s は Foldkit を import できず、ほかの制限も効き続ける",
+  (file) => {
+    expect(existsSync(path.join(REPO_ROOT, file))).toBe(true);
+    expect(lintedFoldkitFreeFiles[file]).toEqual([1, 2, 3, 4]);
   },
 );

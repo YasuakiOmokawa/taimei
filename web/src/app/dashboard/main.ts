@@ -1,5 +1,5 @@
 import { Array, Effect, Equal, HashMap, Option, Result, Schema } from "effect";
-import { AsyncData, Command, Update } from "foldkit";
+import { Command, Update } from "foldkit";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
 import { UrlRequest } from "foldkit/navigation";
@@ -11,6 +11,8 @@ import {
   TeamList,
   TeamPage,
 } from "../../../../src/spa-contract";
+import * as AsyncData from "../../dashboard/async-data";
+import * as Cache from "../../dashboard/cache-slot";
 import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
 import * as Mutation from "../../dashboard/mutation";
 import * as Members from "../../dashboard/pages/Members";
@@ -23,7 +25,6 @@ import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import { cn } from "../../shared/ui/class-names";
 import * as DocumentNavigation from "../document-navigation";
 import { privacyRouter } from "../public/route";
-import * as Cache from "./cache-slot";
 import {
   DashboardRoute,
   membersRouter,

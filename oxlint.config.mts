@@ -164,6 +164,43 @@ const restrictedImportOverridesOf = (
     },
   }));
 
+const FOLDKIT: RestrictedImport = {
+  group: ["foldkit", "foldkit/**", "@foldkit/**"],
+  message:
+    "Foldkit の画面と effect/ui の画面が共有する file と、入口は、Foldkit を import しない (#756)",
+  allowedIn: [],
+};
+
+export const FOLDKIT_FREE_FILES = [
+  "web/src/app/runtime-for-path.ts",
+  "web/src/dashboard/async-data.ts",
+  "web/src/dashboard/cache-slot.ts",
+  "web/src/dashboard/level.ts",
+  "web/src/dashboard/skill-matrix.ts",
+  "web/src/main.ts",
+  "web/src/privacy/facts.ts",
+  "web/src/shared/crash-message.ts",
+  "web/src/shared/early-fetch.ts",
+  "web/src/shared/failure-message.ts",
+  "web/src/shared/leave-spa.ts",
+  "web/src/shared/sign-in-path.ts",
+  "web/src/shared/spa-http-client.ts",
+  "web/src/shared/ui/class-names.ts",
+];
+
+const foldkitFreeOverrides = (): readonly OxlintOverride[] =>
+  FOLDKIT_FREE_FILES.map((file) => ({
+    files: [file],
+    rules: {
+      "no-restricted-imports": noRestrictedImportsOf([
+        ...WEB_RESTRICTED_IMPORTS.filter(
+          ({ allowedIn }) => !allowedIn.includes(file),
+        ),
+        FOLDKIT,
+      ]),
+    },
+  }));
+
 const STORAGE_MESSAGE =
   "web は browser の storage を使わない。画面の cache は Model (メモリ) だけに持つ";
 
@@ -293,6 +330,7 @@ export default defineConfig({
       },
     },
     ...restrictedImportOverridesOf(WEB_RESTRICTED_IMPORTS),
+    ...foldkitFreeOverrides(),
     {
       files: ["web/**"],
       excludeFiles: ["web/src/**/__tests__/**"],

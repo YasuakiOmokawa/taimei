@@ -1,4 +1,3 @@
-import { AsyncData } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import {
   all,
@@ -11,6 +10,7 @@ import {
   text,
 } from "foldkit/scene";
 import { describe, it } from "vitest";
+import * as AsyncData from "../async-data";
 import { view } from "../pages/Members";
 
 type ShownMembers = Parameters<typeof view>[0];

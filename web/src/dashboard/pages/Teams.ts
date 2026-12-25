@@ -1,5 +1,5 @@
 import { Array, Option, Schema } from "effect";
-import { AsyncData, Submodel, Update } from "foldkit";
+import { Submodel, Update } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
 import { modifyFields } from "foldkit/struct";
@@ -11,6 +11,7 @@ import {
   cardView,
 } from "../../shared/ui/card-view";
 import { inputView } from "../../shared/ui/input-view";
+import * as AsyncData from "../async-data";
 import * as Mutation from "../mutation";
 import { submitFormView } from "../submit-form-view";
 

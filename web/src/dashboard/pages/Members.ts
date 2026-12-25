@@ -1,5 +1,4 @@
 import { Array } from "effect";
-import { AsyncData } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { MemberList } from "../../../../src/spa-contract";
 import { newTabButtonLinkView } from "../../shared/ui/button-view";
@@ -8,6 +7,7 @@ import {
   cardMessageView,
   cardView,
 } from "../../shared/ui/card-view";
+import * as AsyncData from "../async-data";
 
 type Member = MemberList["members"][number];
 
