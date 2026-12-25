@@ -90,4 +90,20 @@ bunx wrangler hyperdrive create taimei-staging \
 
 ## 8. フィーチャーフラグ
 
-Flagship の app の名前は `taimei-staging` である。最初の 1 回の手順と、flag とルールを定義に書かないことは、本番の runbook の「[フィーチャーフラグ](./production.md#フィーチャーフラグ)」にまとめてある。
+flag の操作は本番の runbook の「[フィーチャーフラグ](./production.md#フィーチャーフラグ)」と同じで、staging のアカウントの app `taimei-staging` で行う。事業所の id は本番ではなく staging の Neon の project で調べる。
+
+反映を確かめるには、Access を通った browser で次の URL を開く。利用者のログインは要らない。
+
+```text
+https://taimei-staging.taimei-staging.workers.dev/api/testing/feature-flags/<flag の key>?companyId=<事業所の id>
+```
+
+| 応答の `reason` | `value` | 状態 |
+|---|---|---|
+| `TARGETING_MATCH` | `true` | 事業所か全体に公開している |
+| `DEFAULT` | `false` | 有効だが、ルールのリストに無い事業所である |
+| `STATIC` | `false` | 有効だが、ルールが 1 つも無い |
+| `DISABLED` | `false` | 無効にしてある |
+| `ERROR` (`errorCode` は `FLAG_NOT_FOUND`) | `false` | その key の flag が無い |
+
+registry に無い flag も答えるので、手順の練習には本物と重ならない名前 (`staging_demo` など) の flag と、好きな文字列の `companyId` を使える。終わったら flag を消す。
