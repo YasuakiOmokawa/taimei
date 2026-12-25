@@ -30,6 +30,7 @@ import {
   mutationAt,
   noMutations,
   onlySubmitting,
+  teamMutationsAt,
   withMutationAt,
 } from "./mutations";
 import { DashboardRoute } from "./route";
@@ -207,13 +208,9 @@ export const DashboardApp = Html.component({
                   props: {
                     teamId,
                     myUserId: me.userId,
+                    canManage: me.canManage,
                     team: teamCacheOf(caches, teamId),
-                    mutations: {
-                      SaveMyLevels: mutationAt(mutations, {
-                        _tag: "SaveMyLevels",
-                        teamId,
-                      }),
-                    },
+                    mutations: teamMutationsAt(mutations, teamId),
                     teamsHref: DashboardRoute.Teams.href(),
                   },
                   onEmit: TeamPageEvents.match({
