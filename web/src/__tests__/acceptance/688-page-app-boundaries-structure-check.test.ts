@@ -14,7 +14,6 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { oxlintLinesOf } from "../../../../lint/__tests__/oxlint-fixture";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const SLOW_TEST_TIMEOUT = 300_000;
@@ -38,12 +37,6 @@ const COPIED_DIRS = new Set(["web", "src", "db"]);
 const SKIPPED_IN_COPY = new Set(["node_modules"]);
 const SKIPPED_IN_WEB_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 const ACCEPTANCE_DIR = "web/src/__tests__/acceptance";
-
-const TESTS_NOT_RUNNABLE_WITHOUT_ACCEPTANCE_TESTS_AND_GIT = [
-  "web/foldkit/__tests__/acceptance",
-  "web/src/__tests__/foldkit-tree-frozen.test.ts",
-  "web/src/__tests__/test-name-correspondence.test.ts",
-];
 
 const PAGES_IMPORTED_BY_FIXTURES = [
   "web/src/dashboard/pages/Teams.ts",
@@ -79,12 +72,7 @@ const repoCopy = () => {
       symlinkSync(source, target);
     }
   }
-  for (const removed of [
-    ACCEPTANCE_DIR,
-    ...TESTS_NOT_RUNNABLE_WITHOUT_ACCEPTANCE_TESTS_AND_GIT,
-  ]) {
-    rmSync(path.join(copy, removed), { recursive: true, force: true });
-  }
+  rmSync(path.join(copy, ACCEPTANCE_DIR), { recursive: true, force: true });
   writeInto(
     copy,
     `${ACCEPTANCE_DIR}/acceptance-placeholder.test.ts`,
@@ -212,21 +200,6 @@ const TEST_FIXTURES = [
   ),
 ];
 
-const TO_FROZEN_TREE_FIXTURES = [
-  fixture(
-    "web/src/dashboard/acceptance-fixture-dashboard-to-frozen-tree.ts",
-    "../../foldkit/dashboard/section-view",
-  ),
-  fixture(
-    "web/src/privacy/pages/AcceptanceFixturePrivacyPageToFrozenTree.ts",
-    "../../../foldkit/privacy/pages/Privacy",
-  ),
-  fixture(
-    "web/src/shared/acceptance-fixture-shared-to-frozen-tree.ts",
-    "../../foldkit/shared/submission",
-  ),
-];
-
 const ALLOWED_FIXTURES = [
   fixture(
     "web/src/app/acceptance-fixture-app-to-landing-page.ts",
@@ -260,7 +233,6 @@ const typecheckWithViolations = lazily(() => {
     ...TO_APP_FIXTURES,
     ...SHARED_TO_PAGE_FIXTURES,
     ...TEST_FIXTURES,
-    ...TO_FROZEN_TREE_FIXTURES,
   ]) {
     writeInto(copy, file, source);
   }
@@ -307,12 +279,6 @@ describe("#688 page と app の境界の型", () => {
 
   it.each(TEST_FIXTURES)(
     "AC-006 domain の試験が別の domain を、shared の試験が domain を import すると、bun run typecheck がその file の TS6307 を出す ($file)",
-    ({ file }) => expectTs6307For(file),
-    SLOW_TEST_TIMEOUT,
-  );
-
-  it.each(TO_FROZEN_TREE_FIXTURES)(
-    "domain と shared の file が凍結した旧い画面を import すると、bun run typecheck がその file の TS6307 を出す ($file)",
     ({ file }) => expectTs6307For(file),
     SLOW_TEST_TIMEOUT,
   );
@@ -423,22 +389,4 @@ describe("#688 web/src の構造の検査", () => {
     },
     SLOW_TEST_TIMEOUT,
   );
-});
-
-const LINT_FIXTURE = "web/foldkit/dashboard/pages/AcceptanceFixtureMutation.ts";
-const LINT_FIXTURE_SOURCE = `import * as Mutation from "../mutation";
-export const started = Mutation.RenameTeam({ teamId: "t", name: "n" });
-export const submitted = Mutation.submit(Mutation.init(), Mutation.Sent.RenameTeam({ teamId: "t", name: "n" }));
-`;
-
-describe("#688 page が更新を始める口の lint", () => {
-  it("AC-013 page が dashboard/mutation の namespace から更新の Command を作る行を oxlint が指摘し、submit で始まる関数の呼び出しは指摘しない", () => {
-    expect(
-      oxlintLinesOf(
-        LINT_FIXTURE,
-        LINT_FIXTURE_SOURCE,
-        "taimei(mutation-start-only-through-submit)",
-      ),
-    ).toEqual([2]);
-  });
 });

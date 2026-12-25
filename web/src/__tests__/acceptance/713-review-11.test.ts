@@ -56,7 +56,6 @@ const SKIPPED_IN_COPY = new Set(["node_modules"]);
 const SKIPPED_IN_DIR_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 const ACCEPTANCE_DIRS = [
   "web/src/__tests__/acceptance",
-  "web/foldkit/__tests__/acceptance",
   "src/__tests__/acceptance",
 ];
 
@@ -144,7 +143,6 @@ describe("#713 11-1 レベルの 1 件の、送る形と受ける形", () => {
 
 const WEB_SOURCES_OUTSIDE_TESTS = [
   "web/src",
-  "web/foldkit",
   ":(exclude,glob)web/**/__tests__/**",
 ];
 
@@ -244,29 +242,10 @@ describe("#713 11-3 動いている Worker を壊す migration", () => {
   );
 });
 
-const TEAM_PAGE = "web/foldkit/dashboard/pages/Team.ts";
+const TEAM_PAGE = "web/src/dashboard/pages/Team.ts";
 
 describe("#713 11-4 チームの page", () => {
   it("AC-009 web/src/dashboard/pages/Team.ts で、星取表の表 (h.table) と自分のレベルの記入欄 (checkboxView) を書かない", () => {
-    expect(gitGrepLines("h\\.table\\(|checkboxView\\(", TEAM_PAGE)).toEqual([]);
+    expect(gitGrepLines("h\\.table|checkboxView", TEAM_PAGE)).toEqual([]);
   });
-
-  it(
-    "AC-010 チームの画面で、星取表を見る・自分のレベルを記入して保存する・チームの管理の操作をする時の描画と送る要求は、変更の前と同じである",
-    () => {
-      const result = run(
-        REPO_ROOT,
-        "bunx",
-        "vitest",
-        "run",
-        "--project",
-        "web",
-        "web/foldkit/__tests__/acceptance/684-team-page.test.ts",
-        "web/foldkit/__tests__/acceptance/685-team-management.test.ts",
-      );
-
-      expect(result.status).toBe(0);
-    },
-    SLOW_TEST_TIMEOUT,
-  );
 });

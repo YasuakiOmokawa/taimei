@@ -9,13 +9,12 @@
     "infra/stage-outputs.ts",
     "infra/check-worker.ts",
     "infra/check-drift.ts",
-    "scripts/guard-stacked-merge.ts",
-    "scripts/move-foldkit-tree.ts",
-    "scripts/public-parity.ts"
+    "scripts/guard-stacked-merge.ts"
   ],
   "ignorePatterns": ["repos/**"],
-  "duplicates": { "ignore": ["web/foldkit/**"] },
   "ignoreDependencies": [
+    "@foldkit/ui",
+    "@foldkit/oxlint-plugin",
     "pg",
     "@effect/tsgo",
     "@taimei-code/auth-client-non-production",
@@ -30,22 +29,6 @@
     {
       "file": "oxlint.config.mts",
       "exports": ["default"]
-    },
-    {
-      "file": "web/foldkit/app/*/main.ts",
-      "exports": ["Model", "Message", "init", "update", "view"]
-    },
-    {
-      "file": "web/foldkit/*/pages/*.ts",
-      "exports": ["Model", "Message", "OutMessage", "init", "update", "view"]
-    },
-    {
-      "file": "web/foldkit/dashboard/mutation.ts",
-      "exports": ["Message"]
-    },
-    {
-      "file": "web/foldkit/dashboard/my-levels-form.ts",
-      "exports": ["Model", "OutMessage", "init", "update"]
     }
   ],
   "boundaries": {
@@ -65,15 +48,15 @@
       },
       {
         "name": "spa-page",
-        "patterns": ["web/{src,foldkit}/*/pages/**"]
+        "patterns": ["web/src/*/pages/**"]
       },
       {
         "name": "spa-application",
-        "patterns": ["web/{src,foldkit}/app/**"]
+        "patterns": ["web/src/app/**"]
       },
       {
         "name": "spa",
-        "patterns": ["web/{src,foldkit}/**"]
+        "patterns": ["web/src/**"]
       },
       {
         "name": "non-production",

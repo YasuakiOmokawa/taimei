@@ -3,12 +3,6 @@
   "compilerOptions": {
     "types": ["vite/client", "node"]
   },
-  "include": [
-    "src",
-    "foldkit",
-    "prerender.ts",
-    "vite.config.ts",
-    "tailwind.config.ts"
-  ],
+  "include": ["src", "prerender.ts", "vite.config.ts", "tailwind.config.ts"],
   "exclude": ["dist"]
 }

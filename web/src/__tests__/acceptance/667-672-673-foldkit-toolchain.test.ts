@@ -192,9 +192,9 @@ describe("#672 vite の版", () => {
   });
 });
 
-const FORM_ELEMENTS_VIEW = `import { html } from "foldkit/html";
+const FORM_ELEMENTS_VIEW = `import type { Html } from "effect/ui/html";
 
-const h = html<never>();
+declare const h: Html.H<never>;
 
 export const view = () =>
   h.form(
@@ -212,9 +212,9 @@ const FORM_ELEMENTS_AND_STORAGE_VIEW = `${FORM_ELEMENTS_VIEW}
 export const remembered = () => localStorage.getItem("probe");
 `;
 
-const SVG_VIEW = `import { html } from "foldkit/html";
+const SVG_VIEW = `import type { Html } from "effect/ui/html";
 
-const h = html<never>();
+declare const h: Html.H<never>;
 
 export const view = () =>
   h.span(
@@ -254,28 +254,15 @@ export const update = (model: number) => {
 };
 `;
 
-const MODULE_LEVEL_STATE = `import { html } from "foldkit/html";
-
-const h = html<never>();
-
-let renderCount = 0;
-
-export const view = () => {
-  renderCount += 1;
-  return h.p([], [String(renderCount)]);
-};
-`;
-
 const UNFORMATTED = "export const   spaced=1\n";
 
-const FORM_IN_PAGE = "web/foldkit/dashboard/pages/FormProbe.ts";
-const FORM_IN_SHARED_UI = "web/foldkit/shared/ui/form-probe-view.ts";
-const SVG_IN_PAGE = "web/foldkit/dashboard/pages/SvgProbe.ts";
+const FORM_IN_PAGE = "web/src/dashboard/pages/FormProbe.ts";
+const FORM_IN_SHARED_UI = "web/src/shared/ui/form-probe-view.ts";
+const SVG_IN_PAGE = "web/src/dashboard/pages/SvgProbe.ts";
 const STORAGE_IN_NEW_FILE = "web/src/dashboard/storage-probe.ts";
 const PERSISTENCE_IN_NEW_FILE = "web/src/dashboard/persistence-probe.ts";
 const REPOS_IN_PAGE = "web/src/dashboard/pages/ReposProbe.ts";
 const EFFECT_RUN_IN_PAGE = "web/src/dashboard/pages/EffectRunProbe.ts";
-const STATE_IN_PAGE = "web/foldkit/dashboard/pages/StateProbe.ts";
 const UNFORMATTED_NEW_FILE = "web/src/dashboard/pages/UnformattedProbe.ts";
 
 describe("#673 新しい web の file の違反を、bun run lint が流す oxlint が指摘する", () => {
@@ -290,7 +277,6 @@ describe("#673 新しい web の file の違反を、bun run lint が流す oxli
       [PERSISTENCE_IN_NEW_FILE]: PERSISTENCE_IMPORTS,
       [REPOS_IN_PAGE]: REPOS_IMPORT,
       [EFFECT_RUN_IN_PAGE]: EFFECT_RUN_IN_UPDATE,
-      [STATE_IN_PAGE]: MODULE_LEVEL_STATE,
       [UNFORMATTED_NEW_FILE]: UNFORMATTED,
     });
   });
@@ -321,15 +307,6 @@ describe("#673 新しい web の file の違反を、bun run lint が流す oxli
 
   it("AC-018 update の中の Effect.runPromise の行が指摘される", () => {
     expect(result.oxlintLinesOf(EFFECT_RUN_IN_PAGE)).toEqual([4]);
-  });
-
-  it("AC-019 foldkit を import する file の module の直下の let は、Foldkit の plugin の rule で指摘される", () => {
-    expect({
-      lines: result.oxlintLinesOf(STATE_IN_PAGE),
-      fromFoldkitPlugin: result
-        .oxlintCodesOf(STATE_IN_PAGE)
-        .some((code) => code.startsWith("foldkit(")),
-    }).toEqual({ lines: [5], fromFoldkitPlugin: true });
   });
 
   it("AC-022 新しい file の整形されていない code は、Biome が format で指摘する", () => {

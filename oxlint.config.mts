@@ -1,7 +1,4 @@
 import path from "node:path";
-import recommended from "@foldkit/oxlint-plugin/recommended.json" with {
-  type: "json",
-};
 import { defineConfig, type OxlintOverride } from "oxlint";
 
 export type RestrictedImport = {
@@ -94,10 +91,7 @@ const APPLICATION_ENTRIES = "web/src/app/*/entry.ts";
 
 const STARTED_IN_ROOT = "web/src/app/started-in-root.ts";
 
-const NEW_TREE_TESTS = "web/src/**/__tests__/**";
-
-const OLD_AND_NEW_PRERENDER_TEST =
-  "web/src/__tests__/old-and-new-prerender.test.ts";
+const WEB_SRC_TESTS = "web/src/**/__tests__/**";
 
 const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   {
@@ -144,28 +138,12 @@ const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
 ];
 
-const WEB_FOLDKIT_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
-  ...WEB_RESTRICTED_IMPORTS,
-  {
-    group: ["effect/ui", "effect/ui/**"],
-    message:
-      "web/foldkit/ は凍結した旧い画面なので effect/ui を使わない。effect/ui の画面は web/src/ に書く (#756)",
-    allowedIn: [],
-  },
-];
-
 export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   ...WEB_RESTRICTED_IMPORTS,
   {
     group: ["foldkit", "foldkit/**", "@foldkit/**"],
-    message:
-      "web/src/ は Foldkit を使わない。Foldkit で書いた画面は web/foldkit/ に凍結してある (#756)",
-    allowedIn: [OLD_AND_NEW_PRERENDER_TEST],
-  },
-  {
-    group: ["../**/foldkit/**", "./foldkit/**", "**/web/foldkit/**"],
-    message: "web/foldkit/ は凍結した旧い画面で、どの画面も使わない (#756)",
-    allowedIn: [OLD_AND_NEW_PRERENDER_TEST],
+    message: "web の画面は Foldkit を使わない。effect/ui で書く (#756)",
+    allowedIn: [],
   },
   {
     group: ["effect/ui/**/[A-Z]*"],
@@ -177,13 +155,13 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     group: ["**/__tests__/**"],
     message:
       "試験の helper (__tests__ の下) を import できるのは試験 (web/src/**/__tests__/**) だけ",
-    allowedIn: [NEW_TREE_TESTS],
+    allowedIn: [WEB_SRC_TESTS],
   },
   {
     group: ["effect/ui/testing", "effect/ui/html/testing"],
     message:
       "effect/ui/testing と effect/ui/html/testing を使えるのは試験 (web/src/**/__tests__/**) だけ",
-    allowedIn: [NEW_TREE_TESTS],
+    allowedIn: [WEB_SRC_TESTS],
   },
   {
     group: ["effect/ui/html"],
@@ -326,48 +304,11 @@ const SOURCE_DIRECTORIES_OUTSIDE_WEB = [
   "lint/**",
 ];
 
-const rootedInOldTree = (glob: string) => `web/foldkit/${glob}`;
-
-const inBothTrees = (glob: string) => [
-  `web/src/${glob}`,
-  rootedInOldTree(glob),
-];
-
-const NEW_TREE = ["web/src/**", PRERENDER];
-
-type Severity = "error" | "warn" | "off";
-
-const severityOf = (level: string): Severity => {
-  if (level === "error" || level === "warn" || level === "off") {
-    return level;
-  }
-  throw new Error(`unknown severity in recommended.json: ${level}`);
-};
-
-const severitiesOf = (
-  rules: Readonly<Record<string, string>>,
-): Record<string, Severity> =>
-  Object.fromEntries(
-    Object.entries(rules).map(([rule, level]) => [rule, severityOf(level)]),
-  );
-
-const foldkitOverrides = (): readonly OxlintOverride[] => [
-  { files: [rootedInOldTree("**")], rules: severitiesOf(recommended.rules) },
-  ...recommended.overrides.map((override) => ({
-    files: override.files.map(rootedInOldTree),
-    ...("excludeFiles" in override
-      ? { excludeFiles: override.excludeFiles.map(rootedInOldTree) }
-      : {}),
-    rules: severitiesOf(override.rules),
-  })),
-];
+const WEB_SRC_AND_PRERENDER = ["web/src/**", PRERENDER];
 
 export default defineConfig({
   plugins: ["typescript", "unicorn", "oxc", "import"],
-  jsPlugins: [
-    { name: "taimei", specifier: "./lint/oxlint-plugin.mts" },
-    { name: "foldkit", specifier: "@foldkit/oxlint-plugin" },
-  ],
+  jsPlugins: [{ name: "taimei", specifier: "./lint/oxlint-plugin.mts" }],
   categories: { correctness: "error" },
   ignorePatterns: ["repos/**", ".claude/**"],
   rules: {
@@ -396,7 +337,6 @@ export default defineConfig({
     ),
   },
   overrides: [
-    ...foldkitOverrides(),
     {
       ...NON_WEB,
       rules: {
@@ -420,15 +360,7 @@ export default defineConfig({
       },
     },
     {
-      files: [rootedInOldTree("**")],
-      rules: {
-        "no-restricted-imports": noRestrictedImportsOf(
-          WEB_FOLDKIT_RESTRICTED_IMPORTS,
-        ),
-      },
-    },
-    {
-      files: NEW_TREE,
+      files: WEB_SRC_AND_PRERENDER,
       rules: {
         "no-restricted-imports": noRestrictedImportsOf(
           WEB_SRC_RESTRICTED_IMPORTS,
@@ -442,7 +374,7 @@ export default defineConfig({
     ...restrictedImportOverridesOf(WEB_SRC_RESTRICTED_IMPORTS),
     {
       files: ["web/**"],
-      excludeFiles: inBothTrees("**/__tests__/**"),
+      excludeFiles: [WEB_SRC_TESTS],
       rules: {
         "taimei/no-effect-run-in-web": "error",
         "taimei/no-browser-global-outside-command": "error",
@@ -474,22 +406,12 @@ export default defineConfig({
       },
     },
     {
-      files: [rootedInOldTree("**")],
-      excludeFiles: [rootedInOldTree("**/__tests__/**")],
-      rules: {
-        "taimei/no-direct-application-start": "error",
-        "taimei/no-foldkit-navigation-load": "error",
-        "taimei/mutation-start-only-through-submit": "error",
-        "taimei/spa-http-client-only-in-foldkit-files": "error",
-      },
-    },
-    {
-      files: NEW_TREE,
-      excludeFiles: [NEW_TREE_TESTS, APPLICATION_ENTRIES],
+      files: WEB_SRC_AND_PRERENDER,
+      excludeFiles: [WEB_SRC_TESTS, APPLICATION_ENTRIES],
       rules: { "taimei/spa-http-client-only-in-command-files": "error" },
     },
     {
-      files: [NEW_TREE_TESTS],
+      files: [WEB_SRC_TESTS],
       excludeFiles: ["web/src/shared/__tests__/effect-ui-runners.ts"],
       rules: { "taimei/effect-ui-test-runs-through-runners": "error" },
     },
@@ -549,31 +471,19 @@ export default defineConfig({
       },
     },
     {
-      files: inBothTrees("shared/ui/**"),
+      files: ["web/src/shared/ui/**"],
       rules: { "taimei/no-raw-form-element": "off" },
     },
     {
-      files: [rootedInOldTree("app/start-application.ts")],
-      rules: { "taimei/no-direct-application-start": "off" },
-    },
-    {
-      files: [rootedInOldTree("prerender.ts"), PRERENDER, STARTED_IN_ROOT],
+      files: [PRERENDER, STARTED_IN_ROOT],
       rules: { "taimei/no-effect-run-in-web": "off" },
     },
     {
-      files: ["web/src/main.ts"],
+      files: ["web/src/main.ts", STARTED_IN_ROOT],
       rules: { "taimei/no-browser-global-outside-command": "off" },
     },
     {
-      files: [rootedInOldTree("app/*/entry.ts"), STARTED_IN_ROOT],
-      rules: { "taimei/no-browser-global-outside-command": "off" },
-    },
-    {
-      files: [rootedInOldTree("app/*/entry.ts")],
-      rules: { "taimei/spa-http-client-only-in-foldkit-files": "off" },
-    },
-    {
-      files: inBothTrees("app/**"),
+      files: ["web/src/app/**"],
       rules: { "taimei/leave-spa-import-only-in-app": "off" },
     },
     {
@@ -588,15 +498,11 @@ export default defineConfig({
       rules: { "taimei/cause-lookup-only-in-failure-message": "off" },
     },
     {
-      files: inBothTrees("dashboard/mutation.ts"),
+      files: ["web/src/dashboard/mutation.ts"],
       rules: { "taimei/mutation-endpoint-only-in-mutation-module": "off" },
     },
     {
-      files: [rootedInOldTree("dashboard/mutation.ts")],
-      rules: { "taimei/mutation-start-only-through-submit": "off" },
-    },
-    {
-      files: inBothTrees("shared/ui/icon-view.ts"),
+      files: ["web/src/shared/ui/icon-view.ts"],
       rules: { "taimei/no-raw-svg-element": "off" },
     },
   ],
