@@ -6,8 +6,10 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const VITEST_LIST_TIMEOUT = 120_000;
 const FILE_WITH_EACH = "web/src/app/__tests__/application-for-path.test.ts";
 
+type NewFile = `web/src/${string}`;
+
 type Counterpart = {
-  readonly newFile: `web/src/${string}`;
+  readonly newFile: NewFile | readonly NewFile[];
   readonly reasonByOmittedName: Readonly<Record<string, string>>;
 };
 
@@ -22,6 +24,8 @@ const DASHBOARD_LINK_HANDLED_BY_BROWSER_ROUTER =
 
 const MUTATION_STATE_IS_IN_APPLICATION =
   "更新の状態は application が持つ。状態の遷移は mutation.story.test.ts、画面に出る結果は 683-dashboard-frame-teams-page.test.ts が見る。作成が成功すると作ったチームの画面へ移って page が作り直されるので、page は成功で名前を空にする処理を持たない";
+
+const MOVED_WITH_TEAM_MANAGEMENT = "チームの管理と一緒に移す (#786)";
 
 const YEAR_IS_REQUIRED_PROP =
   "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
@@ -172,6 +176,88 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
         "同じ file の「link に hover すると、そのチームの id を application に渡す」が見る",
     },
   },
+  "web/foldkit/__tests__/acceptance/684-team-page.test.ts": {
+    newFile: "web/src/__tests__/acceptance/684-team-page.test.ts",
+    reasonByOmittedName: {
+      "試験 > AC-028 web/src/dashboard の下に、星取表を描く Scene の試験と、保存を扱う Story の試験が在る":
+        "Foldkit の試験の書き方だけを見る",
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Team.scene.test.ts": {
+    newFile: "web/src/dashboard/__tests__/Team.scene.test.ts",
+    reasonByOmittedName: {
+      "自分のレベルの form > 記入して保存すると、応答を待つ間は自分の行に送った値を描いて button を無効にし、成功すると application に渡す":
+        "更新の状態は application が持ち、成功を受け取るのも application で、page は渡さない。状態の遷移は mutation.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
+      "チームの管理 > 管理者でなければ、スキルと割り当てたメンバーの一覧だけを描き、管理の部品を描かない":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 管理者には、削除と外すの button、スキルを足す form、先頭の候補を選んだ割り当ての select、チーム名の form を描く":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > スキルを足すと、応答を待つ間は「スキルを足す」を無効にし、他の更新と保存は有効のまま":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > チームの取り直しの間は管理の button を無効にし、form を送っても更新を出さず、保存は有効のまま":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 割り当ての下書きが候補に無ければ、先頭の候補を出して送る":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 名前の下書きは、書いた時のチームの名前が今の名前と違えば使わない":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 「チームを削除」は確認の文言を持つ削除を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+    },
+  },
+  "web/foldkit/dashboard/__tests__/Team.story.test.ts": {
+    newFile: "web/src/dashboard/__tests__/Team.scene.test.ts",
+    reasonByOmittedName: {
+      "チームの page と自分のレベルの記入 > 下書きの無い、未送信の状態で始まる":
+        "page の Model の形で、更新の状態は application が持つ。始めに画面へ出る値は Team.scene.test.ts の「記入済みのスキルは保存したレベルを選び、未記入のスキルは「—: 未記入」を選ぶ」と my-levels-form.story.test.ts の「下書きの無い、未送信の状態で始まる」が見る",
+      "チームの page と自分のレベルの記入 > 記入の送信を記入の module に渡し、保存の間は送信中で、成功すると変えた自分のレベルを application に渡す":
+        "記入の module への配線は無くなり、更新の状態は application が持つ。page が送信を出すことは my-levels-form.story.test.ts、画面に出る結果は 684-team-page.test.ts の AC-011・012・013 が見る",
+      "チームの管理 > 名前を書くと、書いた時のチームの名前と組で下書きに入れる":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 名前の変更 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > スキルの追加 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 割り当て を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > スキルの削除 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 外すこと を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > チームの削除 を始めると、その更新だけが送信中になり、送信した時の下書きで更新の Command を出す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 送信中にもう一度始めても、更新は 1 回だけ走る":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > チームの取り直しの間の送信は、何も変えず、更新も出さない":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > スキルの追加が成功すると、スキル名の下書きを空にし、変えたチームを application に渡す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > スキルの追加が失敗すると、スキル名の下書きを残す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 確認を取り消すと、送信の前の失敗の文言に戻し、application には何も渡さない":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "チームの管理 > 管理の更新の送信中は保存中ではなく、保存の値で星取表を描く判定は保存だけを見る":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "割り当ての下書き > 候補に在る下書きを送り、成功すると下書きを消す":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "割り当ての下書き > 候補に無い下書きは使わず、先頭の候補を送る":
+        MOVED_WITH_TEAM_MANAGEMENT,
+      "名前の下書き > 送信した時に、書いた時のチームの名前が今の名前と同じ下書きを送る":
+        MOVED_WITH_TEAM_MANAGEMENT,
+    },
+  },
+  "web/foldkit/dashboard/__tests__/my-levels-form.story.test.ts": {
+    newFile: "web/src/dashboard/__tests__/my-levels-form.story.test.ts",
+    reasonByOmittedName: {
+      "自分のレベルの保存 > 送信中にもう一度送信しても、保存は 1 回だけ走り、保存中の値も替えない":
+        "送信中の 2 回目を捨てるのは application。画面に出る結果は 684-team-page.test.ts の AC-017・022 と「保存の応答を待つ間に選び直して送信しても、自分の行は先に送った値のままである」が見る",
+      "自分のレベルの保存 > 成功すると未送信に戻り、下書きを残し、変えた自分のレベルを application に渡す":
+        "成功を受け取るのは application で、page は渡さない。画面に出る結果は 684-team-page.test.ts の AC-013・021 と、同じ file の「保存が成功した後に自分のレベルが別の値へ変わっても、選んだ値を出したままにする」が見る",
+      "自分のレベルの保存 > 保存が 401 を受けると、送信中のまま application に渡す":
+        "保存の結果を受け取るのは application。遷移は mutation.story.test.ts、ログインの画面へ移り button が無効のままであることは 684-team-page.test.ts の AC-025 が見る",
+      "自分のレベルの保存 > 保存が session の変化 を受けると、送信中のまま application に渡す":
+        "保存の結果を受け取るのは application。document を読み直し button が無効のままであることは 684-team-page.test.ts の AC-026 が見る",
+    },
+  },
   "web/foldkit/dashboard/__tests__/mutation.story.test.ts": {
     newFile: "web/src/dashboard/__tests__/mutation.story.test.ts",
     reasonByOmittedName: {},
@@ -239,7 +325,7 @@ const listTests = (): readonly ListedTest[] => {
       "list",
       FILE_WITH_EACH,
       ...Object.entries(COUNTERPART_BY_OLD_FILE).flatMap(
-        ([oldFile, { newFile }]) => [oldFile, newFile],
+        ([oldFile, { newFile }]) => [oldFile, ...[newFile].flat()],
       ),
       "--project",
       "web",
@@ -300,7 +386,7 @@ describe("旧い画面の試験と、新しい画面の試験の、名前の対�
               hasNoTests: oldNames.length === 0,
               ...mismatches(
                 oldNames,
-                namesOf(newFile),
+                [newFile].flat().flatMap(namesOf),
                 Object.keys(reasonByOmittedName),
               ),
             };

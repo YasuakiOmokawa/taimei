@@ -15,7 +15,7 @@ export const symbolOrBlank = (symbol: string) => symbol || "空欄";
 export const levelFromSelectValue = (value: string): Level | undefined =>
   Level.literals.find((level) => String(level) === value);
 
-const UNRECORDED_BUT_WANTS_TO_LEARN = 0;
+export const LEVEL_SENT_WHEN_UNCHOSEN = 0;
 
 export const levelEntriesOf = (
   cells: readonly Cell[],
@@ -26,7 +26,7 @@ export const levelEntriesOf = (
     const wantsToLearn = wantsToLearnOf(cell);
     const level =
       levelFromSelectValue(selectValueOf(cell)) ??
-      (wantsToLearn ? UNRECORDED_BUT_WANTS_TO_LEARN : undefined);
+      (wantsToLearn ? LEVEL_SENT_WHEN_UNCHOSEN : undefined);
     return level === undefined
       ? []
       : [{ skillId: cell.skill.id, level, wantsToLearn }];

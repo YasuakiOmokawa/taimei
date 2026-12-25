@@ -44,6 +44,8 @@ afterEach(() => {
 });
 
 const link = (name: string) => HtmlLocator.role("link", { name });
+const navLink = (name: string) =>
+  Locator.inside(Locator.tag("nav"), link(name));
 const links = HtmlLocator.role("link");
 const headings = HtmlLocator.role("heading");
 const teamsHeading = HtmlLocator.role("heading", { name: "チーム" });
@@ -130,11 +132,11 @@ describe("dashboard の枠", () => {
 
       await withDashboardAt(route, ({ play }) =>
         Effect.gen(function* () {
-          yield* play.expect(link(current)).toHaveAttributes({
+          yield* play.expect(navLink(current)).toHaveAttributes({
             class: "hover:text-foreground text-foreground",
             "aria-current": "page",
           });
-          yield* play.expect(link(other)).toHaveAttributes({
+          yield* play.expect(navLink(other)).toHaveAttributes({
             class: "hover:text-foreground text-muted-foreground",
             "aria-current": false,
           });

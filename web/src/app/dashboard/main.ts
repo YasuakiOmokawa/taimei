@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import * as AsyncData from "../../dashboard/async-data";
 import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
 import * as Mutation from "../../dashboard/mutation";
+import { TeamPage, TeamPageEvents } from "../../dashboard/pages/Team";
 import { TeamsPage, TeamsPageEvents } from "../../dashboard/pages/Teams";
 import { crashView } from "../../shared/crash-view";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
@@ -20,6 +21,7 @@ import {
   prefetchRoute,
   reflectChange,
   settleLoad,
+  teamCacheOf,
 } from "./caches";
 import { frameView, loadFailureView } from "./frame-view";
 import { Load, LoadOutcome } from "./load";
@@ -199,7 +201,27 @@ export const DashboardApp = Html.component({
                   }),
                   fallback: (failure) => crashView(failure, h),
                 }),
-              Team: () => h.p.children("移行中"),
+              Team: ({ params: { teamId } }) =>
+                TeamPage(h, {
+                  key: teamId,
+                  props: {
+                    teamId,
+                    myUserId: me.userId,
+                    team: teamCacheOf(caches, teamId),
+                    mutations: {
+                      SaveMyLevels: mutationAt(mutations, {
+                        _tag: "SaveMyLevels",
+                        teamId,
+                      }),
+                    },
+                    teamsHref: DashboardRoute.Teams.href(),
+                  },
+                  onEmit: TeamPageEvents.match({
+                    Submitted: ({ sent }) =>
+                      DashboardMessage.SubmittedMutation({ sent }),
+                  }),
+                  fallback: (failure) => crashView(failure, h),
+                }),
               Members: () => h.p.children("移行中"),
               NotFound: () => h.p.children("Not Found"),
             }),
