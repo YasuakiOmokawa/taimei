@@ -74,6 +74,15 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
       "読んだ年を Model に入れる": YEAR_IS_REQUIRED_PROP,
     },
   },
+  "web/foldkit/__tests__/acceptance/682-dashboard-ui-parts.test.ts": {
+    newFile: "web/src/__tests__/acceptance/682-dashboard-ui-parts.test.ts",
+    reasonByOmittedName: {
+      "#682 form の要素を直に書く場所 > AC-015 page と application の code、shared の直下の code に、form の要素を直に書いた行が無い":
+        "lint が止める (taimei/no-raw-form-element)",
+      "#682 dashboard が使う UI 部品: button > AC-010 button の部品は、送信中の button と止められた button に aria-disabled を付け、click の handler を持たせない":
+        "effect/ui の Button は、無効な button に既定の動作を止める handler を付ける。押しても Message が届かないことを、新しい file の AC-010 が見る",
+    },
+  },
   "web/foldkit/__tests__/acceptance/679-landing-page.test.ts": {
     newFile: "web/src/__tests__/acceptance/679-landing-page.test.ts",
     reasonByOmittedName: {

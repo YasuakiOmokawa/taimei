@@ -1,7 +1,7 @@
 import { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import type { IconNode } from "lucide";
+import { ExternalLink, type IconNode } from "lucide";
 import { Submission } from "../submission";
 import { buttonVariants, cn } from "./class-names";
 import { iconView } from "./icon-view";
@@ -35,6 +35,10 @@ const SUBMITTING_BUTTON_CLASS: Record<SubmittingButtonLook, string> = {
     DISABLED_CLASS,
   ),
 };
+
+const NEW_TAB_LINK_CLASS = cn(
+  buttonVariants({ variant: "outline", size: "sm" }),
+);
 
 type IconButtonConfig<M> = Readonly<{
   look: IconButtonLook;
@@ -114,3 +118,22 @@ export const externalLinkView = <M>(
     ],
   );
 };
+
+export const newTabButtonLinkView = <M>(
+  h: Html.H<M>,
+  config: Readonly<{ label: string; href: string }>,
+): View.Element<M> =>
+  View.build(
+    h.a
+      .attrs({
+        href: config.href,
+        target: "_blank",
+        rel: "noopener noreferrer",
+      })
+      .class(NEW_TAB_LINK_CLASS),
+    [
+      config.label,
+      iconView(h, ExternalLink),
+      h.span.class("sr-only").children("(新しいタブで開きます)"),
+    ],
+  );
