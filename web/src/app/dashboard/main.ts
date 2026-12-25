@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import * as AsyncData from "../../dashboard/async-data";
 import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
 import * as Mutation from "../../dashboard/mutation";
+import { membersView } from "../../dashboard/pages/Members";
 import { TeamPage, TeamPageEvents } from "../../dashboard/pages/Team";
 import { TeamsPage, TeamsPageEvents } from "../../dashboard/pages/Teams";
 import { crashView } from "../../shared/crash-view";
@@ -219,7 +220,7 @@ export const DashboardApp = Html.component({
                   }),
                   fallback: (failure) => crashView(failure, h),
                 }),
-              Members: () => h.p.children("移行中"),
+              Members: () => membersView(h, caches.members.data),
               NotFound: () => h.p.children("Not Found"),
             }),
           ),
