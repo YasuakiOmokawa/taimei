@@ -1,5 +1,4 @@
 import { HashMap, Option } from "effect";
-import { AsyncData } from "foldkit";
 import {
   all,
   Command,
@@ -22,6 +21,7 @@ import {
 } from "foldkit/scene";
 import { describe, it } from "vitest";
 import { SkillId, TeamId } from "../../../../db/ids";
+import * as AsyncData from "../async-data";
 import { ChangedByMutation } from "../changed-by-mutation";
 import * as Mutation from "../mutation";
 import * as MyLevelsForm from "../my-levels-form";

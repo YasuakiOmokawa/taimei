@@ -1,6 +1,6 @@
 import { Option, Result } from "effect";
-import { AsyncData } from "foldkit";
 import { describe, expect, it } from "vitest";
+import * as AsyncData from "../async-data";
 import {
   type CacheSlot,
   empty,
@@ -11,7 +11,7 @@ import {
   rewrite,
   settle,
   type Transition,
-} from "../dashboard/cache-slot";
+} from "../cache-slot";
 
 const SHOWN_VALUE = "前の値";
 

@@ -1,11 +1,11 @@
 import { type Effect, HashMap, ManagedRuntime, Option, Result } from "effect";
-import { AsyncData } from "foldkit";
 import { UrlRequest } from "foldkit/navigation";
 import { Command, given, message, model, story } from "foldkit/story";
 import { fromString } from "foldkit/url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SkillId, TeamId } from "../../../../db/ids";
 import { SESSION_HEADER } from "../../../../src/spa-contract";
+import * as AsyncData from "../../dashboard/async-data";
 import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
 import * as Mutation from "../../dashboard/mutation";
 import * as Team from "../../dashboard/pages/Team";

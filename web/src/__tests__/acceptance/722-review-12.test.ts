@@ -16,7 +16,6 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Effect, HashMap, Option, Result } from "effect";
-import { AsyncData } from "foldkit";
 import {
   all,
   Command,
@@ -34,6 +33,7 @@ import {
 import { fromString } from "foldkit/url";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { SkillId, TeamId } from "../../../../db/ids";
+import * as AsyncData from "../../dashboard/async-data";
 import type { SpaHttpClient } from "../../shared/spa-http-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");

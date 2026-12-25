@@ -1,5 +1,5 @@
 import { Match, Option, Result, Schema } from "effect";
-import { AsyncData } from "foldkit";
+import * as AsyncData from "./async-data";
 
 type Slot<Tag extends string, Data> = Readonly<{
   _tag: Tag;
@@ -28,6 +28,8 @@ export type CacheSlot<Value> =
 export const schemaOf = <Value, Encoded>(
   value: Schema.Codec<Value, Encoded>,
 ) => {
+  const idle = Schema.TaggedStruct("Idle", {});
+  const loading = Schema.TaggedStruct("Loading", {});
   const success = Schema.TaggedStruct("Success", { data: value });
   const refreshing = Schema.TaggedStruct("Refreshing", { data: value });
   const stale = Schema.TaggedStruct("Stale", {
@@ -40,18 +42,15 @@ export const schemaOf = <Value, Encoded>(
     data: Data,
   ) => Schema.TaggedStruct(tag, { request: Schema.Int, data });
   return Schema.Union([
-    slot("Empty", AsyncData.Idle),
-    slot("Loading", AsyncData.Loading),
-    slot("Prefetching", AsyncData.Loading),
+    slot("Empty", idle),
+    slot("Loading", loading),
+    slot("Prefetching", loading),
     slot("Prefetched", success),
     slot("Shown", success),
     slot("Refreshing", refreshing),
     slot("RefreshFailed", stale),
     slot("Failed", failure),
-    slot(
-      "Outdated",
-      Schema.Union([AsyncData.Loading, refreshing, stale, success]),
-    ),
+    slot("Outdated", Schema.Union([loading, refreshing, stale, success])),
   ]);
 };
 

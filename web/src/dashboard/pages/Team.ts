@@ -1,5 +1,5 @@
 import { Array, identity, Option, Record, Schema, Struct } from "effect";
-import { AsyncData, Submodel, Update } from "foldkit";
+import { Submodel, Update } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { defineMessageUnion } from "foldkit/message";
 import { modifyFields } from "foldkit/struct";
@@ -15,6 +15,7 @@ import {
 import { iconView } from "../../shared/ui/icon-view";
 import { inputView } from "../../shared/ui/input-view";
 import { selectView } from "../../shared/ui/select-view";
+import * as AsyncData from "../async-data";
 import * as Mutation from "../mutation";
 import * as MyLevelsForm from "../my-levels-form";
 import { sectionView } from "../section-view";
