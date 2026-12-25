@@ -23,6 +23,16 @@ type OxlintReport = {
 
 type Diagnostic = { readonly line: number; readonly message: string };
 
+export const writeFixtures = (
+  fixtureDir: string,
+  fixtures: Readonly<Record<string, string>>,
+) => {
+  for (const [file, source] of Object.entries(fixtures)) {
+    mkdirSync(path.dirname(path.join(fixtureDir, file)), { recursive: true });
+    writeFileSync(path.join(fixtureDir, file), source);
+  }
+};
+
 export const oxlintDiagnosticsByFile = (
   fixtures: Readonly<Record<string, string>>,
   codePrefix = "",
@@ -37,10 +47,7 @@ export const oxlintDiagnosticsByFile = (
     ]) {
       symlinkSync(path.join(REPO_ROOT, entry), path.join(fixtureDir, entry));
     }
-    for (const [file, source] of Object.entries(fixtures)) {
-      mkdirSync(path.dirname(path.join(fixtureDir, file)), { recursive: true });
-      writeFileSync(path.join(fixtureDir, file), source);
-    }
+    writeFixtures(fixtureDir, fixtures);
     const run = spawnSync(
       path.join(REPO_ROOT, "node_modules/.bin/oxlint"),
       ["--disable-nested-config", "--format", "json", ...Object.keys(fixtures)],
