@@ -164,9 +164,8 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
   {
     group: ["../**/foldkit/**", "./foldkit/**", "**/web/foldkit/**"],
-    message:
-      "web/foldkit/ は凍結した旧い画面。使えるのは、画面を選んで起動する入口 (web/src/main.ts) だけ (#756)",
-    allowedIn: ["web/src/main.ts", OLD_AND_NEW_PRERENDER_TEST],
+    message: "web/foldkit/ は凍結した旧い画面で、どの画面も使わない (#756)",
+    allowedIn: [OLD_AND_NEW_PRERENDER_TEST],
   },
   {
     group: ["effect/ui/**/[A-Z]*"],

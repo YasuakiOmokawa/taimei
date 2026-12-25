@@ -27,12 +27,3 @@ export const takingEarlyFetches =
   (fetch: Fetch): Fetch =>
   (input, init) =>
     takeEarlyFetch(input, init) ?? fetch(input, init);
-
-export const earlyFetchOf = (pathAndQuery: string) => {
-  globalThis.taimeiEarlyFetches ??= new Map();
-  const earlyFetches = globalThis.taimeiEarlyFetches;
-  const early =
-    earlyFetches.get(pathAndQuery) ?? globalThis.fetch(pathAndQuery);
-  earlyFetches.set(pathAndQuery, early);
-  return early;
-};

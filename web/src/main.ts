@@ -5,7 +5,6 @@ import {
   type Application,
   applicationForPath,
 } from "./app/application-for-path";
-import { type Start, startFlagged } from "./app/application-start";
 import { CRASH_MESSAGE, CRASH_STYLE } from "./shared/crash-message";
 
 const APPLICATIONS = {
@@ -14,16 +13,10 @@ const APPLICATIONS = {
       ({ startedUntilFailure }) => startedUntilFailure,
     ),
   dashboard: () =>
-    startFlagged({
-      flag: "effect_ui_dashboard",
-      preloadShared: () => import("./shared/spa-http-client"),
-      released: () =>
-        import("./app/dashboard/entry").then(
-          ({ startedUntilFailure }) => startedUntilFailure,
-        ),
-      unreleased: () => import("../foldkit/app/dashboard/entry"),
-    }),
-} satisfies Record<Application, Start>;
+    import("./app/dashboard/entry").then(
+      ({ startedUntilFailure }) => startedUntilFailure,
+    ),
+} satisfies Record<Application, () => Promise<unknown>>;
 
 const showCrashInEmptyRoot = () => {
   const root = document.getElementById("root");

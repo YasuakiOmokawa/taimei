@@ -1,5 +1,4 @@
 import { defineConfig, devices } from "@playwright/test";
-import { RELEASING_EFFECT_UI_DASHBOARD } from "./tests/utils/tags";
 
 const CHROMIUM_REACHING_ONLY_APP = {
   ...devices["Desktop Chrome"],
@@ -24,15 +23,5 @@ export default defineConfig({
     baseURL: process.env.APP_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL,
     trace: "on-first-retry",
   },
-  projects: [
-    { name: "chromium", use: CHROMIUM_REACHING_ONLY_APP },
-    {
-      name: "chromium-effect-ui",
-      use: {
-        ...CHROMIUM_REACHING_ONLY_APP,
-        extraHTTPHeaders: RELEASING_EFFECT_UI_DASHBOARD,
-      },
-      testIgnore: ["public.spec.ts", "dashboard-parity.spec.ts"],
-    },
-  ],
+  projects: [{ name: "chromium", use: CHROMIUM_REACHING_ONLY_APP }],
 });

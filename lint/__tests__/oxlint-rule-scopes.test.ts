@@ -511,7 +511,7 @@ const SCOPED_RULES: readonly ScopedRule[] = [
   {
     name: "web/src/ で凍結した旧い画面を import する",
     code: "eslint(no-restricted-imports)",
-    remedy: "web/src/main.ts",
+    remedy: "凍結した旧い画面",
     source: lines(
       'import { view } from "../foldkit/app/public/main";',
       'export const lazy = () => import("../foldkit/app/public/entry");',
@@ -523,10 +523,11 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     violatingLines: [1, 2, 3, 4, 5],
     flaggedPaths: [
       ...NEW_TREE_PATHS,
+      "web/src/main.ts",
       "web/src/shared/spa-http-client.ts",
       "web/prerender.ts",
     ],
-    exemptPaths: ["web/src/main.ts", ...OLD_TREE_PATHS],
+    exemptPaths: OLD_TREE_PATHS,
   },
   {
     name: "web/foldkit/ で effect/ui を import する",

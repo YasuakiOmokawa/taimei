@@ -6,7 +6,6 @@ import {
   insertTeam,
 } from "../db/app-client";
 import { expect, type SignIn, test } from "./utils/fixtures";
-import { releasedFeaturesOf } from "./utils/tags";
 import {
   companyOfNewOwner,
   createUser,
@@ -27,9 +26,9 @@ const openTeams = async (page: Page) => {
   ).toBeVisible();
 };
 
-test("自社のチームが一覧に出て、他の事業所のチームは画面にも API にも出ない", {
-  tag: "@teams",
-}, async ({ signIn }) => {
+test("自社のチームが一覧に出て、他の事業所のチームは画面にも API にも出ない", async ({
+  signIn,
+}) => {
   const me = await createUser();
   const teamA = `A のチーム ${crypto.randomUUID()}`;
   const teamB = `B のチーム ${crypto.randomUUID()}`;
@@ -50,9 +49,9 @@ test("自社のチームが一覧に出て、他の事業所のチームは画�
   expect(body).not.toContain(teamBId);
 });
 
-test("事業所を切り替えると、SPA の中の移動で受けた応答の session の変化で再読み込みし、切り替えた先の事業所のチームだけが出る (ADR-0004 の場面 5)", {
-  tag: "@teams",
-}, async ({ signIn }) => {
+test("事業所を切り替えると、SPA の中の移動で受けた応答の session の変化で再読み込みし、切り替えた先の事業所のチームだけが出る (ADR-0004 の場面 5)", async ({
+  signIn,
+}) => {
   const me = await createUser({
     companies: [{ role: "OWNER" }, { role: "OWNER" }],
   });
@@ -75,9 +74,9 @@ test("事業所を切り替えると、SPA の中の移動で受けた応答の 
   await expect(teamItem(page, teamA)).toHaveCount(0);
 });
 
-test("別のタブで事業所を切り替えた後に古いタブでチームを作っても、切り替えた先の事業所に作らず再読み込みする", {
-  tag: "@teams",
-}, async ({ signIn }) => {
+test("別のタブで事業所を切り替えた後に古いタブでチームを作っても、切り替えた先の事業所に作らず再読み込みする", async ({
+  signIn,
+}) => {
   const me = await createUser({
     companies: [{ role: "OWNER" }, { role: "OWNER" }],
   });
@@ -102,9 +101,9 @@ test("別のタブで事業所を切り替えた後に古いタブでチーム�
   expect(teamsOfB).not.toContain(notCreated);
 });
 
-test("割り当てられたメンバーは一覧からチームを開き、自分と同僚の記入を星取表で見られる", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("割り当てられたメンバーは一覧からチームを開き、自分と同僚の記入を星取表で見られる", async ({
+  signIn,
+}) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const myName = `自分 ${crypto.randomUUID()}`;
   const colleagueName = `同僚 ${crypto.randomUUID()}`;
@@ -159,9 +158,9 @@ const openMyTeamWithLevel = async (signIn: SignIn, level: number) => {
   };
 };
 
-test("自分のレベルは保存を押した時点で星取表に出て、保存に失敗すると前の値に戻り、失敗の文言を出す", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("自分のレベルは保存を押した時点で星取表に出て、保存に失敗すると前の値に戻り、失敗の文言を出す", async ({
+  signIn,
+}) => {
   const { page, myRow, levelSelect, wantsToLearn, saveButton } =
     await openMyTeamWithLevel(signIn, 2);
   const heldSave = Promise.withResolvers<Route>();
@@ -190,9 +189,9 @@ test("自分のレベルは保存を押した時点で星取表に出て、保�
   await expect(wantsToLearn).toBeChecked();
 });
 
-test("保存した自分のレベルは、チームを取り直さずに星取表に残り、再読み込みしても残る", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("保存した自分のレベルは、チームを取り直さずに星取表に残り、再読み込みしても残る", async ({
+  signIn,
+}) => {
   const { page, teamId, myRow, levelSelect, wantsToLearn, saveButton } =
     await openMyTeamWithLevel(signIn, 2);
   await expect(levelSelect.locator("option")).toHaveText([
@@ -239,9 +238,9 @@ const teamTitle = (page: Page, name: string) =>
 
 const STALE_LIST_WOULD_RENDER_WITHIN_MS = 500;
 
-test("管理者は一覧でチームを作り、チームの画面で名前を変え、確認の後に消せて、消した後は一覧の取り直しを待つ間も消す前の一覧を出さない", {
-  tag: "@team-management",
-}, async ({ signIn }) => {
+test("管理者は一覧でチームを作り、チームの画面で名前を変え、確認の後に消せて、消した後は一覧の取り直しを待つ間も消す前の一覧を出さない", async ({
+  signIn,
+}) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const existingName = `既存 ${crypto.randomUUID()}`;
@@ -361,9 +360,9 @@ test("管理者は一覧でチームを作り、チームの画面で名前を�
   expect(deleteRequests).toHaveLength(1);
 });
 
-test("チームの名前を変えた後の一覧は、取り直しを待つ間も変える前の名前を出さない", {
-  tag: "@team-management",
-}, async ({ signIn }) => {
+test("チームの名前を変えた後の一覧は、取り直しを待つ間も変える前の名前を出さない", async ({
+  signIn,
+}) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const before = `変える前 ${crypto.randomUUID()}`;
@@ -392,9 +391,9 @@ test("チームの名前を変えた後の一覧は、取り直しを待つ間�
   );
 });
 
-test("メンバーにはチームの管理の部品が出ず、API を直に呼んでも 403 で、チームは変わらない", {
-  tag: "@team-management",
-}, async ({ signIn }) => {
+test("メンバーにはチームの管理の部品が出ず、API を直に呼んでも 403 で、チームは変わらない", async ({
+  signIn,
+}) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const companyId = await companyOfNewOwner();
   const me = await createUser({ companies: [{ companyId, role: "MEMBER" }] });
@@ -456,9 +455,9 @@ const nextDialog = (page: Page, answer: "accept" | "dismiss") => {
   return message.promise;
 };
 
-test("管理者はチームの画面でスキルを足し・消し、メンバーを割り当て・外せる", {
-  tag: "@team-management",
-}, async ({ signIn }) => {
+test("管理者はチームの画面でスキルを足し・消し、メンバーを割り当て・外せる", async ({
+  signIn,
+}) => {
   const teamName = `開発 ${crypto.randomUUID()}`;
   const candidateName = `候補 ${crypto.randomUUID()}`;
   const assigned = await createUser();
@@ -572,9 +571,9 @@ const collectApiRequests = (page: Page) => {
   };
 };
 
-test("最初の表示では、JS を待たずに始めた API の応答を SPA が使い、画面の API を 1 回ずつしか呼ばない", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("最初の表示では、JS を待たずに始めた API の応答を SPA が使い、画面の API を 1 回ずつしか呼ばない", async ({
+  signIn,
+}) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const teamName = `開発 ${crypto.randomUUID()}`;
@@ -598,9 +597,9 @@ test("最初の表示では、JS を待たずに始めた API の応答を SPA �
   expect(await team.countOf(`/api/teams/${teamId}`)).toBe(1);
 });
 
-test("チームの link にカーソルを乗せると先読みし、click で取り直さずにチームの画面を出す", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("チームの link にカーソルを乗せると先読みし、click で取り直さずにチームの画面を出す", async ({
+  signIn,
+}) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const teamName = `開発 ${crypto.randomUUID()}`;
@@ -623,9 +622,9 @@ test("チームの link にカーソルを乗せると先読みし、click で�
 
 const CACHED_LIST_SHOWN_WITHIN_MS = 500;
 
-test("2 回目の一覧は、取り直しの応答を待たずに前に見た一覧を出す", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("2 回目の一覧は、取り直しの応答を待たずに前に見た一覧を出す", async ({
+  signIn,
+}) => {
   const me = await createUser();
   const companyId = me.companyIds[0];
   const teamName = `開発 ${crypto.randomUUID()}`;
@@ -647,9 +646,9 @@ test("2 回目の一覧は、取り直しの応答を待たずに前に見た一
   await (await heldList.promise).continue();
 });
 
-test("他の事業所のチームの URL を開いても、見つからないと出し、API も 404 を返す", {
-  tag: "@team",
-}, async ({ signIn }) => {
+test("他の事業所のチームの URL を開いても、見つからないと出し、API も 404 を返す", async ({
+  signIn,
+}) => {
   const otherTeamId = await insertTeam(
     await companyOfNewOwner(),
     `B のチーム ${crypto.randomUUID()}`,
@@ -665,9 +664,9 @@ test("他の事業所のチームの URL を開いても、見つからないと
   ).toBe(404);
 });
 
-test("header の設定は taimei-auth の設定を新しいタブで開く", {
-  tag: "@teams",
-}, async ({ signIn }) => {
+test("header の設定は taimei-auth の設定を新しいタブで開く", async ({
+  signIn,
+}) => {
   const context = await signIn(await createUser());
   const page = await context.newPage();
   await openTeams(page);
@@ -681,9 +680,9 @@ test("header の設定は taimei-auth の設定を新しいタブで開く", {
   ).not.toHaveClass(/(^| )text-muted-foreground/);
 });
 
-test("チームの無い事業所の管理者には、チームを作る案内を出す", {
-  tag: "@teams",
-}, async ({ signIn }) => {
+test("チームの無い事業所の管理者には、チームを作る案内を出す", async ({
+  signIn,
+}) => {
   const context = await signIn(await createUser());
   const page = await context.newPage();
 
@@ -696,9 +695,9 @@ test("チームの無い事業所の管理者には、チームを作る案内�
   ).toBeVisible();
 });
 
-test("どのチームにも割り当てられていないメンバーには、割り当てを頼む案内を出す", {
-  tag: "@teams",
-}, async ({ signIn }) => {
+test("どのチームにも割り当てられていないメンバーには、割り当てを頼む案内を出す", async ({
+  signIn,
+}) => {
   const context = await signIn(
     await createUser({
       companies: [{ companyId: await companyOfNewOwner(), role: "MEMBER" }],
@@ -715,9 +714,7 @@ test("どのチームにも割り当てられていないメンバーには、�
   ).toBeVisible();
 });
 
-test("チームを取得できないときは、その旨を出す", { tag: "@teams" }, async ({
-  signIn,
-}) => {
+test("チームを取得できないときは、その旨を出す", async ({ signIn }) => {
   const context = await signIn(await createUser());
   const page = await context.newPage();
   await page.route("**/api/teams", (route) => route.fulfill({ status: 500 }));
@@ -727,17 +724,10 @@ test("チームを取得できないときは、その旨を出す", { tag: "@te
   await expect(page.getByText("チームを取得できませんでした")).toBeVisible();
 });
 
-test("自分の情報を取得できないときは、その旨を出す", {
-  tag: "@dashboard-frame",
-}, async ({ signIn, extraHTTPHeaders }) => {
+test("自分の情報を取得できないときは、その旨を出す", async ({ signIn }) => {
   const context = await signIn(await createUser());
   const page = await context.newPage();
-  await page.route("**/api/me", (route) =>
-    route.fulfill({
-      status: 500,
-      json: { releasedFeatures: releasedFeaturesOf(extraHTTPHeaders) },
-    }),
-  );
+  await page.route("**/api/me", (route) => route.fulfill({ status: 500 }));
 
   await page.goto("/dashboard/teams");
 
@@ -749,9 +739,9 @@ test.describe("SPA の JS が描く前の表示", () => {
     page.route("**/assets/*.js", (route) => route.abort()),
   );
 
-  test("prerender していない /dashboard/teams では、ランディングページを見せない", {
-    tag: "@dashboard-frame",
-  }, async ({ page }) => {
+  test("prerender していない /dashboard/teams では、ランディングページを見せない", async ({
+    page,
+  }) => {
     await page.goto("/dashboard/teams");
 
     await expect(page).toHaveTitle("Taimei");
@@ -761,9 +751,9 @@ test.describe("SPA の JS が描く前の表示", () => {
     ).not.toBeVisible();
   });
 
-  test("prerender した / では、ランディングページを見せる", {
-    tag: "@public",
-  }, async ({ page }) => {
+  test("prerender した / では、ランディングページを見せる", async ({
+    page,
+  }) => {
     await page.goto("/");
 
     await expect(

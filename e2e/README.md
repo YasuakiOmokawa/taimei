@@ -70,21 +70,9 @@ docker compose -p taimei-e2e -f docker-compose.e2e.yml down --volumes
 |------|------|
 | `public.spec.ts` | 公開ページ (`/`・`/privacy`) の表示と遷移。JS の前後で見た目が変わらないことを含め、console の error が 0 件 |
 | `auth.spec.ts` | taimei-auth への誘導 (未ログイン、途中のログイン切れ、ランディングページのログイン、事業所の無い利用者)。taimei-auth の画面は開かず、遷移の要求の URL を見る |
-| `dashboard-release.spec.ts` | project の header どおりに、新しい dashboard と今の dashboard を出し分けること |
 | `dashboard-frame.spec.ts` | dashboard の枠 (header、nav、footer) の link が、document を読み直すか、画面の中で移るか、新しいタブで開くか |
-| `dashboard-parity.spec.ts` | 今の dashboard と新しい dashboard の画面が、同じ data で画素も読み上げも同じこと |
 | `teams.spec.ts` | チーム一覧、他の事業所のチームが出ないこと (画面と API)、事業所の切り替え、空と失敗の表示、JS が描く前にランディングページを見せないこと |
 | `members.spec.ts` | メンバー一覧、別の事業所の人が出ないこと (画面と API)、header からメンバー画面に移ること、招待は taimei-auth を新しいタブで開くこと |
-
-### dashboard の 2 つの実装で流す
-
-フィーチャーフラグ `effect_ui_dashboard` がある間 (#756)、dashboard の試験を今の実装 (project `chromium`) と新しい実装 (project `chromium-effect-ui`) の両方で流す。`dashboard-parity.spec.ts` は、route ごとの状態で 2 つの実装の画面を比べる。
-
-入口は `/api/me` の応答で実装を選ぶので、応答を止めている間の画面は比べられない。失敗の応答を差し込む時は、本文に `releasedFeatures` を入れる。
-
-```bash
-bun run e2e 'npx playwright test --project=chromium-effect-ui'
-```
 
 ## ローカル開発時の動作確認 (e2e と別)
 
