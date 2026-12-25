@@ -21,7 +21,7 @@ const YEAR_IS_REQUIRED_PROP =
   "年は必須の props で、起動の前に読む。年の無い状態と、年を読む Command は無い";
 
 const NO_API_CLIENT_LAYER =
-  "公開ページの entry は SpaHttpClient の Layer を渡さないので、API の client を使う Command を足すと型エラーになる";
+  "公開ページの entry は SpaHttpClient の Layer を渡さないので、API の client を使う Command を足すと型エラーになる。契約だけの import は通信せず、JS の大きさにしか響かない";
 
 const COUNTERPART_BY_OLD_FILE: Readonly<
   Record<`web/foldkit/${string}`, Counterpart>

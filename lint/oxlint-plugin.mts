@@ -656,6 +656,38 @@ const isModelBuiltOutsideStep = (node: AstNode) =>
 const isFunctionWithReturn = (node: AstNode) =>
   isFunctionNode(node) || node.type === "FunctionDeclaration";
 
+const RUN_AS_SCRIPT_OR_HTML = /^(on[a-z]+|innerHTML|outerHTML|srcdoc)$/i;
+
+const writtenNamesOf = ({ callee, arguments: given }: AstNode) => {
+  const setter = memberPathOf(callee);
+  if (/\.(attr|prop)$/.test(setter)) {
+    return possibleValuesOf(given?.[0]).map(({ value }) => value);
+  }
+  return /\.(attrs|props)$/.test(setter)
+    ? possibleValuesOf(given?.[0])
+        .flatMap(propertiesOf)
+        .map(({ computed, key }) =>
+          computed === true ? key?.value : (key?.name ?? key?.value),
+        )
+    : [];
+};
+
+const noStringRunAsScriptOrHtml = {
+  create: (context: RuleContext): Visitors => ({
+    CallExpression: (node) => {
+      const name = writtenNamesOf(node).find((written) =>
+        RUN_AS_SCRIPT_OR_HTML.test(String(written)),
+      );
+      if (name !== undefined) {
+        context.report({
+          node: node.callee?.property ?? node,
+          message: `${name} を書かない。値が script か HTML として解釈され、利用者の入力が入ると script の注入になる。event は .on("click", message) のように .on で受け、文字は .children で描く`,
+        });
+      }
+    },
+  }),
+};
+
 const effectUiHandlerReturnsStep = {
   create: (context: RuleContext): Visitors => {
     const handlers = new Set<AstNode>();
@@ -1110,6 +1142,7 @@ export default {
     "effect-ui-test-runs-through-runners": effectUiTestRunsThroughRunners,
     "effect-ui-update-is-handler-record": effectUiUpdateIsHandlerRecord,
     "no-error-in-command-service": noErrorInCommandService,
+    "no-string-run-as-script-or-html": noStringRunAsScriptOrHtml,
     "effect-ui-handler-returns-step": effectUiHandlerReturnsStep,
     "mutation-start-only-through-submit": mutationStartOnlyThroughSubmit,
     "cause-lookup-only-in-failure-message": causeLookupOnlyInFailureMessage,

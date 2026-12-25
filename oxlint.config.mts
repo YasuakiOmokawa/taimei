@@ -128,19 +128,6 @@ const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
       "web の画面は React と Atom を使わない。状態は Model、通信は Command に置く",
     allowedIn: [],
   },
-  {
-    group: [
-      "@effect/vitest",
-      "@effect/vitest/**",
-      "happy-dom",
-      "happy-dom/**",
-      "jsdom",
-      "jsdom/**",
-    ],
-    message:
-      "web の試験は DOM の library と @effect/vitest を使わない。effect/ui の試験は web/src/shared/__tests__/effect-ui-runners.ts の runScoped と runOnTestHost で走らせる",
-    allowedIn: [],
-  },
   { ...EFFECT_HTTP, allowedIn: ["web/src/shared/spa-http-client.ts"] },
   { ...SENTRY, allowedIn: [] },
   {
@@ -438,6 +425,7 @@ export default defineConfig({
         "no-restricted-imports": noRestrictedImportsOf(
           WEB_SRC_RESTRICTED_IMPORTS,
         ),
+        "taimei/no-string-run-as-script-or-html": "error",
         "taimei/effect-ui-update-is-handler-record": "error",
         "taimei/no-error-in-command-service": "error",
         "taimei/effect-ui-handler-returns-step": "error",
