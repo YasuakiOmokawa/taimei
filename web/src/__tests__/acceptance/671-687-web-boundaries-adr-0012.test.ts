@@ -266,13 +266,13 @@ describe("#687 ADR-0012", () => {
     const adr = adr0012();
 
     expect({
-      foldkitChoice: adr.includes("taimei-auth") && adr.includes("ADR-0023"),
+      frameworkChoice: adr.includes("taimei-auth") && adr.includes("ADR-0023"),
       applications: adr.includes("application"),
       prerender: adr.includes("prerender"),
       cache: adr.includes("cache"),
       oxlint: adr.includes("oxlint"),
     }).toEqual({
-      foldkitChoice: true,
+      frameworkChoice: true,
       applications: true,
       prerender: true,
       cache: true,

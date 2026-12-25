@@ -22,12 +22,12 @@ it("この repo の oxlint の plugin の rule は、すべて oxlint.config.mts
   expect(Object.keys(taimeiPlugin.rules).sort()).toEqual(enabledTaimeiRules());
 });
 
-const FOLDKIT_PAGE = `import { Effect } from "effect";
-import { Command } from "foldkit";
+const PAGE_OUTSIDE_COMMAND = `import { Effect } from "effect";
+import { Command } from "effect/ui";
 
-export const ReadTitle = Command.define("ReadTitle")({
-  execute: () => Effect.succeed(document.title),
-});
+export const ReadTitle = Command.make("ReadTitle", {}, () =>
+  Effect.succeed(document.title),
+);
 
 export const readLater = Effect.sync(() => window.scrollY);
 
@@ -77,24 +77,25 @@ export const evaluatedNow = Effect.succeed(window.location.href);
 export const evaluatedByEager = Effect.mapEager(Effect.void, () => document.title);
 export const heldInValue = Effect.succeed({ read: () => window.location.href });
 export const otherMethod = Page.toLayerX(() => window.location.href);
+export const heldUnderExecute = { execute: () => window.location.href };
 `;
 
 const taimeiLinesOf = (file: string, source: string) =>
   oxlintLinesOf(file, source, "taimei(");
 
-it("Command の execute と Effect.sync の外の browser の global と、timer の行だけが指摘される", () => {
-  expect(taimeiLinesOf("web/src/probe/Page.ts", FOLDKIT_PAGE)).toEqual([
+it("Command の body と Effect.sync の外の browser の global と、timer の行だけが指摘される", () => {
+  expect(taimeiLinesOf("web/src/probe/Page.ts", PAGE_OUTSIDE_COMMAND)).toEqual([
     10, 12,
   ]);
 });
 
 it("effect/ui の component の init・update・view と、すぐ評価する値の中の browser の global だけが指摘され、Command の body と Effect の関数の中は指摘されない", () => {
   expect(taimeiLinesOf("web/src/probe/Page.ts", EFFECT_UI_SCREEN)).toEqual([
-    31, 33, 35, 38, 39, 40, 41,
+    31, 33, 35, 38, 39, 40, 41, 42,
   ]);
 });
 
-const COMMENTED = `import type { Html } from "foldkit/html";
+const COMMENTED = `import type { Html } from "effect/ui/html";
 
 // なぜそうするかの説明
 export type Page = Html;
@@ -204,31 +205,28 @@ it("契約の group のうち、GET でない endpoint を持つものは、す�
   );
 });
 
-const KEYED_ELEMENTS = `import type { Html, HtmlBuilder } from "foldkit/html";
+const ELEMENTS_BY_NAME = `import type { Html } from "effect/ui/html";
 
 export const rowViews = <Message>(
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> => [
-  h.keyed("button")("a", []),
-  h.keyed("input")("b", []),
-  h.keyed("select")("c", []),
-  h.keyed("textarea")("d", []),
-  h.keyed("svg")("e", []),
-  h.keyed("li")("f", []),
-  h.el("button").children("g"),
+  h: Html.H<Message>,
+) => [
+  h.el("button").children("a"),
+  h.el("input"),
+  h.el("select"),
+  h.el("textarea"),
   h.el("svg"),
   h.el("li"),
 ];
 `;
 
-it("h.keyed と h.el で書いた form の要素と svg は、h.<要素> と同じ場所でだけ指摘されず、ほかの要素は指摘されない", () => {
+it("h.el で書いた form の要素と svg は、h.<要素> と同じ場所でだけ指摘されず、ほかの要素は指摘されない", () => {
   expect(
-    taimeiLinesOf("web/src/dashboard/pages/Probe.ts", KEYED_ELEMENTS),
-  ).toEqual([6, 7, 8, 9, 10, 12, 13]);
+    taimeiLinesOf("web/src/dashboard/pages/Probe.ts", ELEMENTS_BY_NAME),
+  ).toEqual([6, 7, 8, 9, 10]);
   expect(
-    taimeiLinesOf("web/src/shared/ui/probe-view.ts", KEYED_ELEMENTS),
-  ).toEqual([10, 13]);
+    taimeiLinesOf("web/src/shared/ui/probe-view.ts", ELEMENTS_BY_NAME),
+  ).toEqual([10]);
   expect(
-    taimeiLinesOf("web/src/shared/ui/icon-view.ts", KEYED_ELEMENTS),
+    taimeiLinesOf("web/src/shared/ui/icon-view.ts", ELEMENTS_BY_NAME),
   ).toEqual([]);
 });

@@ -136,9 +136,8 @@ const isInObjectTakenByEffect = (node: AstNode) =>
   );
 
 const isDeferredByRuntime = (node: AstNode) =>
-  (node.type === "Property" && node.key?.name === "execute") ||
-  (isFunctionNode(node) &&
-    (runsArgumentLater(calleeTaking(node)) || isInObjectTakenByEffect(node)));
+  isFunctionNode(node) &&
+  (runsArgumentLater(calleeTaking(node)) || isInObjectTakenByEffect(node));
 
 const isDeclaredIn = (scope: Scope | null, name: string): boolean =>
   scope !== null && (scope.set.has(name) || isDeclaredIn(scope.upper, name));
@@ -153,7 +152,7 @@ const isGlobalReference = (context: RuleContext, node: AstNode, name: string) =>
   !isPropertyName(node) &&
   !isDeclaredIn(context.sourceCode.getScope(node), name);
 
-const ELEMENT_MAKERS_TAKING_NAME = new Set(["h.keyed", "h.el"]);
+const ELEMENT_MAKER_TAKING_NAME = "h.el";
 
 const noElementOfH = (
   elements: ReadonlySet<string>,
@@ -173,7 +172,7 @@ const noElementOfH = (
     CallExpression: (node) => {
       const element = node.arguments?.[0]?.value;
       if (
-        ELEMENT_MAKERS_TAKING_NAME.has(memberPathOf(node.callee)) &&
+        memberPathOf(node.callee) === ELEMENT_MAKER_TAKING_NAME &&
         typeof element === "string" &&
         elements.has(element)
       ) {
@@ -953,7 +952,7 @@ const noCodeCommentAllowing = (
           if (!isDirective(comment)) {
             context.report({
               node: comment,
-              message: `コードにコメントを書かない (Foldkit の skill が挙げる // MODEL などの見出しと // NOTE も)。理由は名前・型・共有定数・test 名へ移す。書けるのは ${allowed} だけ`,
+              message: `コードにコメントを書かない (// MODEL などの見出しと // NOTE も)。理由は名前・型・共有定数・test 名へ移す。書けるのは ${allowed} だけ`,
             });
           }
         }

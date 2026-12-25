@@ -12,8 +12,6 @@
     "scripts/guard-stacked-merge.ts"
   ],
   "ignoreDependencies": [
-    "@foldkit/ui",
-    "@foldkit/oxlint-plugin",
     "pg",
     "@effect/tsgo",
     "@taimei-code/auth-client-non-production",
