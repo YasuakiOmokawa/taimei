@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { CRASH_MESSAGE } from "../crash-view";
+import { CRASH_MESSAGE } from "../crash-message";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 
-it("回復できない失敗の文言を書く製品の file は crash-view.ts だけで、入口と Foldkit の失敗の画面はそこから読む", () => {
+it("回復できない失敗の文言を書く製品の file は crash-message.ts だけで、入口と Foldkit の失敗の画面はそこから読む", () => {
   const result = spawnSync(
     "git",
     ["grep", "--untracked", "-l", "-F", CRASH_MESSAGE, "--", "web/src"],
@@ -19,5 +19,5 @@ it("回復できない失敗の文言を書く製品の file は crash-view.ts �
     result.stdout
       .split("\n")
       .filter((file) => file !== "" && !file.includes("/__tests__/")),
-  ).toEqual(["web/src/shared/crash-view.ts"]);
+  ).toEqual(["web/src/shared/crash-message.ts"]);
 });
