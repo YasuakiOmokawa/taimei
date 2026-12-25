@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   allowedFilesOf,
+  isAllowedIn,
   OUTSIDE_WEB_RESTRICTED_IMPORTS,
   type RestrictedImport,
   WEB_SRC_RESTRICTED_IMPORTS,
@@ -1004,8 +1005,8 @@ const allowedFileExpectations = [
     file,
     probe: probePathOf(file),
     source: importsOf(table),
-    flaggedLines: table.flatMap(({ allowedIn }, index) =>
-      allowedIn.includes(file) ? [] : [index + 1],
+    flaggedLines: table.flatMap((restriction, index) =>
+      isAllowedIn(restriction, file) ? [] : [index + 1],
     ),
   })),
 );
