@@ -23,15 +23,15 @@ const afterSignInUrlOf = (signInUrl: URL) => {
   return new URL(afterSignInUrl);
 };
 
-test("e2e のブラウザは taimei-auth の host に届かない (taimei の試験が taimei-auth の画面に依存しないため)", async ({
-  page,
-}) => {
+test("e2e のブラウザは taimei-auth の host に届かない (taimei の試験が taimei-auth の画面に依存しないため)", {
+  tag: "@public",
+}, async ({ page }) => {
   await expect(page.goto(AUTH_BASE_URL)).rejects.toThrow();
 });
 
-test("未ログインで /dashboard を開くと、dashboard に戻る taimei-auth のログインへ送る", async ({
-  page,
-}) => {
+test("未ログインで /dashboard を開くと、dashboard に戻る taimei-auth のログインへ送る", {
+  tag: "@dashboard-frame",
+}, async ({ page }) => {
   const [signInUrl] = await Promise.all([
     requestToAuth(page),
     page.goto("/dashboard"),
@@ -42,9 +42,9 @@ test("未ログインで /dashboard を開くと、dashboard に戻る taimei-au
   );
 });
 
-test("ランディングページのログインは、taimei に戻る taimei-auth のログインへ送る", async ({
-  page,
-}) => {
+test("ランディングページのログインは、taimei に戻る taimei-auth のログインへ送る", {
+  tag: "@public",
+}, async ({ page }) => {
   await page.goto("/");
 
   const [signInUrl] = await Promise.all([
@@ -55,9 +55,9 @@ test("ランディングページのログインは、taimei に戻る taimei-au
   expect(() => afterSignInUrlOf(signInUrl)).not.toThrow();
 });
 
-test("事業所の無い利用者が /dashboard を開くと、チーム一覧に戻る taimei-auth の事業所登録へ送られる", async ({
-  signIn,
-}) => {
+test("事業所の無い利用者が /dashboard を開くと、チーム一覧に戻る taimei-auth の事業所登録へ送られる", {
+  tag: "@dashboard-frame",
+}, async ({ signIn }) => {
   const context = await signIn(await createUser({ companies: [] }));
   const page = await context.newPage();
   const [signInUrl] = await Promise.all([

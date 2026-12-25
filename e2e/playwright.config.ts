@@ -1,4 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
+import {
+  RELEASING_EFFECT_UI_DASHBOARD,
+  UNMIGRATED_TAGS,
+} from "./tests/utils/tags";
+
+const CHROMIUM_REACHING_ONLY_APP = {
+  ...devices["Desktop Chrome"],
+  launchOptions: {
+    args: [
+      "--host-resolver-rules=MAP app.taimei-code.localhost e2e-application, MAP * ~NOTFOUND",
+    ],
+  },
+};
 
 export default defineConfig({
   testDir: "./tests",
@@ -15,16 +28,17 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [
+    { name: "chromium", use: CHROMIUM_REACHING_ONLY_APP },
     {
-      name: "chromium",
+      name: "chromium-effect-ui",
       use: {
-        ...devices["Desktop Chrome"],
-        launchOptions: {
-          args: [
-            "--host-resolver-rules=MAP app.taimei-code.localhost e2e-application, MAP * ~NOTFOUND",
-          ],
-        },
+        ...CHROMIUM_REACHING_ONLY_APP,
+        extraHTTPHeaders: RELEASING_EFFECT_UI_DASHBOARD,
       },
+      grepInvert: ["@public", ...UNMIGRATED_TAGS].map(
+        (tag) => new RegExp(`${tag}(?![\\w-])`),
+      ),
+      testIgnore: ["public.spec.ts", "dashboard-parity.spec.ts"],
     },
   ],
 });

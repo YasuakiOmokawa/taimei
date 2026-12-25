@@ -70,9 +70,20 @@ docker compose -p taimei-e2e -f docker-compose.e2e.yml down --volumes
 |------|------|
 | `public.spec.ts` | 公開ページ (`/`・`/privacy`) の表示と遷移。JS の前後で見た目が変わらないことを含め、console の error が 0 件 |
 | `auth.spec.ts` | taimei-auth への誘導 (未ログイン、ランディングページのログイン、事業所の無い利用者)。taimei-auth の画面は開かず、遷移の要求の URL を見る |
-| `dashboard-release.spec.ts` | フィーチャーフラグで、新しい dashboard と今の dashboard を出し分けること |
+| `dashboard-release.spec.ts` | project の header どおりに、新しい dashboard と今の dashboard を出し分けること |
+| `dashboard-parity.spec.ts` | 今の dashboard と新しい dashboard の画面が、同じ data で画素も読み上げも同じこと |
 | `teams.spec.ts` | チーム一覧、他の事業所のチームが出ないこと (画面と API)、事業所の切り替え、空と失敗の表示、JS が描く前にランディングページを見せないこと |
 | `members.spec.ts` | メンバー一覧、別の事業所の人が出ないこと (画面と API)、header からメンバー画面に移ること、招待は taimei-auth を新しいタブで開くこと |
+
+### dashboard の 2 つの実装で流す
+
+dashboard を effect/ui へ移す間 (#756)、dashboard の試験を今の実装 (project `chromium`) と新しい実装 (project `chromium-effect-ui`) の両方で流す。`tests/utils/tags.ts` の `UNMIGRATED_TAGS` に載せた tag の試験は、まだ移していないので、新しい実装では流さない。画面を移したら、その tag を外す。画面の比較も、外した tag の状態から新しい実装との比較に替わる (載せている間は、今の実装どうしを比べる)。
+
+入口は `/api/me` の応答で実装を選ぶので、応答を止めている間の画面は比べられない。失敗の応答を差し込む時は、本文に `releasedFeatures` を入れる。
+
+```bash
+bun run e2e 'npx playwright test --project=chromium-effect-ui'
+```
 
 ## ローカル開発時の動作確認 (e2e と別)
 
