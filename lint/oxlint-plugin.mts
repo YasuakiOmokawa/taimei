@@ -658,18 +658,22 @@ const isFunctionWithReturn = (node: AstNode) =>
 
 const RUN_AS_SCRIPT_OR_HTML = /^(on[a-z]+|innerHTML|outerHTML|srcdoc)$/i;
 
+const keyNamesIn = (value: unknown): readonly unknown[] =>
+  possibleValuesOf(value).flatMap(({ properties }) =>
+    (properties ?? []).flatMap(({ type, computed, key, argument }) => {
+      if (type === "SpreadElement") {
+        return keyNamesIn(argument);
+      }
+      return [computed === true ? key?.value : (key?.name ?? key?.value)];
+    }),
+  );
+
 const writtenNamesOf = ({ callee, arguments: given }: AstNode) => {
   const setter = memberPathOf(callee);
   if (/\.(attr|prop)$/.test(setter)) {
     return possibleValuesOf(given?.[0]).map(({ value }) => value);
   }
-  return /\.(attrs|props)$/.test(setter)
-    ? possibleValuesOf(given?.[0])
-        .flatMap(propertiesOf)
-        .map(({ computed, key }) =>
-          computed === true ? key?.value : (key?.name ?? key?.value),
-        )
-    : [];
+  return /\.(attrs|props)$/.test(setter) ? keyNamesIn(given?.[0]) : [];
 };
 
 const noStringRunAsScriptOrHtml = {
