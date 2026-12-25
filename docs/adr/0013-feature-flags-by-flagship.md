@@ -37,6 +37,10 @@
 - 行を消すと、その flag を使う所が型検査で落ち、消し残しが見つかる
 - 登録した名前と Flagship の flag の key は同じにする
 
+### 手元の画面では Local Explorer で切り替える
+
+- wrangler の手元の配信は、header の無い要求では手元の置き場の flag に答える。taimei-auth と同じく、wrangler の Local Explorer で作って切り替える (開き方は [README](../../README.md#開発環境))
+
 ## taimei-auth の ADR-0030 と違う所
 
 | 観点 | taimei-auth | taimei | 理由 |
