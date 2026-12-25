@@ -87,6 +87,10 @@ export const OUTSIDE_WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
 ];
 
+const PRERENDER = "web/prerender.ts";
+
+const APPLICATION_ENTRIES = "web/src/app/*/entry.ts";
+
 const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   {
     group: ["**/repos/**", "repos/**"],
@@ -115,7 +119,7 @@ const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
       "@radix-ui/**",
     ],
     message:
-      "Foldkit で書く file は React と Atom を使わない。状態は Model、通信は Command に置く",
+      "web の画面は React と Atom を使わない。状態は Model、通信は Command に置く",
     allowedIn: [],
   },
   { ...EFFECT_HTTP, allowedIn: ["web/src/shared/spa-http-client.ts"] },
@@ -132,6 +136,16 @@ const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
 ];
 
+const WEB_FOLDKIT_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
+  ...WEB_RESTRICTED_IMPORTS,
+  {
+    group: ["effect/ui", "effect/ui/**"],
+    message:
+      "web/foldkit/ は凍結した旧い画面なので effect/ui を使わない。effect/ui の画面は web/src/ に書く (#756)",
+    allowedIn: [],
+  },
+];
+
 export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   ...WEB_RESTRICTED_IMPORTS,
   {
@@ -141,10 +155,64 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     allowedIn: [],
   },
   {
-    group: ["../**/foldkit/**", "**/web/foldkit/**"],
+    group: ["../**/foldkit/**", "./foldkit/**", "**/web/foldkit/**"],
     message:
       "web/foldkit/ は凍結した旧い画面。使えるのは、画面を選んで起動する入口 (web/src/main.ts) だけ (#756)",
     allowedIn: ["web/src/main.ts"],
+  },
+  {
+    group: ["effect/ui/**/[A-Z]*"],
+    message:
+      "effect/ui は effect/ui・effect/ui/html・effect/ui/kit と、試験の effect/ui/testing・effect/ui/html/testing から名前で import する (その下の file を直に読むと、名前ごとの置き場の制限が効かない)",
+    allowedIn: [],
+  },
+  {
+    group: ["effect/ui/testing", "effect/ui/html/testing"],
+    message:
+      "effect/ui/testing と effect/ui/html/testing を使えるのは試験 (web/src/**/__tests__/**) だけ",
+    allowedIn: ["web/src/**/__tests__/**"],
+  },
+  {
+    group: ["effect/ui/html"],
+    importNames: ["BrowserHost", "BrowserRouter"],
+    message:
+      "BrowserHost と BrowserRouter を使えるのは application の起動 (web/src/app/*/entry.ts) だけ。effect/ui/html は使う名前だけを import する",
+    allowedIn: [APPLICATION_ENTRIES],
+  },
+  {
+    group: ["effect/ui/html"],
+    importNames: ["HtmlServer"],
+    message:
+      "HtmlServer を使えるのは、公開ページの HTML を build の時に書き出す web/prerender.ts だけ。effect/ui/html は使う名前だけを import する",
+    allowedIn: [PRERENDER],
+  },
+  {
+    group: ["effect/ui/html"],
+    importNames: ["HtmlHydrate"],
+    message:
+      "HtmlHydrate は使わない。application は #root を空にしてから BrowserHost.mount で描く (web/src/app/*/entry.ts)",
+    allowedIn: [],
+  },
+  {
+    group: ["effect/ui"],
+    importNames: ["Query", "QueryPersistence", "UiAtom", "UiHttpApi", "UiRpc"],
+    message:
+      "effect/ui の Query・QueryPersistence・UiAtom・UiHttpApi・UiRpc は使わない。取得した値は application の Model に web/src/dashboard/cache-slot.ts の形で持ち、通信は Command に置く。effect/ui は使う名前だけを import する",
+    allowedIn: [],
+  },
+  {
+    group: ["effect/ui"],
+    importNames: ["Route"],
+    message:
+      "route を定義するのは web/src/app/*/route.ts だけ。effect/ui は使う名前だけを import する",
+    allowedIn: ["web/src/app/*/route.ts"],
+  },
+  {
+    group: ["effect/ui/kit"],
+    importNames: ["Button", "Input", "Select"],
+    message:
+      "effect/ui/kit の Button・Input・Select を使えるのは web/src/shared/ui/ の部品だけ。画面は shared/ui/ の部品を使い、effect/ui/kit は使う名前だけを import する",
+    allowedIn: ["web/src/shared/ui/*.ts"],
   },
 ];
 
@@ -152,13 +220,21 @@ const noRestrictedImportsOf = (
   table: readonly RestrictedImport[],
 ): [
   "error",
-  { patterns: { group: string[]; importNames?: string[]; message: string }[] },
+  {
+    patterns: {
+      group: string[];
+      importNames?: string[];
+      caseSensitive: true;
+      message: string;
+    }[];
+  },
 ] => [
   "error",
   {
     patterns: table.map(({ group, importNames, message }) => ({
       group: [...group],
       ...(importNames && { importNames: [...importNames] }),
+      caseSensitive: true,
       message,
     })),
   },
@@ -228,6 +304,8 @@ const inBothTrees = (glob: string) => [
   `web/src/${glob}`,
   rootedInOldTree(glob),
 ];
+
+const NEW_TREE = ["web/src/**", PRERENDER];
 
 type Severity = "error" | "warn" | "off";
 
@@ -314,7 +392,15 @@ export default defineConfig({
       },
     },
     {
-      files: ["web/src/**"],
+      files: [rootedInOldTree("**")],
+      rules: {
+        "no-restricted-imports": noRestrictedImportsOf(
+          WEB_FOLDKIT_RESTRICTED_IMPORTS,
+        ),
+      },
+    },
+    {
+      files: NEW_TREE,
       rules: {
         "no-restricted-imports": noRestrictedImportsOf(
           WEB_SRC_RESTRICTED_IMPORTS,
@@ -330,10 +416,8 @@ export default defineConfig({
         "taimei/no-browser-global-outside-command": "error",
         "taimei/no-raw-form-element": "error",
         "taimei/no-raw-svg-element": "error",
-        "taimei/no-direct-application-start": "error",
         "taimei/leave-spa-only-in-leave-spa": "error",
         "taimei/leave-spa-import-only-in-app": "error",
-        "taimei/spa-http-client-only-in-foldkit-files": "error",
         "taimei/cause-lookup-only-in-failure-message": "error",
         "taimei/mutation-endpoint-only-in-mutation-module": "error",
         "taimei/mutation-start-only-through-submit": "error",
@@ -357,6 +441,20 @@ export default defineConfig({
           })),
         ],
       },
+    },
+    {
+      files: [rootedInOldTree("**")],
+      excludeFiles: [rootedInOldTree("**/__tests__/**")],
+      rules: {
+        "taimei/no-direct-application-start": "error",
+        "taimei/no-foldkit-navigation-load": "error",
+        "taimei/spa-http-client-only-in-foldkit-files": "error",
+      },
+    },
+    {
+      files: NEW_TREE,
+      excludeFiles: ["web/src/**/__tests__/**", APPLICATION_ENTRIES],
+      rules: { "taimei/spa-http-client-only-in-command-files": "error" },
     },
     {
       files: ["**/__tests__/**", "**/*.test.ts", "**/*.spec.ts", "e2e/**"],
@@ -418,11 +516,11 @@ export default defineConfig({
       rules: { "taimei/no-raw-form-element": "off" },
     },
     {
-      files: inBothTrees("app/start-application.ts"),
+      files: [rootedInOldTree("app/start-application.ts")],
       rules: { "taimei/no-direct-application-start": "off" },
     },
     {
-      files: [rootedInOldTree("prerender.ts")],
+      files: [rootedInOldTree("prerender.ts"), PRERENDER, APPLICATION_ENTRIES],
       rules: { "taimei/no-effect-run-in-web": "off" },
     },
     {
@@ -431,10 +529,11 @@ export default defineConfig({
     },
     {
       files: inBothTrees("app/*/entry.ts"),
-      rules: {
-        "taimei/no-browser-global-outside-command": "off",
-        "taimei/spa-http-client-only-in-foldkit-files": "off",
-      },
+      rules: { "taimei/no-browser-global-outside-command": "off" },
+    },
+    {
+      files: [rootedInOldTree("app/*/entry.ts")],
+      rules: { "taimei/spa-http-client-only-in-foldkit-files": "off" },
     },
     {
       files: inBothTrees("app/**"),
