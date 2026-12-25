@@ -78,7 +78,7 @@ docker compose -p taimei-e2e -f docker-compose.e2e.yml down --volumes
 
 ### dashboard の 2 つの実装で流す
 
-dashboard を effect/ui へ移す間 (#756)、dashboard の試験を今の実装 (project `chromium`) と新しい実装 (project `chromium-effect-ui`) の両方で流す。`tests/utils/tags.ts` の `UNMIGRATED_TAGS` に載せた tag の試験は、まだ移していないので、新しい実装では流さない。画面を移したら、その tag を外す。画面の比較も、外した tag の状態から新しい実装との比較に替わる (載せている間は、今の実装どうしを比べる)。
+フィーチャーフラグ `effect_ui_dashboard` がある間 (#756)、dashboard の試験を今の実装 (project `chromium`) と新しい実装 (project `chromium-effect-ui`) の両方で流す。`dashboard-parity.spec.ts` は、route ごとの状態で 2 つの実装の画面を比べる。
 
 入口は `/api/me` の応答で実装を選ぶので、応答を止めている間の画面は比べられない。失敗の応答を差し込む時は、本文に `releasedFeatures` を入れる。
 

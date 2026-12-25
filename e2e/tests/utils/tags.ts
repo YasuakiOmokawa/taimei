@@ -1,16 +1,14 @@
 import type { FeatureFlag } from "../../../src/feature-flag-registry";
 
-type DashboardTag =
+export type Tag =
+  | "@public"
+  | "@dashboard-parity"
   | "@dashboard-release"
   | "@dashboard-frame"
   | "@teams"
   | "@team"
   | "@team-management"
   | "@members";
-
-export type Tag = "@public" | DashboardTag;
-
-export const UNMIGRATED_TAGS: readonly DashboardTag[] = [];
 
 const RELEASED_FLAGS_HEADER = "x-taimei-testing-released";
 
