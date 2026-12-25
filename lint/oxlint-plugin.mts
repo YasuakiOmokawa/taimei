@@ -237,7 +237,7 @@ const noEffectRunInWeb = {
         context.report({
           node,
           message:
-            "web の画面は Effect を自分で走らせない。update か init の step に Command を足し、runtime が走らせる。Effect.run* を書けるのは、application の起動 (web/src/app/*/entry.ts) と web/prerender.ts だけ",
+            "web の画面は Effect を自分で走らせない。update か init の step に Command を足し、runtime が走らせる。Effect.run* を書けるのは、application の起動 (web/src/app/started-in-root.ts) と web/prerender.ts だけ",
         });
       }
     },

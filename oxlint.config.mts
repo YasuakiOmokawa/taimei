@@ -92,6 +92,8 @@ const PRERENDER = "web/prerender.ts";
 
 const APPLICATION_ENTRIES = "web/src/app/*/entry.ts";
 
+const STARTED_IN_ROOT = "web/src/app/started-in-root.ts";
+
 const NEW_TREE_TESTS = "web/src/**/__tests__/**";
 
 const OLD_AND_NEW_PRERENDER_TEST =
@@ -186,10 +188,17 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
   {
     group: ["effect/ui/html"],
-    importNames: ["BrowserHost", "BrowserRouter"],
+    importNames: ["BrowserHost"],
     message:
-      "BrowserHost と BrowserRouter を使えるのは application の起動 (web/src/app/*/entry.ts) だけ。effect/ui/html は使う名前だけを import する",
+      "BrowserHost を使えるのは application の起動 (web/src/app/*/entry.ts) だけ。effect/ui/html は使う名前だけを import する",
     allowedIn: [APPLICATION_ENTRIES],
+  },
+  {
+    group: ["effect/ui/html"],
+    importNames: ["BrowserRouter"],
+    message:
+      "BrowserRouter を使えるのは web/src/app/started-in-root.ts だけ。application の起動 (web/src/app/*/entry.ts) は startedInRoot に routes を渡す。effect/ui/html は使う名前だけを import する",
+    allowedIn: [STARTED_IN_ROOT],
   },
   {
     group: ["effect/ui/html"],
@@ -202,7 +211,7 @@ export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
     group: ["effect/ui/html"],
     importNames: ["HtmlHydrate"],
     message:
-      "HtmlHydrate は使わない。application は #root を空にしてから BrowserHost.mount で描く (web/src/app/*/entry.ts)",
+      "HtmlHydrate は使わない。application は #root を空にしてから BrowserHost.mount で描く (web/src/app/started-in-root.ts)",
     allowedIn: [],
   },
   {
@@ -549,7 +558,7 @@ export default defineConfig({
       rules: { "taimei/no-direct-application-start": "off" },
     },
     {
-      files: [rootedInOldTree("prerender.ts"), PRERENDER, APPLICATION_ENTRIES],
+      files: [rootedInOldTree("prerender.ts"), PRERENDER, STARTED_IN_ROOT],
       rules: { "taimei/no-effect-run-in-web": "off" },
     },
     {
@@ -557,7 +566,7 @@ export default defineConfig({
       rules: { "taimei/no-browser-global-outside-command": "off" },
     },
     {
-      files: inBothTrees("app/*/entry.ts"),
+      files: [rootedInOldTree("app/*/entry.ts"), STARTED_IN_ROOT],
       rules: { "taimei/no-browser-global-outside-command": "off" },
     },
     {
