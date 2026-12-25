@@ -1,0 +1,11 @@
+{
+  "extends": "./base.json",
+  "include": ["../foldkit/**/*.ts"],
+  "exclude": ["../foldkit/__tests__"],
+  "references": [
+    { "path": "./dashboard.json" },
+    { "path": "./privacy.json" },
+    { "path": "./shared.json" },
+    { "path": "./core.json" }
+  ]
+}

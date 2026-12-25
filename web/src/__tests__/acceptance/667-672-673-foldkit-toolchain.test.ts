@@ -268,14 +268,14 @@ export const view = () => {
 
 const UNFORMATTED = "export const   spaced=1\n";
 
-const FORM_IN_PAGE = "web/src/dashboard/pages/FormProbe.ts";
-const FORM_IN_SHARED_UI = "web/src/shared/ui/form-probe-view.ts";
-const SVG_IN_PAGE = "web/src/dashboard/pages/SvgProbe.ts";
+const FORM_IN_PAGE = "web/foldkit/dashboard/pages/FormProbe.ts";
+const FORM_IN_SHARED_UI = "web/foldkit/shared/ui/form-probe-view.ts";
+const SVG_IN_PAGE = "web/foldkit/dashboard/pages/SvgProbe.ts";
 const STORAGE_IN_NEW_FILE = "web/src/dashboard/storage-probe.ts";
 const PERSISTENCE_IN_NEW_FILE = "web/src/dashboard/persistence-probe.ts";
 const REPOS_IN_PAGE = "web/src/dashboard/pages/ReposProbe.ts";
 const EFFECT_RUN_IN_PAGE = "web/src/dashboard/pages/EffectRunProbe.ts";
-const STATE_IN_PAGE = "web/src/dashboard/pages/StateProbe.ts";
+const STATE_IN_PAGE = "web/foldkit/dashboard/pages/StateProbe.ts";
 const UNFORMATTED_NEW_FILE = "web/src/dashboard/pages/UnformattedProbe.ts";
 
 describe("#673 新しい web の file の違反を、bun run lint が流す oxlint が指摘する", () => {

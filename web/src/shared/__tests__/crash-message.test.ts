@@ -8,7 +8,16 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 it("回復できない失敗の文言を書く製品の file は crash-message.ts だけで、入口と Foldkit の失敗の画面はそこから読む", () => {
   const result = spawnSync(
     "git",
-    ["grep", "--untracked", "-l", "-F", CRASH_MESSAGE, "--", "web/src"],
+    [
+      "grep",
+      "--untracked",
+      "-l",
+      "-F",
+      CRASH_MESSAGE,
+      "--",
+      "web/src",
+      "web/foldkit",
+    ],
     { cwd: REPO_ROOT, encoding: "utf8" },
   );
 

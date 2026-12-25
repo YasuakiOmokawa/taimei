@@ -1,12 +1,9 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { expect, it } from "vitest";
 import {
   allowedFilesOf,
-  FOLDKIT_FREE_FILES,
   OUTSIDE_WEB_RESTRICTED_IMPORTS,
   type RestrictedImport,
-  WEB_RESTRICTED_IMPORTS,
+  WEB_SRC_RESTRICTED_IMPORTS,
 } from "../../oxlint.config.mjs";
 import { FEATURE_FLAGS_BINDING } from "../../src/feature-flags";
 import {
@@ -14,8 +11,6 @@ import {
   oxlintLinesByFile,
   sortedLines,
 } from "./oxlint-fixture";
-
-const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
 type ScopedRule = {
   readonly name: string;
@@ -34,7 +29,14 @@ const OUTSIDE_WEB_PATHS = [
   "scripts/probe.ts",
 ];
 
-const WEB_PATHS = ["web/src/probe.ts", "web/src/__tests__/probe.ts"];
+const NEW_TREE_PATHS = ["web/src/probe.ts", "web/src/__tests__/probe.ts"];
+
+const OLD_TREE_PATHS = [
+  "web/foldkit/probe.ts",
+  "web/foldkit/__tests__/probe.ts",
+];
+
+const WEB_PATHS = [...NEW_TREE_PATHS, ...OLD_TREE_PATHS];
 
 const NON_WEB_PATHS = [...OUTSIDE_WEB_PATHS, "db/probe.ts"];
 
@@ -134,8 +136,13 @@ const SCOPED_RULES: readonly ScopedRule[] = [
       "export const here = () => window.location.href;",
     ),
     violatingLines: [1],
-    flaggedPaths: ["web/src/probe.ts"],
+    flaggedPaths: [
+      "web/foldkit/probe.ts",
+      "web/foldkit/dashboard/pages/Probe.ts",
+    ],
     exemptPaths: [
+      "web/src/probe.ts",
+      "web/foldkit/probe.test.ts",
       "src/probe.ts",
       "src/server/probe.ts",
       "scripts/prerender.ts",
@@ -459,6 +466,39 @@ const SCOPED_RULES: readonly ScopedRule[] = [
     exemptPaths: NON_WEB_PATHS,
   },
   {
+    name: "web/src/ で Foldkit の package を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/foldkit/",
+    source: lines(
+      'import { Command } from "foldkit";',
+      'import type { Html } from "foldkit/html";',
+      'import * as Button from "@foldkit/ui/button";',
+      'import { Schema } from "effect";',
+    ),
+    violatingLines: [1, 2, 3],
+    flaggedPaths: [
+      ...NEW_TREE_PATHS,
+      "web/src/main.ts",
+      "web/src/shared/spa-http-client.ts",
+    ],
+    exemptPaths: OLD_TREE_PATHS,
+  },
+  {
+    name: "web/src/ で凍結した旧い画面を import する",
+    code: "eslint(no-restricted-imports)",
+    remedy: "web/src/main.ts",
+    source: lines(
+      'import { view } from "../foldkit/app/public/main";',
+      'export const lazy = () => import("../foldkit/app/public/entry");',
+      'import type { Model } from "../../foldkit/app/public/main";',
+      'import { brandView } from "@/web/foldkit/shared/ui/brand-view";',
+      'import { runtimeForPath } from "./app/runtime-for-path";',
+    ),
+    violatingLines: [1, 2, 3, 4],
+    flaggedPaths: [...NEW_TREE_PATHS, "web/src/shared/spa-http-client.ts"],
+    exemptPaths: ["web/src/main.ts", ...OLD_TREE_PATHS],
+  },
+  {
     name: "web の外の test でない file にコメントを書く (印の ponytail: ・shortcut: ・@effect-leakable-service は通る)",
     code: "taimei(no-code-comment-outside-web)",
     remedy: "directive",
@@ -579,7 +619,7 @@ const importsOf = (table: readonly RestrictedImport[]) =>
 
 const allowedFileExpectations = [
   OUTSIDE_WEB_RESTRICTED_IMPORTS,
-  WEB_RESTRICTED_IMPORTS,
+  WEB_SRC_RESTRICTED_IMPORTS,
 ].flatMap((table) =>
   allowedFilesOf(table).map((file) => ({
     file,
@@ -602,29 +642,5 @@ it.each(allowedFileExpectations)(
   ({ file, flaggedLines }) => {
     expect(flaggedLines).not.toEqual([]);
     expect(lintedAllowedFiles[file]).toEqual(flaggedLines);
-  },
-);
-
-const lintedFoldkitFreeFiles = oxlintLinesByFile(
-  Object.fromEntries(
-    FOLDKIT_FREE_FILES.map((file) => [
-      file,
-      lines(
-        'import { Command } from "foldkit";',
-        'import type { Html } from "foldkit/html";',
-        'import * as Button from "@foldkit/ui/button";',
-        'import * as Sentry from "@sentry/cloudflare";',
-        'import { Schema } from "effect";',
-      ),
-    ]),
-  ),
-  "eslint(no-restricted-imports)",
-);
-
-it.each(FOLDKIT_FREE_FILES)(
-  "新旧の画面が共有する %s は Foldkit を import できず、ほかの制限も効き続ける",
-  (file) => {
-    expect(existsSync(path.join(REPO_ROOT, file))).toBe(true);
-    expect(lintedFoldkitFreeFiles[file]).toEqual([1, 2, 3, 4]);
   },
 );

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -38,6 +39,25 @@ const SKIPPED_IN_COPY = new Set(["node_modules"]);
 const SKIPPED_IN_WEB_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 const ACCEPTANCE_DIR = "web/src/__tests__/acceptance";
 
+const FROZEN_TREE_TESTS_NOT_RUNNABLE_IN_COPY = [
+  "web/foldkit/__tests__/acceptance",
+  "web/src/__tests__/foldkit-tree-frozen.test.ts",
+];
+
+const PAGES_IMPORTED_BY_FIXTURES = [
+  "web/src/dashboard/pages/Teams.ts",
+  "web/src/landing/pages/Landing.ts",
+  "web/src/privacy/pages/Privacy.ts",
+];
+
+const writeMissingPagesInto = (copy: string) => {
+  for (const page of PAGES_IMPORTED_BY_FIXTURES) {
+    if (!existsSync(path.join(copy, page))) {
+      writeInto(copy, page, "export {};\n");
+    }
+  }
+};
+
 const repoCopy = () => {
   const copy = mkdtempSync(path.join(tmpdir(), "taimei-688-"));
   temporaryDirs.push(copy);
@@ -58,12 +78,18 @@ const repoCopy = () => {
       symlinkSync(source, target);
     }
   }
-  rmSync(path.join(copy, ACCEPTANCE_DIR), { recursive: true, force: true });
+  for (const removed of [
+    ACCEPTANCE_DIR,
+    ...FROZEN_TREE_TESTS_NOT_RUNNABLE_IN_COPY,
+  ]) {
+    rmSync(path.join(copy, removed), { recursive: true, force: true });
+  }
   writeInto(
     copy,
     `${ACCEPTANCE_DIR}/acceptance-placeholder.test.ts`,
     'import { it } from "vitest";\nit("placeholder", () => {});\n',
   );
+  writeMissingPagesInto(copy);
   mkdirSync(path.join(copy, "node_modules"));
   for (const entry of readdirSync(path.join(REPO_ROOT, "node_modules"))) {
     if (entry !== ".cache") {
@@ -147,15 +173,15 @@ const OTHER_DOMAIN_FROM_PAGE_FIXTURES = [
 const TO_APP_FIXTURES = [
   fixture(
     "web/src/dashboard/acceptance-fixture-dashboard-to-app.ts",
-    "../app/document-navigation",
+    "../app/runtime-for-path",
   ),
   fixture(
     "web/src/dashboard/pages/AcceptanceFixtureDashboardPageToApp.ts",
-    "../../app/dashboard/route",
+    "../../app/runtime-for-path",
   ),
   fixture(
     "web/src/shared/acceptance-fixture-shared-to-app.ts",
-    "../app/document-navigation",
+    "../app/runtime-for-path",
   ),
 ];
 
@@ -181,7 +207,22 @@ const TEST_FIXTURES = [
   ),
   fixture(
     "web/src/shared/ui/__tests__/acceptance-fixture-shared-ui-test-to-dashboard.ts",
-    "../../../dashboard/mutation",
+    "../../../dashboard/async-data",
+  ),
+];
+
+const TO_FROZEN_TREE_FIXTURES = [
+  fixture(
+    "web/src/dashboard/acceptance-fixture-dashboard-to-frozen-tree.ts",
+    "../../foldkit/dashboard/section-view",
+  ),
+  fixture(
+    "web/src/privacy/pages/AcceptanceFixturePrivacyPageToFrozenTree.ts",
+    "../../../foldkit/privacy/pages/Privacy",
+  ),
+  fixture(
+    "web/src/shared/acceptance-fixture-shared-to-frozen-tree.ts",
+    "../../foldkit/shared/submission",
   ),
 ];
 
@@ -201,7 +242,7 @@ const ALLOWED_FIXTURES = [
   {
     file: "web/src/dashboard/pages/AcceptanceFixtureDashboardPageAllowed.ts",
     source:
-      'import { SESSION_HEADER } from "../../../../src/spa-contract";\nimport * as level from "../level";\nimport * as submission from "../../shared/submission";\nexport const fixture = { SESSION_HEADER, level, submission };\n',
+      'import { SESSION_HEADER } from "../../../../src/spa-contract";\nimport * as level from "../level";\nimport * as leaveSpa from "../../shared/leave-spa";\nexport const fixture = { SESSION_HEADER, level, leaveSpa };\n',
   },
   fixture(
     "web/src/privacy/__tests__/acceptance-fixture-privacy-test-to-own-page.ts",
@@ -218,6 +259,7 @@ const typecheckWithViolations = lazily(() => {
     ...TO_APP_FIXTURES,
     ...SHARED_TO_PAGE_FIXTURES,
     ...TEST_FIXTURES,
+    ...TO_FROZEN_TREE_FIXTURES,
   ]) {
     writeInto(copy, file, source);
   }
@@ -264,6 +306,12 @@ describe("#688 page と app の境界の型", () => {
 
   it.each(TEST_FIXTURES)(
     "AC-006 domain の試験が別の domain を、shared の試験が domain を import すると、bun run typecheck がその file の TS6307 を出す ($file)",
+    ({ file }) => expectTs6307For(file),
+    SLOW_TEST_TIMEOUT,
+  );
+
+  it.each(TO_FROZEN_TREE_FIXTURES)(
+    "domain と shared の file が凍結した旧い画面を import すると、bun run typecheck がその file の TS6307 を出す ($file)",
     ({ file }) => expectTs6307For(file),
     SLOW_TEST_TIMEOUT,
   );

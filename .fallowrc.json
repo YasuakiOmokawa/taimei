@@ -9,7 +9,8 @@
     "infra/stage-outputs.ts",
     "infra/check-worker.ts",
     "infra/check-drift.ts",
-    "scripts/guard-stacked-merge.ts"
+    "scripts/guard-stacked-merge.ts",
+    "scripts/move-foldkit-tree.ts"
   ],
   "ignorePatterns": ["repos/**"],
   "ignoreDependencies": [
@@ -25,19 +26,19 @@
       "exports": ["default"]
     },
     {
-      "file": "web/src/app/*/main.ts",
+      "file": "web/foldkit/app/*/main.ts",
       "exports": ["Model", "Message", "init", "update", "view"]
     },
     {
-      "file": "web/src/*/pages/*.ts",
+      "file": "web/foldkit/*/pages/*.ts",
       "exports": ["Model", "Message", "OutMessage", "init", "update", "view"]
     },
     {
-      "file": "web/src/dashboard/mutation.ts",
+      "file": "web/foldkit/dashboard/mutation.ts",
       "exports": ["Message"]
     },
     {
-      "file": "web/src/dashboard/my-levels-form.ts",
+      "file": "web/foldkit/dashboard/my-levels-form.ts",
       "exports": ["Model", "OutMessage", "init", "update"]
     }
   ],
@@ -58,15 +59,15 @@
       },
       {
         "name": "spa-page",
-        "patterns": ["web/src/*/pages/**"]
+        "patterns": ["web/{src,foldkit}/*/pages/**"]
       },
       {
         "name": "spa-application",
-        "patterns": ["web/src/app/**"]
+        "patterns": ["web/{src,foldkit}/app/**"]
       },
       {
         "name": "spa",
-        "patterns": ["web/src/**"]
+        "patterns": ["web/{src,foldkit}/**"]
       },
       {
         "name": "non-production",

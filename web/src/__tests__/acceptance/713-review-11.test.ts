@@ -56,6 +56,7 @@ const SKIPPED_IN_COPY = new Set(["node_modules"]);
 const SKIPPED_IN_DIR_COPY = new Set(["dist", "tsconfig.tsbuildinfo"]);
 const ACCEPTANCE_DIRS = [
   "web/src/__tests__/acceptance",
+  "web/foldkit/__tests__/acceptance",
   "src/__tests__/acceptance",
 ];
 
@@ -142,18 +143,9 @@ describe("#713 11-1 レベルの 1 件の、送る形と受ける形", () => {
 });
 
 const WEB_SOURCES_OUTSIDE_TESTS = [
-  ":(glob)web/src/*.ts",
-  ":(glob)web/src/app/*.ts",
-  "web/src/app/dashboard",
-  "web/src/app/public",
-  ":(glob)web/src/dashboard/*.ts",
-  "web/src/dashboard/pages",
-  ":(glob)web/src/landing/*.ts",
-  "web/src/landing/pages",
-  ":(glob)web/src/privacy/*.ts",
-  "web/src/privacy/pages",
-  ":(glob)web/src/shared/*.ts",
-  ":(glob)web/src/shared/ui/*.ts",
+  "web/src",
+  "web/foldkit",
+  ":(exclude,glob)web/**/__tests__/**",
 ];
 
 const RESPONSE_SHAPE_OF_CONTRACT = [
@@ -252,7 +244,7 @@ describe("#713 11-3 動いている Worker を壊す migration", () => {
   );
 });
 
-const TEAM_PAGE = "web/src/dashboard/pages/Team.ts";
+const TEAM_PAGE = "web/foldkit/dashboard/pages/Team.ts";
 
 describe("#713 11-4 チームの page", () => {
   it("AC-009 web/src/dashboard/pages/Team.ts で、星取表の表 (h.table) と自分のレベルの記入欄 (checkboxView) を書かない", () => {
@@ -269,8 +261,8 @@ describe("#713 11-4 チームの page", () => {
         "run",
         "--project",
         "web",
-        "web/src/__tests__/acceptance/684-team-page.test.ts",
-        "web/src/__tests__/acceptance/685-team-management.test.ts",
+        "web/foldkit/__tests__/acceptance/684-team-page.test.ts",
+        "web/foldkit/__tests__/acceptance/685-team-management.test.ts",
       );
 
       expect(result.status).toBe(0);

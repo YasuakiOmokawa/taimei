@@ -2,6 +2,7 @@
   "extends": "./base.json",
   "include": ["../src/app/**/*.ts", "../src/main.ts"],
   "references": [
+    { "path": "./foldkit.json" },
     { "path": "./landing.json" },
     { "path": "./privacy.json" },
     { "path": "./dashboard.json" },

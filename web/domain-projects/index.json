@@ -10,6 +10,7 @@
     { "path": "./privacy.pages.json" },
     { "path": "./dashboard.json" },
     { "path": "./dashboard.pages.json" },
+    { "path": "./foldkit.json" },
     { "path": "./app.json" }
   ]
 }

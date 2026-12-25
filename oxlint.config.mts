@@ -87,7 +87,7 @@ export const OUTSIDE_WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
 ];
 
-export const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
+const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   {
     group: ["**/repos/**", "repos/**"],
     message:
@@ -132,6 +132,22 @@ export const WEB_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
   },
 ];
 
+export const WEB_SRC_RESTRICTED_IMPORTS: readonly RestrictedImport[] = [
+  ...WEB_RESTRICTED_IMPORTS,
+  {
+    group: ["foldkit", "foldkit/**", "@foldkit/**"],
+    message:
+      "web/src/ は Foldkit を使わない。Foldkit で書いた画面は web/foldkit/ に凍結してある (#756)",
+    allowedIn: [],
+  },
+  {
+    group: ["../**/foldkit/**", "**/web/foldkit/**"],
+    message:
+      "web/foldkit/ は凍結した旧い画面。使えるのは、画面を選んで起動する入口 (web/src/main.ts) だけ (#756)",
+    allowedIn: ["web/src/main.ts"],
+  },
+];
+
 const noRestrictedImportsOf = (
   table: readonly RestrictedImport[],
 ): [
@@ -161,43 +177,6 @@ const restrictedImportOverridesOf = (
       "no-restricted-imports": noRestrictedImportsOf(
         table.filter(({ allowedIn }) => !allowedIn.includes(file)),
       ),
-    },
-  }));
-
-const FOLDKIT: RestrictedImport = {
-  group: ["foldkit", "foldkit/**", "@foldkit/**"],
-  message:
-    "Foldkit の画面と effect/ui の画面が共有する file と、入口は、Foldkit を import しない (#756)",
-  allowedIn: [],
-};
-
-export const FOLDKIT_FREE_FILES = [
-  "web/src/app/runtime-for-path.ts",
-  "web/src/dashboard/async-data.ts",
-  "web/src/dashboard/cache-slot.ts",
-  "web/src/dashboard/level.ts",
-  "web/src/dashboard/skill-matrix.ts",
-  "web/src/main.ts",
-  "web/src/privacy/facts.ts",
-  "web/src/shared/crash-message.ts",
-  "web/src/shared/early-fetch.ts",
-  "web/src/shared/failure-message.ts",
-  "web/src/shared/leave-spa.ts",
-  "web/src/shared/sign-in-path.ts",
-  "web/src/shared/spa-http-client.ts",
-  "web/src/shared/ui/class-names.ts",
-];
-
-const foldkitFreeOverrides = (): readonly OxlintOverride[] =>
-  FOLDKIT_FREE_FILES.map((file) => ({
-    files: [file],
-    rules: {
-      "no-restricted-imports": noRestrictedImportsOf([
-        ...WEB_RESTRICTED_IMPORTS.filter(
-          ({ allowedIn }) => !allowedIn.includes(file),
-        ),
-        FOLDKIT,
-      ]),
     },
   }));
 
@@ -243,7 +222,12 @@ const SOURCE_DIRECTORIES_OUTSIDE_WEB = [
   "lint/**",
 ];
 
-const rootedInWeb = (glob: string) => `web/${glob}`;
+const rootedInOldTree = (glob: string) => `web/foldkit/${glob}`;
+
+const inBothTrees = (glob: string) => [
+  `web/src/${glob}`,
+  rootedInOldTree(glob),
+];
 
 type Severity = "error" | "warn" | "off";
 
@@ -262,11 +246,11 @@ const severitiesOf = (
   );
 
 const foldkitOverrides = (): readonly OxlintOverride[] => [
-  { files: ["web/**"], rules: severitiesOf(recommended.rules) },
+  { files: [rootedInOldTree("**")], rules: severitiesOf(recommended.rules) },
   ...recommended.overrides.map((override) => ({
-    files: override.files.map(rootedInWeb),
+    files: override.files.map(rootedInOldTree),
     ...("excludeFiles" in override
-      ? { excludeFiles: override.excludeFiles.map(rootedInWeb) }
+      ? { excludeFiles: override.excludeFiles.map(rootedInOldTree) }
       : {}),
     rules: severitiesOf(override.rules),
   })),
@@ -329,11 +313,18 @@ export default defineConfig({
         "taimei/no-code-comment": "error",
       },
     },
-    ...restrictedImportOverridesOf(WEB_RESTRICTED_IMPORTS),
-    ...foldkitFreeOverrides(),
+    {
+      files: ["web/src/**"],
+      rules: {
+        "no-restricted-imports": noRestrictedImportsOf(
+          WEB_SRC_RESTRICTED_IMPORTS,
+        ),
+      },
+    },
+    ...restrictedImportOverridesOf(WEB_SRC_RESTRICTED_IMPORTS),
     {
       files: ["web/**"],
-      excludeFiles: ["web/src/**/__tests__/**"],
+      excludeFiles: inBothTrees("**/__tests__/**"),
       rules: {
         "taimei/no-effect-run-in-web": "error",
         "taimei/no-browser-global-outside-command": "error",
@@ -423,15 +414,15 @@ export default defineConfig({
       },
     },
     {
-      files: ["web/src/shared/ui/**"],
+      files: inBothTrees("shared/ui/**"),
       rules: { "taimei/no-raw-form-element": "off" },
     },
     {
-      files: ["web/src/app/start-application.ts"],
+      files: inBothTrees("app/start-application.ts"),
       rules: { "taimei/no-direct-application-start": "off" },
     },
     {
-      files: ["web/prerender.ts"],
+      files: [rootedInOldTree("prerender.ts")],
       rules: { "taimei/no-effect-run-in-web": "off" },
     },
     {
@@ -439,14 +430,14 @@ export default defineConfig({
       rules: { "taimei/no-browser-global-outside-command": "off" },
     },
     {
-      files: ["web/src/app/*/entry.ts"],
+      files: inBothTrees("app/*/entry.ts"),
       rules: {
         "taimei/no-browser-global-outside-command": "off",
         "taimei/spa-http-client-only-in-foldkit-files": "off",
       },
     },
     {
-      files: ["web/src/app/**"],
+      files: inBothTrees("app/**"),
       rules: { "taimei/leave-spa-import-only-in-app": "off" },
     },
     {
@@ -461,14 +452,14 @@ export default defineConfig({
       rules: { "taimei/cause-lookup-only-in-failure-message": "off" },
     },
     {
-      files: ["web/src/dashboard/mutation.ts"],
+      files: inBothTrees("dashboard/mutation.ts"),
       rules: {
         "taimei/mutation-endpoint-only-in-mutation-module": "off",
         "taimei/mutation-start-only-through-submit": "off",
       },
     },
     {
-      files: ["web/src/shared/ui/icon-view.ts"],
+      files: inBothTrees("shared/ui/icon-view.ts"),
       rules: { "taimei/no-raw-svg-element": "off" },
     },
   ],
