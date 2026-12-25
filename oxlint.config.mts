@@ -453,7 +453,6 @@ export default defineConfig({
         "taimei/leave-spa-import-only-in-app": "error",
         "taimei/cause-lookup-only-in-failure-message": "error",
         "taimei/mutation-endpoint-only-in-mutation-module": "error",
-        "taimei/mutation-start-only-through-submit": "error",
         "typescript/consistent-type-assertions": [
           "error",
           { assertionStyle: "never" },
@@ -481,6 +480,7 @@ export default defineConfig({
       rules: {
         "taimei/no-direct-application-start": "error",
         "taimei/no-foldkit-navigation-load": "error",
+        "taimei/mutation-start-only-through-submit": "error",
         "taimei/spa-http-client-only-in-foldkit-files": "error",
       },
     },
@@ -590,10 +590,11 @@ export default defineConfig({
     },
     {
       files: inBothTrees("dashboard/mutation.ts"),
-      rules: {
-        "taimei/mutation-endpoint-only-in-mutation-module": "off",
-        "taimei/mutation-start-only-through-submit": "off",
-      },
+      rules: { "taimei/mutation-endpoint-only-in-mutation-module": "off" },
+    },
+    {
+      files: [rootedInOldTree("dashboard/mutation.ts")],
+      rules: { "taimei/mutation-start-only-through-submit": "off" },
     },
     {
       files: inBothTrees("shared/ui/icon-view.ts"),
