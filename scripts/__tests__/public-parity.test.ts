@@ -21,7 +21,7 @@ afterEach(() => rmSync(dist, { recursive: true, force: true }));
 it.each<[pathname: string, file: string]>([
   ["/", "index.html"],
   ["/privacy", "privacy.html"],
-  ["/favicon.ico", "favicon.ico", "星 1.png"],
+  ["/favicon.ico", "favicon.ico"],
   ["/%E6%98%9F%201.png", "星 1.png"],
   ["/no-such-page", "index.html"],
   ["/dashboard/teams", "index.html"],
