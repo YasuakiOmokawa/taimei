@@ -69,8 +69,9 @@ docker compose -p taimei-e2e -f docker-compose.e2e.yml down --volumes
 | spec | 内容 |
 |------|------|
 | `public.spec.ts` | 公開ページ (`/`・`/privacy`) の表示と遷移。JS の前後で見た目が変わらないことを含め、console の error が 0 件 |
-| `auth.spec.ts` | taimei-auth への誘導 (未ログイン、ランディングページのログイン、事業所の無い利用者)。taimei-auth の画面は開かず、遷移の要求の URL を見る |
+| `auth.spec.ts` | taimei-auth への誘導 (未ログイン、途中のログイン切れ、ランディングページのログイン、事業所の無い利用者)。taimei-auth の画面は開かず、遷移の要求の URL を見る |
 | `dashboard-release.spec.ts` | project の header どおりに、新しい dashboard と今の dashboard を出し分けること |
+| `dashboard-frame.spec.ts` | dashboard の枠 (header、nav、footer) の link が、document を読み直すか、画面の中で移るか、新しいタブで開くか |
 | `dashboard-parity.spec.ts` | 今の dashboard と新しい dashboard の画面が、同じ data で画素も読み上げも同じこと |
 | `teams.spec.ts` | チーム一覧、他の事業所のチームが出ないこと (画面と API)、事業所の切り替え、空と失敗の表示、JS が描く前にランディングページを見せないこと |
 | `members.spec.ts` | メンバー一覧、別の事業所の人が出ないこと (画面と API)、header からメンバー画面に移ること、招待は taimei-auth を新しいタブで開くこと |
