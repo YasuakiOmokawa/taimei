@@ -3,7 +3,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
-import { PublicApp } from "./src/app/public/main";
+import { PublicApp, publicAppProps } from "./src/app/public/main";
 import { PublicRoute } from "./src/app/public/route";
 
 const ROOT = '<div id="root"></div>';
@@ -25,7 +25,7 @@ const replacingOnly = (
 
 export const prerenderedDocument = async (template: string, url: string) => {
   const { html, head, failures } = await Effect.runPromise(
-    HtmlServer.renderToHtml(PublicApp, Router.props(PublicRoute)).pipe(
+    HtmlServer.renderToHtml(PublicApp, publicAppProps).pipe(
       Effect.provide(Router.static({ routes: PublicRoute, url })),
     ),
   );
@@ -42,6 +42,7 @@ export const prerenderedDocument = async (template: string, url: string) => {
 const PRIVACY_FILE_SERVED_WITHOUT_TRAILING_SLASH_REDIRECT = "privacy.html";
 
 const PAGES = [
+  { url: "/", file: "index.html" },
   {
     url: "/privacy",
     file: PRIVACY_FILE_SERVED_WITHOUT_TRAILING_SLASH_REDIRECT,

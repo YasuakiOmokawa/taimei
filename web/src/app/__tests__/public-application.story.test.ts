@@ -1,7 +1,12 @@
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { HtmlLocator } from "effect/ui/html/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PublicRoute } from "../public/route";
 import { withPublicAppAt } from "./opened-public-application";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("application public は URL を route に読む", () => {
   it.each([
@@ -24,5 +29,32 @@ describe("application public は URL を route に読む", () => {
         app.navigate("/privacy").pipe(Effect.map(app.route)),
       ),
     ).toEqual(PublicRoute.Privacy());
+  });
+});
+
+describe("application public の LP の page", () => {
+  it("LP の page の Message を page に渡し、URL が替わると開いていたメニューを閉じる", async () => {
+    const signInLinks = HtmlLocator.role("link", { name: "ログイン" });
+
+    await withPublicAppAt("/", ({ play, navigate }) =>
+      Effect.gen(function* () {
+        yield* play.click(HtmlLocator.role("button", { name: "メニュー" }));
+        yield* play.expect(signInLinks).toHaveCount(2);
+        yield* navigate("/privacy");
+        yield* navigate("/");
+        yield* play.expect(signInLinks).toHaveCount(1);
+      }),
+    );
+  });
+
+  it("LP でロゴを押すと、窓を先頭へ戻す", async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("window", { scrollTo });
+
+    await withPublicAppAt("/", ({ play }) =>
+      play.click(HtmlLocator.role("link", { name: "myservicelogo" })),
+    );
+
+    expect(scrollTo.mock.calls).toEqual([[{ top: 0, behavior: "instant" }]]);
   });
 });

@@ -1,6 +1,7 @@
-import { Schema } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 import { Head, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { LandingPage } from "../../landing/pages/Landing";
 import { PRIVACY_TITLE, privacyView } from "../../privacy/pages/Privacy";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import { PublicRoute } from "./route";
@@ -17,7 +18,7 @@ const TITLE_BY_ROUTE: Record<PublicRoute["_tag"], string> = {
 
 export const PublicApp = Html.component({
   name: "PublicApp",
-  props: Schema.Struct({ route: PublicRoute }),
+  props: Schema.Struct({ route: PublicRoute, currentYear: Schema.Int }),
   model: Schema.Struct({ route: PublicRoute }),
   message: PublicMessage,
 }).make({
@@ -33,8 +34,20 @@ export const PublicApp = Html.component({
   head: ({ model }) => [Head.title(TITLE_BY_ROUTE[model.route._tag])],
   view: (h, { route }) =>
     PublicRoute.match(route, {
-      Landing: () => h.p.children("移行中"),
+      Landing: () =>
+        LandingPage(h, {
+          props: {
+            landingHref: PublicRoute.Landing.href(),
+            privacyHref: PublicRoute.Privacy.href(),
+            currentYear: h.props.currentYear,
+          },
+        }),
       Privacy: () => privacyView(h),
       NotFound: () => h.p.children("Not Found"),
     }),
+});
+
+export const publicAppProps = Effect.all({
+  route: Router.currentRoute(PublicRoute),
+  currentYear: Effect.map(DateTime.nowAsDate, (now) => now.getFullYear()),
 });

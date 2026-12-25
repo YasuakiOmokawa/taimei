@@ -1,15 +1,22 @@
 import { Effect, type Scope } from "effect";
+import { TestClock } from "effect/testing";
 import { Router } from "effect/ui";
+import { HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { runOnTestHost } from "../../shared/__tests__/effect-ui-runners";
-import { PublicApp } from "../public/main";
+import { PublicApp, publicAppProps } from "../public/main";
 import { PublicRoute } from "../public/route";
 
+export const YEAR_AT_START = 2031;
+
 const mountedApp = Effect.gen(function* () {
-  const root = yield* TestHost.mount(PublicApp, Router.props(PublicRoute));
+  yield* TestClock.setTime(Date.UTC(YEAR_AT_START, 5, 15, 12));
+  const play = yield* HtmlPlay.make(PublicApp, publicAppProps);
+  const { root } = play;
   const router = yield* Router.Router;
   yield* TestHost.settle;
   return {
+    play,
     root,
     title: () => root.head().title,
     route: () => root.model()?.route,
