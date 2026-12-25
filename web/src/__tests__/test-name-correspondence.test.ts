@@ -74,6 +74,14 @@ const COUNTERPART_BY_OLD_FILE: Readonly<
       "読んだ年を Model に入れる": YEAR_IS_REQUIRED_PROP,
     },
   },
+  "web/foldkit/dashboard/__tests__/mutation.story.test.ts": {
+    newFile: "web/src/dashboard/__tests__/mutation.story.test.ts",
+    reasonByOmittedName: {},
+  },
+  "web/foldkit/dashboard/__tests__/mutation.types.test.ts": {
+    newFile: "web/src/dashboard/__tests__/mutation.types.test.ts",
+    reasonByOmittedName: {},
+  },
   "web/foldkit/__tests__/acceptance/682-dashboard-ui-parts.test.ts": {
     newFile: "web/src/__tests__/acceptance/682-dashboard-ui-parts.test.ts",
     reasonByOmittedName: {
