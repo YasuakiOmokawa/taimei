@@ -14,7 +14,8 @@
 
 - app と Worker の binding は `infra/alchemy.run.ts` で宣言する。flag とルールは dashboard で作り、宣言しない。宣言すると、dashboard での切り替えが定義との差として報告される
 - flag の Default は off にし、ルールは「`companyId` が事業所の id のリストのどれか」と「全体に公開 (条件の無いルール)」の 2 つの形に限る。dashboard では全体への公開を、どのルールにも当たらない時の割合を 100 にして作る
-- 途中の割合での公開は使わない。Flagship は割合の振り分けに既定で `targetingKey` を使い、値が無いと評価のたびに無作為に振り分ける。taimei が渡すのは `companyId` だけなので、同じ事業所でも要求ごとに結果が変わる
+- 途中の割合での公開は使わない。どの事業所に公開したかを、運用者が選べないためである
+- 評価には事業所の id を `companyId` と `targetingKey` の両方で渡す。Flagship は割合の振り分けに既定で `targetingKey` を使い、値が無いと評価のたびに無作為に振り分ける。誤って途中の割合にしても、同じ事業所の結果は要求ごとに変わらない
 - 製品の評価は [`src/feature-flags.ts`](../../src/feature-flags.ts) だけが行い、session の事業所の id を必ず渡す
 - 評価できない時は未公開にする。timeout は taimei-auth の 2 秒より短くする。dashboard の起動が必ず `GET /api/me` を待つためである
 - 無効にした flag は Default の値に依らず未公開にする。Flagship は無効の flag に Default を返すので、誤って on にしてあると、止めたつもりの機能が公開されたまま残る
