@@ -10,7 +10,9 @@
     "infra/stage-outputs.ts",
     "infra/check-worker.ts",
     "infra/check-drift.ts",
+    "scripts/check.ts",
     "scripts/guard-stacked-merge.ts",
+    "scripts/restore-timers-after-each-test.ts",
     "scripts/web-domain-projects.ts",
     "oxlint.config.mts"
   ],

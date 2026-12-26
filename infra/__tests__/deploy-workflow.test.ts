@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { CHECKS } from "@/scripts/checks";
 
 const WORKFLOWS = ".github/workflows";
 
@@ -63,9 +64,21 @@ it("どの workflow も、定義を通らない wrangler の deploy と、資源
   ).toEqual([]);
 });
 
-it("lint の job は pull request で走り、本番の bundle を build する (build できない変更を merge の前に止める)", () => {
-  expect(workflow("lint.yml")).toMatch(/^\s*pull_request:/m);
-  expect(workflow("lint.yml")).toMatch(
-    /^\s*run:.*scripts\/build-bundle\.sh production\s*$/m,
+it("検査の表のどの job にも、その検査を全部流す workflow がある (無いと、手元だけで流れて CI では流れない)", () => {
+  const run = readdirSync(WORKFLOWS).flatMap((name) =>
+    [
+      ...workflow(name).matchAll(/^ {6}- run: bun run check --job (\S+)$/gm),
+    ].map(([, job]) => job),
   );
+  expect(run.toSorted()).toEqual(
+    [...new Set(Object.values(CHECKS).map(({ job }) => job))].toSorted(),
+  );
+});
+
+it("検査の表の lint の job は、本番の bundle を build する (build できない変更を merge の前に止める)", () => {
+  expect(CHECKS.bundle).toEqual({
+    job: "lint",
+    command: "bash scripts/bundle.sh production",
+    needs: ["build"],
+  });
 });
