@@ -1,7 +1,7 @@
-# ADR-0009: e2e が使う taimei-auth を SDK の version で固定し、SDK に入った compose の断片で起動する
+# ADR-0009: e2e と開発環境が使う taimei-auth を SDK の version で固定し、本番以外の package に入ったもので起動する
 
-- **Status**: Accepted (2026-10-20、改訂 2026-10-22 でこの決定を開発環境にも広げた)。taimei-auth を submodule の commit で固定する以前の決定 (ADR-0003。文書は消し、git の履歴に残る) を置き換えた
-- **References**: #631、#646、#725、taimei-auth の ADR-0020
+- **Status**: Accepted (2026-10-20、改訂 2026-10-22 でこの決定を開発環境にも広げ、改訂 2026-12-26 で e2e の起動を compose の断片から package の command に替えた)。taimei-auth を submodule の commit で固定する以前の決定 (ADR-0003。文書は消し、git の履歴に残る) を置き換えた
+- **References**: #631、#646、#725、#837、taimei-auth の ADR-0020
 
 ## Context
 
@@ -9,12 +9,11 @@ e2e と開発環境は、認証の server である taimei-auth につなぐ。t
 
 ## Decision
 
-- e2e と開発用の compose は本番以外の package `@taimei-code/auth-client-non-production` に入っている compose の断片を `include:` する。taimei-auth に渡すのは `e2e/taimei-auth.env` の `TAIMEI_AUTH_*` だけで、2 つの compose が同じ file を使う。session の署名の鍵は断片の既定値を使う
+- e2e は本番以外の package `@taimei-code/auth-client-non-production` の command `taimei-auth-testing` で、開発用の compose は同じ package の compose の断片の `include:` で、taimei-auth を起動する。どちらも `e2e/taimei-auth.env` の `TAIMEI_AUTH_*` を渡す (e2e は起動のたびに変わる URL と port だけを上書きする)。session の署名の鍵は package の既定値を使う
 - taimei-auth の version は root の `package.json` の `@taimei-code/auth-client` と本番以外の package で固定する。2 つの version は同じにし、Dependabot は 1 つの group で上げる。submodule は使わない
-- e2e の container は root の本番以外の package を read-only で mount する。e2e の package には足さない
-- CI は compose の前に root で `bun install` し、`docker login ghcr.io` する。どちらも `NPM_TOKEN` (`read:packages`) を使う
+- CI の `bun install` は `NPM_TOKEN` (`read:packages`) を使う
 - browser が taimei-auth に届くよう、開発用の compose だけが host の 3100 を開く (`docker-compose.taimei-auth-port.yml`)
-- `bun run up:auth-dev` は、同じ machine で動く taimei-auth の開発環境 (working tree) につなぐ。`docker compose up` と e2e は試験用の image につなぐ
+- `bun run up:auth-dev` は、同じ machine で動く taimei-auth の開発環境 (working tree) につなぐ。`docker compose up` は試験用の image に、e2e は同じ version の `taimei-auth-testing` につなぐ
 - e2e の browser は taimei-auth の host を解決しない。taimei-auth の画面に依存する試験を書けないようにするためである
 
 ## Considered Options
@@ -24,11 +23,10 @@ e2e と開発環境は、認証の server である taimei-auth につなぐ。t
 | e2e のたびに taimei-auth の main を clone する | taimei-auth の merge が taimei の全 branch の e2e にすぐ波及し、落ちた原因を切り分けられない |
 | submodule の commit で固定する (以前の決定) | version を固定する場所が SDK と submodule の 2 か所になる |
 | workflow に SHA を書くか、定期の workflow で SHA を上げる | 手で上げるのは忘れる。`GITHUB_TOKEN` が作った PR は CI を起動せず、PAT などの権限が要る |
-| e2e を root の workspace に入れて mount をやめる | lockfile と `node_modules` を共有し、アプリの image に試験用の package が入る |
+| e2e も compose の断片で起動する (以前の決定) | CI の待ち時間の大半を image の取得と build、container の停止が占めていた。試験 23 件は 221 秒のうち 9 秒だった (#835) |
 
 ## Consequences
 
 - taimei-auth の server だけの変更は次の SDK の release まで taimei に届かない。代わりに、SDK と違う version の server と走ることは無い
-- Dependabot の secret にも `NPM_TOKEN` が要る。無いと、SDK を上げる PR の e2e が `bun install` と `docker login` で落ちる
-- e2e の spec は本番以外の package を root から借りるので、`.fallowrc.json` の `ignoreDependencies` に入れる
-- 手元で開発環境か e2e を動かす前に、root の `bun install` と GHCR への login が要る (`e2e/README.md` の「前提」)
+- Dependabot の secret にも `NPM_TOKEN` が要る。無いと、SDK を上げる PR が `bun install` で落ちる
+- 手元で開発環境か `bun run qa:serve` を動かす前に、root の `bun install` と GHCR への login が要る (root の `README.md` の「前提」)。e2e に要るのは `bun install` と、PostgreSQL の container だけである

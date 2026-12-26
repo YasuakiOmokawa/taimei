@@ -1,27 +1,35 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const CHROMIUM_REACHING_ONLY_APP = {
-  ...devices["Desktop Chrome"],
-  launchOptions: {
-    args: [
-      "--host-resolver-rules=MAP app.taimei-code.localhost e2e-application, MAP * ~NOTFOUND",
-    ],
-  },
-};
+const { APP_BASE_URL, E2E_RESULTS } = process.env;
+if (APP_BASE_URL === undefined || E2E_RESULTS === undefined) {
+  throw new Error("e2e は bun run e2e で流す (e2e/README.md)");
+}
 
 export default defineConfig({
   testDir: "./tests",
   testMatch: "*.spec.ts",
+  outputDir: `${E2E_RESULTS}/failures`,
   fullyParallel: true,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  ...(process.env.CI ? { workers: 1 } : {}),
-  reporter: process.env.CI
-    ? [["html", { open: "never" }]]
-    : [["html", { host: "0.0.0.0", port: "9323", open: "always" }]],
-  use: {
-    baseURL: process.env.APP_BASE_URL ?? process.env.PLAYWRIGHT_BASE_URL,
-    trace: "on-first-retry",
-  },
-  projects: [{ name: "chromium", use: CHROMIUM_REACHING_ONLY_APP }],
+  forbidOnly: true,
+  retries: 2,
+  globalTimeout: 180_000,
+  workers: 4,
+  reporter: [
+    ["list"],
+    ["html", { open: "never", outputFolder: `${E2E_RESULTS}/report` }],
+  ],
+  use: { baseURL: APP_BASE_URL, trace: "on-first-retry" },
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: {
+          args: [
+            `--host-resolver-rules=MAP ${new URL(APP_BASE_URL).hostname} 127.0.0.1, MAP * ~NOTFOUND`,
+          ],
+        },
+      },
+    },
+  ],
 });

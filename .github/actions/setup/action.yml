@@ -1,0 +1,28 @@
+name: Setup
+description: Install bun of package.json and the dependencies, and start a throwaway PostgreSQL from the runner image
+
+inputs:
+  npm-token:
+    description: A token that can read the @taimei-code packages
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        no-cache: true
+
+    - name: Check that the Node.js of the runner image is the major of engines.node
+      shell: bash
+      run: node -e 'const { engines } = require("./package.json"); if (engines.node !== `${process.versions.node.split(".")[0]}.x`) { throw new Error(`runner の Node.js は ${process.versions.node} で、engines.node は ${engines.node}`); }'
+
+    - name: Install dependencies, retrying once when the network stalls
+      shell: bash
+      env:
+        NPM_TOKEN: ${{ inputs.npm-token }}
+      run: timeout 20 bun install --frozen-lockfile --ignore-scripts || bun install --frozen-lockfile --ignore-scripts
+
+    - name: Start PostgreSQL
+      shell: bash
+      run: bash testing/postgres.sh

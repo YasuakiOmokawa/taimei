@@ -6,6 +6,7 @@
     "testing/local-worker.ts",
     "testing/staging-worker.ts",
     "testing/check-staging-database.ts",
+    "testing/e2e.ts",
     "infra/stage-outputs.ts",
     "infra/check-worker.ts",
     "infra/check-drift.ts",

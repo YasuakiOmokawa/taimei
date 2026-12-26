@@ -38,9 +38,6 @@ jobs:
       - name: oxlint + Biome (format と import の並び) + fallow audit
         run: bun run lint
 
-      - name: Install the e2e dependencies the type check reads
-        run: npm ci --prefix e2e --ignore-scripts
-
       - name: Type check
         run: bun run typecheck
 

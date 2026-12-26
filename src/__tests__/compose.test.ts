@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const NON_PRODUCTION = "@taimei-code/auth-client-non-production";
 const envFile = `node_modules/${NON_PRODUCTION}/development-environment.env`;
@@ -9,7 +9,6 @@ const development = parseEnv(readFileSync(envFile, "utf8"));
 const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
 
 type Service = {
-  command?: string[];
   environment?: Record<string, string>;
   networks?: Record<string, { aliases?: string[] } | null>;
   ports?: object[];
@@ -30,7 +29,6 @@ const resolved = (files: readonly string[], ...flags: string[]): Compose => {
 };
 
 const usual = resolved(["docker-compose.yml"]);
-const e2e = resolved(["docker-compose.e2e.yml"]);
 const developmentFiles = scripts["up:auth-dev"].match(/(?<=-f )\S+/g);
 const connected = resolved(developmentFiles);
 
@@ -38,7 +36,6 @@ it("試験用の taimei-auth は host の loopback だけに開く (試験用の
   expect(usual.services["taimei-auth"]?.ports).toMatchObject([
     { host_ip: "127.0.0.1", published: "3100", target: 3100 },
   ]);
-  expect(e2e.services["taimei-auth"]?.ports ?? []).toEqual([]);
   expect(
     readFileSync("scripts/qa-serve.sh", "utf8").match(/[\w.]*:?\d*:3100\b/g),
   ).toEqual(["127.0.0.1:3110:3100"]);
@@ -56,21 +53,16 @@ it("手元の DB は host の loopback だけに開く (superuser を既知の�
   );
 });
 
-it("e2e のブラウザは taimei の host だけを引け、e2e の container は root の本番以外の package を read-only で mount する", () => {
-  expect(
-    readFileSync("e2e/playwright.config.ts", "utf8").match(
-      /--host-resolver-rules=[^"]*/g,
-    ),
-  ).toEqual([
-    "--host-resolver-rules=MAP app.taimei-code.localhost e2e-application, MAP * ~NOTFOUND",
+it("e2e のブラウザは taimei の host だけを引ける", async () => {
+  vi.stubEnv("APP_BASE_URL", "http://app.taimei-code.localhost:4001");
+  vi.stubEnv("E2E_RESULTS", "test-results/unit");
+  const { default: config } = await import("@/e2e/playwright.config");
+  vi.unstubAllEnvs();
+  expect(config.projects?.map(({ use }) => use?.launchOptions?.args)).toEqual([
+    [
+      "--host-resolver-rules=MAP app.taimei-code.localhost 127.0.0.1, MAP * ~NOTFOUND",
+    ],
   ]);
-  expect(e2e.services.e2e?.volumes).toContainEqual(
-    expect.objectContaining({
-      source: expect.stringContaining(`/node_modules/${NON_PRODUCTION}`),
-      target: `/app/node_modules/${NON_PRODUCTION}`,
-      read_only: true,
-    }),
-  );
 });
 
 it("taimei-auth の開発環境につなぐ起動は、試験用の auth と DB を起こさず、開発環境の file と同じ host・port で同じ machine の auth へ中継する (違うと cookie が届かないか origin を拒まれる)", () => {
@@ -121,24 +113,3 @@ it("repo の file は、taimei-auth の service key と試験の環境の secret
   const { status, stdout } = spawnSync("git", args, { encoding: "utf8" });
   expect({ status, stdout }).toEqual({ status: 1, stdout: "" });
 });
-
-it.each([
-  ["", { status: 1, stdout: "" }],
-  ["echo 流した", { status: 0, stdout: "流した\n" }],
-])(
-  "e2e の container は、渡した command (%j) を流し、渡さなければ何も流さずに失敗する",
-  (command, outcome) => {
-    const [shell = "", ...args] = (e2e.services.e2e?.command ?? []).map((arg) =>
-      arg.replaceAll("$$", "$"),
-    );
-    expect(Object.keys(e2e.services.e2e?.environment ?? {})).toContain(
-      "E2E_SERVICE_COMMAND",
-    );
-    expect(
-      spawnSync(shell, args, {
-        encoding: "utf8",
-        env: { PATH: process.env.PATH, E2E_SERVICE_COMMAND: command },
-      }),
-    ).toMatchObject(outcome);
-  },
-);

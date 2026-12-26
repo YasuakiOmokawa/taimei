@@ -1,8 +1,8 @@
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'taimei_app') THEN
-    CREATE ROLE taimei_app LOGIN PASSWORD 'taimei_app';
-  END IF;
+  CREATE ROLE taimei_app LOGIN PASSWORD 'taimei_app';
+EXCEPTION
+  WHEN duplicate_object OR unique_violation THEN NULL;
 END $$;
 GRANT USAGE ON SCHEMA public TO taimei_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO taimei_app;
