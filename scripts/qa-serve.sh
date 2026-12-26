@@ -78,7 +78,7 @@ serve() {
   mkdir -p "$STATE"
   trap stop_started_unless_served EXIT
 
-  docker run -d --name "$PG" -e POSTGRES_PASSWORD=password -p 5446:5432 postgres:16.8-alpine3.21 >/dev/null
+  docker run -d --name "$PG" -e POSTGRES_PASSWORD=password -p 127.0.0.1:5446:5432 postgres:16.8-alpine3.21 >/dev/null
   pg_started=1
   auth_compose up -d --wait >"$STATE/auth-compose.log" 2>&1 &
   auth_pid=$!
