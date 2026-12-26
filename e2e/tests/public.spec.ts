@@ -22,14 +22,37 @@ const ENTRY_SCRIPT = /\/assets\/index-[^/]+\.js$/;
 const waitUntilScriptReplacedPrerenderedRoot = (page: Page) =>
   expect(page.locator("[data-prerendered-path]")).toHaveCount(0);
 
-const screenshotAfterFontsAndImagesLoad = async (page: Page) => {
-  await page.evaluate(() =>
+const FRAMES_LATE_LAYOUT_SHIFTS_ARRIVE_WITHIN = 20;
+
+const waitUntilFontsAndImagesLoad = (page: Page) =>
+  page.evaluate(() =>
     Promise.all([
       document.fonts.ready,
       ...[...document.images].map((image) => image.decode()),
     ]),
   );
+
+const screenshotAfterFontsAndImagesLoad = async (page: Page) => {
+  await waitUntilFontsAndImagesLoad(page);
   return page.screenshot({ fullPage: true, animations: "disabled" });
+};
+
+const layoutShiftsBeforeFullPageScreenshotAddsItsOwn = async (
+  page: Page,
+  since: number,
+) => {
+  await waitUntilFontsAndImagesLoad(page);
+  return page.evaluate(
+    async ({ since, frames }) => {
+      for (let frame = 0; frame < frames; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return Reflect.get(window, "taimeiLayoutShifts").filter(
+        (shift: { startTime: number }) => shift.startTime >= since,
+      );
+    },
+    { since, frames: FRAMES_LATE_LAYOUT_SHIFTS_ARRIVE_WITHIN },
+  );
 };
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
@@ -97,19 +120,16 @@ for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
 
     await expect(page).toHaveTitle(title);
     expect(
-      (await screenshotAfterFontsAndImagesLoad(page)).equals(prerendered),
-      "JS が動いた後の screenshot が、JS を止めた時の screenshot と同じ",
-    ).toBe(true);
-    expect(
-      await page.evaluate(
-        (since) =>
-          Reflect.get(window, "taimeiLayoutShifts").filter(
-            (shift: { startTime: number }) => shift.startTime >= since,
-          ),
+      await layoutShiftsBeforeFullPageScreenshotAddsItsOwn(
+        page,
         fontSwapPaintedAt,
       ),
       "font の差し替えを paint した後、JS の起動で layout がずれない",
     ).toEqual([]);
+    expect(
+      (await screenshotAfterFontsAndImagesLoad(page)).equals(prerendered),
+      "JS が動いた後の screenshot が、JS を止めた時の screenshot と同じ",
+    ).toBe(true);
   });
 }
 
