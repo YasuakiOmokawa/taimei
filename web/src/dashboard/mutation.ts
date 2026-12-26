@@ -1,10 +1,13 @@
 import { Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { SkillLevel } from "../../../src/spa-contract";
-import { apiOutcomeOf } from "../shared/api-outcome";
+import {
+  type ApiFailure,
+  apiOutcomeOf,
+  type SpaClient,
+} from "../shared/api-outcome";
 import { SpaHttpClient } from "../shared/spa-http-client";
 import { Submission } from "../shared/submission";
-import { ChangedByMutation } from "./changed-by-mutation";
 
 const ofTeam = { teamId: Schema.String };
 
@@ -26,8 +29,20 @@ export const Sent = UiSchema.TaggedEnum({
 });
 export type Sent = typeof Sent.Type;
 
+export const Changed = UiSchema.TaggedEnum({
+  TeamCreated: { teamId: Schema.String },
+  Team: { teamId: Schema.String },
+  TeamDeleted: { teamId: Schema.String },
+  MyLevels: {
+    teamId: Schema.String,
+    myUserId: Schema.String,
+    entries: Schema.Array(SkillLevel),
+  },
+});
+export type Changed = typeof Changed.Type;
+
 export const Outcome = UiSchema.TaggedEnum({
-  Succeeded: { changed: ChangedByMutation },
+  Succeeded: { changed: Changed },
   Failed: { message: Schema.String },
   Canceled: {},
   RequiredSignIn: {},
@@ -48,72 +63,59 @@ export const Model = UiSchema.TaggedEnum({
 });
 export type Model = typeof Model.Type;
 
-type SpaClient = SpaHttpClient["Service"];
-
 type Send = Readonly<{
-  request: Effect.Effect<ChangedByMutation, SendFailure>;
+  request: Effect.Effect<Changed, ApiFailure>;
   failedMessage: string;
 }>;
-
-type SendFailure = Effect.Error<
-  ReturnType<
-    | SpaClient["teamManagement"][keyof SpaClient["teamManagement"]]
-    | SpaClient["myLevels"][keyof SpaClient["myLevels"]]
-  >
->;
 
 const sendOf = (client: SpaClient, sent: Sent): Send =>
   Sent.match(sent, {
     CreateTeam: ({ name }) => ({
       request: client.teamManagement
         .create({ payload: { name } })
-        .pipe(
-          Effect.map(({ id }) => ChangedByMutation.TeamCreated({ teamId: id })),
-        ),
+        .pipe(Effect.map(({ id }) => Changed.TeamCreated({ teamId: id }))),
       failedMessage: "チームを作れませんでした",
     }),
     SaveMyLevels: ({ teamId, myUserId, entries }) => ({
       request: client.myLevels
         .saveMyLevels({ params: { teamId }, payload: { levels: entries } })
-        .pipe(
-          Effect.as(ChangedByMutation.MyLevels({ teamId, myUserId, entries })),
-        ),
+        .pipe(Effect.as(Changed.MyLevels({ teamId, myUserId, entries }))),
       failedMessage: "保存できませんでした",
     }),
     RenameTeam: ({ teamId, name }) => ({
       request: client.teamManagement
         .rename({ params: { teamId }, payload: { name } })
-        .pipe(Effect.as(ChangedByMutation.Team({ teamId }))),
+        .pipe(Effect.as(Changed.Team({ teamId }))),
       failedMessage: "名前を変えられませんでした",
     }),
     AddSkill: ({ teamId, name }) => ({
       request: client.teamManagement
         .addSkill({ params: { teamId }, payload: { name } })
-        .pipe(Effect.as(ChangedByMutation.Team({ teamId }))),
+        .pipe(Effect.as(Changed.Team({ teamId }))),
       failedMessage: "スキルを足せませんでした",
     }),
     AssignMember: ({ teamId, userId }) => ({
       request: client.teamManagement
         .assign({ params: { teamId, userId } })
-        .pipe(Effect.as(ChangedByMutation.Team({ teamId }))),
+        .pipe(Effect.as(Changed.Team({ teamId }))),
       failedMessage: "割り当てられませんでした",
     }),
     RemoveSkill: ({ teamId, skillId }) => ({
       request: client.teamManagement
         .removeSkill({ params: { skillId } })
-        .pipe(Effect.as(ChangedByMutation.Team({ teamId }))),
+        .pipe(Effect.as(Changed.Team({ teamId }))),
       failedMessage: "スキルを削除できませんでした",
     }),
     UnassignMember: ({ teamId, userId }) => ({
       request: client.teamManagement
         .unassign({ params: { teamId, userId } })
-        .pipe(Effect.as(ChangedByMutation.Team({ teamId }))),
+        .pipe(Effect.as(Changed.Team({ teamId }))),
       failedMessage: "外せませんでした",
     }),
     DeleteTeam: ({ teamId }) => ({
       request: client.teamManagement
         .delete({ params: { teamId } })
-        .pipe(Effect.as(ChangedByMutation.TeamDeleted({ teamId }))),
+        .pipe(Effect.as(Changed.TeamDeleted({ teamId }))),
       failedMessage: "チームを削除できませんでした",
     }),
   });
@@ -132,7 +134,7 @@ class SendMutation extends Command.Service<SendMutation>()(
       const { request, failedMessage } = sendOf(client, sent);
       return Effect.flatMap(isAccepted(sent), (accepted) =>
         accepted
-          ? apiOutcomeOf<ChangedByMutation, Outcome>(request, failedMessage, {
+          ? apiOutcomeOf<Changed, Outcome>(request, failedMessage, {
               succeeded: (changed) => Outcome.Succeeded({ changed }),
               failed: (message) => Outcome.Failed({ message }),
               requiredSignIn: () => Outcome.RequiredSignIn(),
@@ -156,25 +158,14 @@ export const submit = (model: Model, sent: Sent) =>
         command: SendMutation.make({ sent }),
       });
 
-export const settle = <Settled>(
-  model: Model,
-  outcome: Outcome,
-  handlers: Readonly<{
-    onChanged: (next: Model, changed: ChangedByMutation) => Settled;
-    onUnchanged: (next: Model) => Settled;
-    onRequiredSignIn: (next: Model) => Settled;
-    onChangedSession: (next: Model) => Settled;
-  }>,
-) =>
+export const settled = (model: Model, outcome: Outcome): Model =>
   Outcome.match(outcome, {
-    Succeeded: ({ changed }) => handlers.onChanged(Model.Idle(), changed),
-    Failed: ({ message }) => handlers.onUnchanged(Model.Rejected({ message })),
+    Succeeded: () => Model.Idle(),
+    Failed: ({ message }) => Model.Rejected({ message }),
     Canceled: () =>
-      handlers.onUnchanged(
-        Model.is("Submitting")(model) ? model.restoredOnCancel : model,
-      ),
-    RequiredSignIn: () => handlers.onRequiredSignIn(model),
-    ChangedSession: () => handlers.onChangedSession(model),
+      Model.is("Submitting")(model) ? model.restoredOnCancel : model,
+    RequiredSignIn: () => model,
+    ChangedSession: () => model,
   });
 
 export const sentLevelsOf = (model: Model) =>

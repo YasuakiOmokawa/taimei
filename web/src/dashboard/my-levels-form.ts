@@ -1,13 +1,12 @@
 import { Array, Schema } from "effect";
 import type { Html } from "effect/ui/html";
-import type { SkillLevel } from "../../../src/spa-contract";
+import { Level, type SkillLevel } from "../../../src/spa-contract";
 import { rejectionAlertView } from "../shared/ui/alert-text-view";
-import { buttonView } from "../shared/ui/button-view";
+import { submittingButtonView } from "../shared/ui/button-view";
 import { checkboxView } from "../shared/ui/input-view";
 import { selectView } from "../shared/ui/select-view";
 import {
   LEVEL_SENT_WHEN_UNCHOSEN,
-  levelEntriesOf,
   levels,
   symbolOrBlank,
   UNRECORDED_MARK,
@@ -98,12 +97,17 @@ export const draftOfSentLevels = (
 export const shownEntriesOf = (
   draft: MyLevelsDraft,
   cells: ReadonlyArray<Cell>,
-) =>
-  levelEntriesOf(
-    cells,
-    (cell) => shownLevelOf(draft, cell),
-    (cell) => shownWantsToLearnOf(draft, cell),
-  );
+): ReadonlyArray<SkillLevel> =>
+  cells.flatMap((cell) => {
+    const shownLevel = shownLevelOf(draft, cell);
+    const wantsToLearn = shownWantsToLearnOf(draft, cell);
+    const level =
+      Level.literals.find((each) => String(each) === shownLevel) ??
+      (wantsToLearn ? LEVEL_SENT_WHEN_UNCHOSEN : undefined);
+    return level === undefined
+      ? []
+      : [{ skillId: cell.skill.id, level, wantsToLearn }];
+  });
 
 type MyLevelsForm<M> = Readonly<{
   cells: ReadonlyArray<Cell>;
@@ -159,7 +163,7 @@ export const myLevelsFormView = <M>(h: Html.H<M>, form: MyLevelsForm<M>) =>
             Array.map(form.cells, (cell) => myLevelRowView(h, form, cell)),
           ),
         h.div.class("flex flex-wrap items-center gap-x-4 gap-y-2").children(
-          buttonView(h, {
+          submittingButtonView(h, {
             look: "primarySmall",
             type: "submit",
             label: "保存",

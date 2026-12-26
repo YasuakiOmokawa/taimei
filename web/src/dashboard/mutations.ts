@@ -1,12 +1,17 @@
 import { HashMap, Option, Schema } from "effect";
-import * as Mutation from "../../dashboard/mutation";
+import * as Mutation from "./mutation";
 
 export const Mutations = Schema.HashMap(Schema.String, Mutation.Model);
 export type Mutations = typeof Mutations.Type;
 
-type Place = Readonly<{ _tag: Mutation.Sent["_tag"]; teamId?: string }>;
+export type TeamMutation = Exclude<Mutation.Sent["_tag"], "CreateTeam">;
 
-const keyOf = ({ _tag, teamId = "" }: Place) => `${_tag}/${teamId}`;
+type Place =
+  | Readonly<{ _tag: "CreateTeam" }>
+  | Readonly<{ _tag: TeamMutation; teamId: string }>;
+
+const keyOf = (place: Place) =>
+  "teamId" in place ? `${place._tag}/${place.teamId}` : place._tag;
 
 export const noMutations: Mutations = HashMap.empty();
 
@@ -21,17 +26,3 @@ export const withMutationAt = (
 
 export const onlySubmitting = (mutations: Mutations): Mutations =>
   HashMap.filter(mutations, Mutation.Model.is("Submitting"));
-
-export const teamMutationsAt = (mutations: Mutations, teamId: string) => {
-  const at = (_tag: Mutation.Sent["_tag"]) =>
-    mutationAt(mutations, { _tag, teamId });
-  return {
-    SaveMyLevels: at("SaveMyLevels"),
-    RenameTeam: at("RenameTeam"),
-    AddSkill: at("AddSkill"),
-    AssignMember: at("AssignMember"),
-    RemoveSkill: at("RemoveSkill"),
-    UnassignMember: at("UnassignMember"),
-    DeleteTeam: at("DeleteTeam"),
-  };
-};

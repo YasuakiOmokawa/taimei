@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html";
 import { ChevronLeft } from "lucide";
 import { Me, TeamPage as Team } from "../../../../src/spa-contract";
 import { rejectionAlertView } from "../../shared/ui/alert-text-view";
-import { buttonView } from "../../shared/ui/button-view";
+import { submittingButtonView } from "../../shared/ui/button-view";
 import {
   cardLoadingView,
   cardMessageView,
@@ -13,9 +13,9 @@ import {
 import { iconView } from "../../shared/ui/icon-view";
 import { inputView } from "../../shared/ui/input-view";
 import { selectView } from "../../shared/ui/select-view";
-import * as AsyncData from "../async-data";
 import * as Cache from "../cache-slot";
 import * as Mutation from "../mutation";
+import { Mutations, mutationAt, type TeamMutation } from "../mutations";
 import {
   draftedWith,
   draftOfSentLevels,
@@ -36,25 +36,18 @@ import {
 import { skillMatrixSectionView } from "../skill-matrix-view";
 import { submitFormView } from "../submit-form-view";
 
-const TeamMutations = Schema.Struct({
-  SaveMyLevels: Mutation.Model,
-  RenameTeam: Mutation.Model,
-  AddSkill: Mutation.Model,
-  AssignMember: Mutation.Model,
-  RemoveSkill: Mutation.Model,
-  UnassignMember: Mutation.Model,
-  DeleteTeam: Mutation.Model,
-} satisfies Record<Exclude<Mutation.Sent["_tag"], "CreateTeam">, Schema.Top>);
-
 const TeamPageProps = Schema.Struct({
   teamId: Schema.String,
   myUserId: Me.fields.userId,
   canManage: Me.fields.canManage,
   team: Cache.schemaOf(Team),
-  mutations: TeamMutations,
+  mutations: Mutations,
   teamsHref: Schema.String,
 });
 type TeamPageProps = typeof TeamPageProps.Type;
+
+const mutationOf = ({ mutations, teamId }: TeamPageProps, _tag: TeamMutation) =>
+  mutationAt(mutations, { _tag, teamId });
 
 const RenameDraft = Schema.Struct({
   value: Schema.String,
@@ -68,15 +61,38 @@ const DRAFT_BY_ADDITION = {
 
 const Addition = Schema.Literals(Struct.keys(DRAFT_BY_ADDITION));
 
+const SENT_FROM_FORM = {
+  SaveMyLevels: ({ teamId, myUserId }, { myLevelsDraft }, { myCells }) =>
+    Mutation.Sent.SaveMyLevels({
+      teamId,
+      myUserId,
+      entries: shownEntriesOf(myLevelsDraft, myCells),
+    }),
+  RenameTeam: ({ teamId }, model, { team }) =>
+    Mutation.Sent.RenameTeam({ teamId, name: shownTeamNameOf(model, team) }),
+  AddSkill: ({ teamId }, { skillNameDraft }) =>
+    Mutation.Sent.AddSkill({ teamId, name: skillNameDraft }),
+  AssignMember: ({ teamId }, model, { roster }) => {
+    const assignee = assigneeOf(model, roster);
+    return (
+      assignee &&
+      Mutation.Sent.AssignMember({ teamId, userId: assignee.userId })
+    );
+  },
+} satisfies {
+  readonly [Form in TeamMutation]?: (
+    props: TeamPageProps,
+    model: TeamPageModel,
+    loaded: LoadedTeam,
+  ) => Extract<Mutation.Sent, { _tag: Form }> | undefined;
+};
+
 const TeamPageMessage = UiSchema.TaggedEnum({
   EditedMyLevel: { skillId: Schema.String, edited: LevelDraft },
   EditedTeamName: RenameDraft.fields,
   EditedSkillName: { value: Schema.String },
   SelectedAssignee: { userId: Schema.String },
-  SubmittedMyLevels: {},
-  SubmittedRename: {},
-  SubmittedAddSkill: {},
-  SubmittedAssign: {},
+  SubmittedForm: { form: Schema.Literals(Struct.keys(SENT_FROM_FORM)) },
   ClickedRemoval: { sent: Mutation.Sent },
   SucceededAdditions: { additions: Schema.Array(Addition) },
 });
@@ -122,38 +138,32 @@ type LoadedTeam = Readonly<{
 
 const loadedTeamFrom = (
   { team: saved, members }: Team,
-  { myUserId, mutations: { SaveMyLevels } }: TeamPageProps,
+  props: TeamPageProps,
 ): LoadedTeam => {
-  const team = Option.match(Mutation.sentLevelsOf(SaveMyLevels), {
-    onNone: () => saved,
-    onSome: (entries) => withMyLevels(saved, myUserId, entries),
-  });
-  return { team, ...teamSkillMatrix(team, members, myUserId) };
+  const team = Option.match(
+    Mutation.sentLevelsOf(mutationOf(props, "SaveMyLevels")),
+    {
+      onNone: () => saved,
+      onSome: (entries) => withMyLevels(saved, props.myUserId, entries),
+    },
+  );
+  return { team, ...teamSkillMatrix(team, members, props.myUserId) };
 };
 
-const myLevelsDraftBeingSent = ({
-  team: { data },
-  myUserId,
-  mutations: { SaveMyLevels },
-}: TeamPageProps): MyLevelsDraft =>
+const myLevelsDraftBeingSent = (props: TeamPageProps): MyLevelsDraft =>
   Option.match(
     Option.all({
-      entries: Mutation.sentLevelsOf(SaveMyLevels),
-      saved: AsyncData.getData(data),
+      entries: Mutation.sentLevelsOf(mutationOf(props, "SaveMyLevels")),
+      saved: Cache.valueOf(props.team),
     }),
     {
       onNone: () => ({}),
       onSome: ({ entries, saved }) =>
         draftOfSentLevels(
           entries,
-          teamSkillMatrix(saved.team, saved.members, myUserId).myCells,
+          teamSkillMatrix(saved.team, saved.members, props.myUserId).myCells,
         ),
     },
-  );
-
-const loadedTeamOf = (props: TeamPageProps) =>
-  Option.map(AsyncData.getData(props.team.data), (loaded) =>
-    loadedTeamFrom(loaded, props),
   );
 
 const shownTeamNameOf = (
@@ -204,18 +214,18 @@ const namedItemsOrMessageView = (
     : cardMessageView(shown.h, emptyMessage);
 
 const removalButtonView = (
-  { h, props: { mutations }, isBlocked }: Shown,
+  { h, props, isBlocked }: Shown,
   config: Readonly<{ label: string; accessibleName?: string }>,
   sent: Extract<
     Mutation.Sent,
     { _tag: "RemoveSkill" | "UnassignMember" | "DeleteTeam" }
   >,
 ) =>
-  buttonView(h, {
+  submittingButtonView(h, {
     ...config,
     look: "destructiveOutlineSmall",
     type: "button",
-    submission: mutations[sent._tag],
+    submission: mutationOf(props, sent._tag),
     isBlocked,
     onClick: TeamPageMessage.ClickedRemoval({ sent }),
   });
@@ -229,7 +239,7 @@ const addSkillFooterView = (shown: Shown) => {
   const { h, model, props, isBlocked } = shown;
   return managementFooterView(
     shown,
-    rejectionAlertView(h, props.mutations.RemoveSkill),
+    rejectionAlertView(h, mutationOf(props, "RemoveSkill")),
     submitFormView(h, {
       control: inputView(h, {
         id: "add-skill-name",
@@ -238,9 +248,9 @@ const addSkillFooterView = (shown: Shown) => {
         onInput: (value) => TeamPageMessage.EditedSkillName({ value }),
       }),
       submitLabel: "スキルを足す",
-      submission: props.mutations.AddSkill,
+      submission: mutationOf(props, "AddSkill"),
       isBlocked,
-      onSubmit: TeamPageMessage.SubmittedAddSkill(),
+      onSubmit: TeamPageMessage.SubmittedForm({ form: "AddSkill" }),
     }),
   );
 };
@@ -324,14 +334,14 @@ const assignFormView = (
       look: "field",
     }),
     submitLabel: "割り当てる",
-    submission: props.mutations.AssignMember,
+    submission: mutationOf(props, "AssignMember"),
     isBlocked,
-    onSubmit: TeamPageMessage.SubmittedAssign(),
+    onSubmit: TeamPageMessage.SubmittedForm({ form: "AssignMember" }),
   });
 
 const assignmentFooterView = (shown: Shown, roster: Roster) => {
   const { h, model, props } = shown;
-  const rejection = rejectionAlertView(h, props.mutations.UnassignMember);
+  const rejection = rejectionAlertView(h, mutationOf(props, "UnassignMember"));
   const assignee = assigneeOf(model, roster);
   const form =
     assignee !== undefined && assignFormView(shown, roster, assignee);
@@ -373,7 +383,7 @@ const teamDeletionView = (shown: Shown, teamName: string) => {
           "チームを削除すると、スキル・割り当て・記入したレベルも消えます",
         ),
       h.div.class("flex flex-wrap items-center gap-x-4 gap-y-2").children(
-        rejectionAlertView(h, props.mutations.DeleteTeam),
+        rejectionAlertView(h, mutationOf(props, "DeleteTeam")),
         removalButtonView(
           shown,
           { label: "チームを削除" },
@@ -401,9 +411,9 @@ const teamNameSectionView = (shown: Shown, team: TeamDetail) => {
             TeamPageMessage.EditedTeamName({ value, editedFrom: team.name }),
         }),
         submitLabel: "名前を変える",
-        submission: props.mutations.RenameTeam,
+        submission: mutationOf(props, "RenameTeam"),
         isBlocked,
-        onSubmit: TeamPageMessage.SubmittedRename(),
+        onSubmit: TeamPageMessage.SubmittedForm({ form: "RenameTeam" }),
       }),
     ),
     teamDeletionView(shown, team.name),
@@ -424,10 +434,10 @@ const loadedTeamView = (
       myLevelsFormView(h, {
         cells: myCells,
         draft: model.myLevelsDraft,
-        saving: props.mutations.SaveMyLevels,
+        saving: mutationOf(props, "SaveMyLevels"),
         onEdit: (skillId, edited) =>
           TeamPageMessage.EditedMyLevel({ skillId, edited }),
-        onSubmit: TeamPageMessage.SubmittedMyLevels(),
+        onSubmit: TeamPageMessage.SubmittedForm({ form: "SaveMyLevels" }),
       }),
     h.div
       .key("skills-and-assignments")
@@ -442,12 +452,12 @@ const loadedTeamView = (
 
 const additionsSucceededBetween = (
   previous: TeamPageProps,
-  { mutations }: TeamPageProps,
+  props: TeamPageProps,
 ) =>
   Struct.keys(DRAFT_BY_ADDITION).filter(
     (addition) =>
-      Mutation.Model.is("Submitting")(previous.mutations[addition]) &&
-      Mutation.Model.is("Idle")(mutations[addition]),
+      Mutation.Model.is("Submitting")(mutationOf(previous, addition)) &&
+      Mutation.Model.is("Idle")(mutationOf(props, addition)),
   );
 
 export const TeamPage = Html.component({
@@ -457,21 +467,24 @@ export const TeamPage = Html.component({
   message: TeamPageMessage,
   events: TeamPageEvents,
 }).make({
-  init: ($) => {
-    const { AddSkill, RenameTeam, AssignMember } = $.props.mutations;
+  init: ({ props }) => {
+    const sentName = (_tag: "AddSkill" | "RenameTeam") =>
+      Mutation.sentNameOf(mutationOf(props, _tag));
     return {
-      myLevelsDraft: myLevelsDraftBeingSent($.props),
+      myLevelsDraft: myLevelsDraftBeingSent(props),
       renameDraft: Option.getOrNull(
         Option.all({
-          value: Mutation.sentNameOf(RenameTeam),
+          value: sentName("RenameTeam"),
           editedFrom: Option.map(
-            AsyncData.getData($.props.team.data),
+            Cache.valueOf(props.team),
             ({ team }) => team.name,
           ),
         }),
       ),
-      skillNameDraft: Option.getOrElse(Mutation.sentNameOf(AddSkill), () => ""),
-      assigneeDraft: Option.getOrNull(Mutation.sentUserIdOf(AssignMember)),
+      skillNameDraft: Option.getOrElse(sentName("AddSkill"), () => ""),
+      assigneeDraft: Option.getOrNull(
+        Mutation.sentUserIdOf(mutationOf(props, "AssignMember")),
+      ),
     };
   },
   onPropsChange: (props, previous) => {
@@ -489,58 +502,18 @@ export const TeamPage = Html.component({
       $.evolve({ renameDraft: { value, editedFrom } }),
     EditedSkillName: ($, { value }) => $.evolve({ skillNameDraft: value }),
     SelectedAssignee: ($, { userId }) => $.evolve({ assigneeDraft: userId }),
-    SubmittedMyLevels: ($) =>
-      Option.match(loadedTeamOf($.props), {
-        onNone: () => $,
-        onSome: ({ myCells }) =>
-          $.emit(
-            TeamPageEvents.Submitted({
-              sent: Mutation.Sent.SaveMyLevels({
-                teamId: $.props.teamId,
-                myUserId: $.props.myUserId,
-                entries: shownEntriesOf($.model.myLevelsDraft, myCells),
-              }),
-            }),
-          ),
-      }),
-    SubmittedRename: ($) =>
-      Option.match(loadedTeamOf($.props), {
-        onNone: () => $,
-        onSome: ({ team }) =>
-          $.emit(
-            TeamPageEvents.Submitted({
-              sent: Mutation.Sent.RenameTeam({
-                teamId: $.props.teamId,
-                name: shownTeamNameOf($.model, team),
-              }),
-            }),
-          ),
-      }),
-    SubmittedAddSkill: ($) =>
-      $.emit(
-        TeamPageEvents.Submitted({
-          sent: Mutation.Sent.AddSkill({
-            teamId: $.props.teamId,
-            name: $.model.skillNameDraft,
-          }),
-        }),
-      ),
-    SubmittedAssign: ($) =>
+    SubmittedForm: ($, { form }) =>
       Option.match(
-        Option.flatMapNullishOr(loadedTeamOf($.props), ({ roster }) =>
-          assigneeOf($.model, roster),
+        Option.flatMapNullishOr(Cache.valueOf($.props.team), (saved) =>
+          SENT_FROM_FORM[form](
+            $.props,
+            $.model,
+            loadedTeamFrom(saved, $.props),
+          ),
         ),
         {
           onNone: () => $,
-          onSome: ({ userId }) =>
-            $.emit(
-              TeamPageEvents.Submitted({
-                sent: Mutation.Sent.AssignMember({
-                  teamId: $.props.teamId,
-                  userId,
-                }),
-              }),
-            ),
+          onSome: (sent) => $.emit(TeamPageEvents.Submitted({ sent })),
         },
       ),
     ClickedRemoval: ($, { sent }) => $.emit(TeamPageEvents.Submitted({ sent })),
@@ -556,13 +529,13 @@ export const TeamPage = Html.component({
     const { props } = h;
     const untitled = (content: View.Input<TeamPageMessage>) =>
       teamFrameView(h, props.teamsHref, undefined, cardView(h, content));
-    return AsyncData.matchData(props.team.data, {
+    return Cache.match(props.team, {
       onEmpty: () => untitled(cardLoadingView(h)),
       onFailure: (failureMessage) =>
         untitled(cardMessageView(h, failureMessage)),
       onData: (loaded) =>
         loadedTeamView(
-          { h, model, props, isBlocked: AsyncData.isPending(props.team.data) },
+          { h, model, props, isBlocked: Cache.isPending(props.team) },
           loadedTeamFrom(loaded, props),
         ),
     });

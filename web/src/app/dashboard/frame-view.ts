@@ -2,7 +2,6 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Me } from "../../../../src/spa-contract";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
-import { cn } from "../../shared/ui/class-names";
 import { whenHovered } from "../../shared/when-hovered";
 import { PublicRoute } from "../public/route";
 import { DashboardRoute } from "./route";
@@ -26,10 +25,9 @@ const navLinkView = <M>(
       "aria-current": config.isCurrent ? "page" : undefined,
     })
     .class(
-      cn("hover:text-foreground", {
-        "text-foreground": config.isCurrent,
-        "text-muted-foreground": !config.isCurrent,
-      }),
+      config.isCurrent
+        ? "text-foreground hover:text-foreground"
+        : "text-muted-foreground hover:text-foreground",
     )
     .on("pointerenter", whenHovered(onHover(config.route)))
     .children(config.label);

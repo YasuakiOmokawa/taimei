@@ -9,7 +9,6 @@ import {
 } from "../../shared/ui/card-view";
 import { inputView } from "../../shared/ui/input-view";
 import { whenHovered } from "../../shared/when-hovered";
-import * as AsyncData from "../async-data";
 import * as Cache from "../cache-slot";
 import * as Mutation from "../mutation";
 import { submitFormView } from "../submit-form-view";
@@ -125,7 +124,7 @@ export const TeamsPage = Html.component({
         ),
       cardView(
         h,
-        ...AsyncData.matchData(h.props.teams.data, {
+        ...Cache.match(h.props.teams, {
           onEmpty: () => [cardLoadingView(h)],
           onFailure: (failureMessage) => [cardMessageView(h, failureMessage)],
           onData: ({ teams }) => [

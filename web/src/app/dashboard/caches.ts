@@ -1,4 +1,4 @@
-import { Array, HashMap, Option, type Result, Schema } from "effect";
+import { HashMap, Option, type Result, Schema } from "effect";
 import {
   Me,
   MemberList,
@@ -6,7 +6,7 @@ import {
   TeamPage,
 } from "../../../../src/spa-contract";
 import * as Cache from "../../dashboard/cache-slot";
-import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
+import { Changed } from "../../dashboard/mutation";
 import { withMyLevels } from "../../dashboard/skill-matrix";
 import { LoadTarget, SettledLoad } from "./load";
 import { DashboardRoute } from "./route";
@@ -37,17 +37,26 @@ type Slot<Value> = Readonly<{
   write: (caches: Caches, next: Cache.CacheSlot<Value>) => Caches;
 }>;
 
-const meSlot: Slot<Me> = {
-  target: LoadTarget.Me(),
-  read: ({ me }) => me,
-  write: (caches, me) => ({ ...caches, me }),
-};
+const fieldSlot = <Field extends "me" | "teams" | "members">(
+  field: Field,
+  target: LoadTarget,
+) => ({
+  target,
+  read: (caches: Caches) => caches[field],
+  write: (caches: Caches, next: Caches[Field]): Caches => ({
+    ...caches,
+    [field]: next,
+  }),
+});
 
-const teamsSlot: Slot<TeamList> = {
-  target: LoadTarget.Teams(),
-  read: ({ teams }) => teams,
-  write: (caches, teams) => ({ ...caches, teams }),
-};
+const meSlot: Slot<Me> = fieldSlot("me", LoadTarget.Me());
+
+const teamsSlot: Slot<TeamList> = fieldSlot("teams", LoadTarget.Teams());
+
+const membersSlot: Slot<MemberList> = fieldSlot(
+  "members",
+  LoadTarget.Members(),
+);
 
 const teamSlot = (teamId: string): Slot<TeamPage> => ({
   target: LoadTarget.Team({ teamId }),
@@ -61,33 +70,27 @@ const teamSlot = (teamId: string): Slot<TeamPage> => ({
   }),
 });
 
-const membersSlot: Slot<MemberList> = {
-  target: LoadTarget.Members(),
-  read: ({ members }) => members,
-  write: (caches, members) => ({ ...caches, members }),
-};
-
 export const teamCacheOf = (caches: Caches, teamId: string) =>
   teamSlot(teamId).read(caches);
 
 const stepSlot =
   <Value>(
     slot: Slot<Value>,
-    transition: (cached: Cache.CacheSlot<Value>) => Cache.Transition<Value>,
+    transition: (cached: Cache.CacheSlot<Value>) => Cache.CacheSlot<Value>,
   ) =>
   (caches: Caches): CacheStep => {
     const cached = slot.read(caches);
-    const { slot: next, load } = transition(cached);
+    const next = transition(cached);
     return {
       caches: next === cached ? caches : slot.write(caches, next),
-      loads: Array.map(Array.fromOption(load), (request) => ({
-        target: slot.target,
-        request,
-      })),
+      loads:
+        next.request === cached.request
+          ? []
+          : [{ target: slot.target, request: next.request }],
     };
   };
 
-export type Step = (caches: Caches) => CacheStep;
+type Step = (caches: Caches) => CacheStep;
 
 const unchanged: Step = (caches) => ({ caches, loads: [] });
 
@@ -139,8 +142,8 @@ export const settleLoad = (load: SettledLoad) =>
     Members: (settled) => settleSlot(membersSlot, settled),
   });
 
-export const reflectChange = (changed: ChangedByMutation) =>
-  ChangedByMutation.match(changed, {
+export const reflectChange = (changed: Changed) =>
+  Changed.match(changed, {
     TeamCreated: () => stepSlot(teamsSlot, Cache.outdate),
     Team: ({ teamId }) =>
       inOrder(

@@ -1,252 +1,96 @@
-import { Option, Result } from "effect";
-import { describe, expect, it } from "vitest";
-import * as AsyncData from "../async-data";
+import { Result } from "effect";
+import { expect, it } from "vitest";
 import {
   type CacheSlot,
-  empty,
   enter,
   outdate,
   prefetch,
   refetch,
   rewrite,
   settle,
-  type Transition,
 } from "../cache-slot";
 
-const SHOWN_VALUE = "前の値";
+const REQUEST = 7;
 
-const slots: Readonly<Record<string, CacheSlot<string>>> = {
-  未取得: empty(),
-  取得中: { _tag: "Loading", request: 1, data: AsyncData.Loading() },
-  先読み中: { _tag: "Prefetching", request: 1, data: AsyncData.Loading() },
-  先読み済み: {
-    _tag: "Prefetched",
-    request: 1,
-    data: { _tag: "Success", data: SHOWN_VALUE },
-  },
-  表示中: {
-    _tag: "Shown",
-    request: 1,
-    data: { _tag: "Success", data: SHOWN_VALUE },
-  },
+const SLOTS: Readonly<Record<string, CacheSlot<string>>> = {
+  空: { _tag: "Empty", request: REQUEST },
+  失敗: { _tag: "Failed", request: REQUEST, error: "文言" },
+  取得中: { _tag: "Loading", request: REQUEST, onEnter: "refresh" },
+  先に取得中: { _tag: "Loading", request: REQUEST, onEnter: "keep" },
+  古い取得中: { _tag: "Loading", request: REQUEST, onEnter: "reload" },
   取り直し中: {
     _tag: "Refreshing",
-    request: 1,
-    data: { _tag: "Refreshing", data: SHOWN_VALUE },
+    request: REQUEST,
+    onEnter: "refresh",
+    value: "値",
   },
-  取り直しが失敗: {
-    _tag: "RefreshFailed",
-    request: 1,
-    data: { _tag: "Stale", error: "失敗", data: SHOWN_VALUE },
+  古い取り直し中: {
+    _tag: "Refreshing",
+    request: REQUEST,
+    onEnter: "reload",
+    value: "値",
   },
-  失敗: {
-    _tag: "Failed",
-    request: 1,
-    data: { _tag: "Failure", error: "失敗" },
+  値: { _tag: "Loaded", request: REQUEST, onEnter: "refresh", value: "値" },
+  先に取得した値: {
+    _tag: "Loaded",
+    request: REQUEST,
+    onEnter: "keep",
+    value: "値",
   },
-  "古い (取得中)": {
-    _tag: "Outdated",
-    request: 1,
-    data: AsyncData.Loading(),
-  },
-  "古い (値あり)": {
-    _tag: "Outdated",
-    request: 1,
-    data: { _tag: "Success", data: SHOWN_VALUE },
-  },
+  古い値: { _tag: "Loaded", request: REQUEST, onEnter: "reload", value: "値" },
 };
 
-const events: Readonly<
-  Record<string, (slot: CacheSlot<string>) => Transition<string>>
+const EVENTS: Readonly<
+  Record<string, (slot: CacheSlot<string>) => CacheSlot<string>>
 > = {
-  入場: enter,
-  hover: prefetch,
-  成功: (slot) => settle(slot, 1, Result.succeed("届いた値")),
-  失敗: (slot) => settle(slot, 1, Result.fail("届いた失敗")),
+  入る: enter,
+  乗せる: prefetch,
+  成功: (slot) => settle(slot, REQUEST, Result.succeed("値")),
+  失敗: (slot) => settle(slot, REQUEST, Result.fail("文言")),
+  前の応答: (slot) => settle(slot, REQUEST - 1, Result.succeed("前の値")),
   古くする: outdate,
   取り直す: refetch,
-  書き換える: (slot) => rewrite(slot, (value) => `${value}を書き換えた`),
+  書き換える: (slot) => rewrite(slot, (value) => `${value}`),
 };
 
-const L = "取得する";
-const S = "取得しない";
+const TABLE = `
+  今             入る        乗せる      成功           失敗   前の応答       古くする       取り直す    書き換える
+  空             取得中+     先に取得中+ 空             空     空             空             取得中+     空
+  失敗           取得中+     先に取得中+ 失敗           失敗   失敗           失敗           取得中+     失敗
+  取得中         取得中      取得中      値             失敗   取得中         古い取得中     取得中+     取得中+
+  先に取得中     取得中      先に取得中  先に取得した値 失敗   先に取得中     古い取得中     取得中+     先に取得中+
+  古い取得中     取得中+     古い取得中  古い値         失敗   古い取得中     古い取得中     取得中+     古い取得中+
+  取り直し中     取り直し中  取り直し中  値             値     取り直し中     古い取り直し中 取り直し中+ 取り直し中+
+  古い取り直し中 取得中+     古い取り直し中 古い値      古い値 古い取り直し中 古い取り直し中 取り直し中+ 古い取り直し中+
+  値             取り直し中+ 値          値             値     値             古い値         取り直し中+ 値
+  先に取得した値 値          先に取得した値 先に取得した値 先に取得した値 先に取得した値 古い値 取り直し中+ 先に取得した値
+  古い値         取得中+     古い値      古い値         古い値 古い値         古い値         取り直し中+ 古い値
+`;
 
-const expected: Readonly<
-  Record<string, Readonly<Record<string, readonly [string, string]>>>
-> = {
-  未取得: {
-    入場: ["Loading", L],
-    hover: ["Prefetching", L],
-    成功: ["Empty", S],
-    失敗: ["Empty", S],
-    古くする: ["Empty", S],
-    取り直す: ["Loading", L],
-    書き換える: ["Empty", S],
-  },
-  取得中: {
-    入場: ["Loading", S],
-    hover: ["Loading", S],
-    成功: ["Shown", S],
-    失敗: ["Failed", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Loading", L],
-    書き換える: ["Loading", L],
-  },
-  先読み中: {
-    入場: ["Loading", S],
-    hover: ["Prefetching", S],
-    成功: ["Prefetched", S],
-    失敗: ["Failed", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Loading", L],
-    書き換える: ["Prefetching", L],
-  },
-  先読み済み: {
-    入場: ["Shown", S],
-    hover: ["Prefetched", S],
-    成功: ["Prefetched", S],
-    失敗: ["Prefetched", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Refreshing", L],
-    書き換える: ["Prefetched", S],
-  },
-  表示中: {
-    入場: ["Refreshing", L],
-    hover: ["Shown", S],
-    成功: ["Shown", S],
-    失敗: ["Shown", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Refreshing", L],
-    書き換える: ["Shown", S],
-  },
-  取り直し中: {
-    入場: ["Refreshing", S],
-    hover: ["Refreshing", S],
-    成功: ["Shown", S],
-    失敗: ["RefreshFailed", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Refreshing", L],
-    書き換える: ["Refreshing", L],
-  },
-  取り直しが失敗: {
-    入場: ["Refreshing", L],
-    hover: ["RefreshFailed", S],
-    成功: ["RefreshFailed", S],
-    失敗: ["RefreshFailed", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Refreshing", L],
-    書き換える: ["RefreshFailed", S],
-  },
-  失敗: {
-    入場: ["Loading", L],
-    hover: ["Prefetching", L],
-    成功: ["Failed", S],
-    失敗: ["Failed", S],
-    古くする: ["Failed", S],
-    取り直す: ["Loading", L],
-    書き換える: ["Failed", S],
-  },
-  "古い (取得中)": {
-    入場: ["Loading", L],
-    hover: ["Outdated", S],
-    成功: ["Outdated", S],
-    失敗: ["Failed", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Loading", L],
-    書き換える: ["Outdated", L],
-  },
-  "古い (値あり)": {
-    入場: ["Loading", L],
-    hover: ["Outdated", S],
-    成功: ["Outdated", S],
-    失敗: ["Outdated", S],
-    古くする: ["Outdated", S],
-    取り直す: ["Refreshing", L],
-    書き換える: ["Outdated", S],
-  },
+const nameOf = (slot: CacheSlot<string>) => {
+  const expected = JSON.stringify({ ...slot, request: REQUEST });
+  const name = Object.entries(SLOTS).find(
+    ([, known]) => JSON.stringify(known) === expected,
+  )?.[0];
+  return `${name}${"+".repeat(slot.request - REQUEST)}`;
 };
 
-const cases = Object.entries(expected).flatMap(([state, byEvent]) =>
-  Object.entries(byEvent).map(
-    ([event, [nextTag, load]]) => [state, event, nextTag, load] as const,
-  ),
+const [[, ...events] = [], ...rows] = TABLE.trim()
+  .split("\n")
+  .map((row) => row.trim().split(/\s+/));
+
+it.each(rows)(
+  "%s の次の状態 (+ は、番号を 1 増やして取得を始める)",
+  (name, ...expected) => {
+    const slot = SLOTS[name ?? ""];
+    if (slot === undefined) {
+      throw new Error(`知らない状態: ${name}`);
+    }
+    expect(
+      events.map((event) => {
+        const transition = EVENTS[event]?.(slot);
+        return transition && nameOf(transition);
+      }),
+    ).toEqual(expected);
+  },
 );
-
-describe("cache の slot の遷移", () => {
-  it.each(cases)(
-    "%s の slot に%sを渡すと %s になり、%s",
-    (state, event, nextTag, load) => {
-      const slot = slots[state];
-      const step = events[event];
-      if (slot === undefined || step === undefined) {
-        throw new Error(`${state} か ${event} が表に無い`);
-      }
-
-      const { slot: next, load: request } = step(slot);
-
-      expect({ tag: next._tag, load: Option.isSome(request) }).toEqual({
-        tag: nextTag,
-        load: load === L,
-      });
-    },
-  );
-
-  it("取得を送る遷移は、前の番号より 1 大きい番号で送り、その番号を持つ", () => {
-    const { slot, load } = enter({
-      _tag: "Shown",
-      request: 7,
-      data: { _tag: "Success", data: SHOWN_VALUE },
-    });
-
-    expect({ request: slot.request, load }).toEqual({
-      request: 8,
-      load: Option.some(8),
-    });
-  });
-
-  it("番号の違う応答は、取得中の slot でも捨てる", () => {
-    const loading = slots.取得中;
-    if (loading === undefined) {
-      throw new Error("取得中が表に無い");
-    }
-
-    expect(settle(loading, 2, Result.succeed("後の値")).slot).toBe(loading);
-  });
-
-  it("取り直しが失敗すると、前の値と失敗の文言を持つ", () => {
-    const refreshing = slots.取り直し中;
-    if (refreshing === undefined) {
-      throw new Error("取り直し中が表に無い");
-    }
-
-    expect(settle(refreshing, 1, Result.fail("届いた失敗")).slot.data).toEqual({
-      _tag: "Stale",
-      error: "届いた失敗",
-      data: SHOWN_VALUE,
-    });
-  });
-});
-
-describe("cache の slot に書けない組", () => {
-  it("先読み済みは、値の無い data も、取り直し中や取り直しの失敗の data も持てない", () => {
-    // @ts-expect-error 先読み済みは届いた値 (Success) だけを持つ
-    const withoutValue: CacheSlot<string> = {
-      _tag: "Prefetched",
-      request: 1,
-      data: AsyncData.Idle(),
-    };
-    // @ts-expect-error 取り直し中は先読み済みにならない
-    const whileRefreshing: CacheSlot<string> = {
-      _tag: "Prefetched",
-      request: 1,
-      data: { _tag: "Refreshing", data: SHOWN_VALUE },
-    };
-    const afterRefreshFailed: CacheSlot<string> = {
-      _tag: "Prefetched",
-      request: 1,
-      // @ts-expect-error 取り直しの失敗は先読み済みにならない
-      data: { _tag: "Stale", error: "失敗", data: SHOWN_VALUE },
-    };
-    expect([withoutValue, whileRefreshing, afterRefreshFailed]).toHaveLength(3);
-  });
-});
