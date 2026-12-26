@@ -11,7 +11,16 @@
     "infra/check-drift.ts",
     "scripts/guard-stacked-merge.ts",
     "scripts/web-domain-projects.ts",
-    "oxlint.config.mts"
+    "oxlint.config.mts",
+    "poc/check.ts",
+    "poc/e2e.ts",
+    "poc/playwright.config.ts",
+    "poc/vitest.config.ts",
+    "poc/global-setup.ts",
+    "poc/auth-server.mjs",
+    "poc/migrate.mjs",
+    "poc/bundle-auth.mjs",
+    "poc/measure/ci-wait.ts"
   ],
   "ignoreDependencies": [
     "@effect/tsgo",

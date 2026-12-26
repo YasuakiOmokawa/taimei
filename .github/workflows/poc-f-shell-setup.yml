@@ -1,0 +1,60 @@
+name: PoC F three jobs on arm64 with a shell setup
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "5"
+  FALLOW_AUDIT_BASE: HEAD^1
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { checks: audit lint typecheck bundle, runner: ubuntu-26.04-arm }
+          - { checks: unit, runner: ubuntu-26.04-arm }
+          - { checks: e2e, runner: ubuntu-26.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - name: Check out the merge commit and its parents, and download bun
+        run: |
+          within() { timeout "$1" "${@:2}" || timeout "$1" "${@:2}"; }
+          git init -q .
+          within 10 git fetch -q --depth=2 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" &
+          fetched=$!
+          within 10 curl -fsSLo "$RUNNER_TEMP/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-aarch64.zip"
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | sha256sum --check --quiet
+          unzip -qj "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP/bun"
+          ln -s bun "$RUNNER_TEMP/bun/bunx"
+          echo "$RUNNER_TEMP/bun" >>"$GITHUB_PATH"
+          wait "$fetched"
+          git checkout -q FETCH_HEAD
+        env:
+          BUN_VERSION: "1.5.0"
+          BUN_SHA256: 24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159
+      - name: Restore the auth server bundle that the package will ship
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.taimei-auth
+          key: auth-bundle-6887ec5e8463b6c43394f374cd8aa3911135d3e7-2
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Install dependencies, start PostgreSQL, and check
+        run: |
+          within() { timeout "$1" "${@:2}" || timeout "$1" "${@:2}"; }
+          bash poc/postgres.sh &
+          postgres=$!
+          within 20 bun install --frozen-lockfile --ignore-scripts
+          wait "$postgres"
+          bun poc/check.ts ${{ matrix.checks }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NO_COLOR: "1"
