@@ -18,7 +18,7 @@ Neon の既定の role (project の作成時の owner と、console・CLI・API 
 - FORCE ROW LEVEL SECURITY は付けない。table owner は policy を通らず、migration と FK の CASCADE がそのまま動く
 - アプリは Worker から Hyperdrive 越しに、BYPASSRLS の無い role `taimei_app` で接続する。migration は、`deploy.yml` が deploy の前に owner の接続文字列で当てる
 - `companyFilter` は残す。RLS は付け忘れを DB で止める二重の守りで、アプリの絞り込みを置き換えない
-- 全事業所を読む処理は owner の権限で動く DB の関数に限り、返す値を事業所の id だけに絞る (`company_ids_with_teams()`)
+- 全事業所を読む処理は owner の権限で動く DB の関数に限り、返す値を事業所の id だけに絞る (`company_ids_with_data()`)
 - `taimei_app` は SQL で作る (console で作ると RLS を bypass する role になる)。GRANT は `db/local-app-role.sql` と同じにする。流す SQL と確かめ方は [staging の runbook](../runbook/staging.md) にある
 - policy は DB の試験が、BYPASSRLS の無い role の接続で確かめる。試験が動かすアプリの code・e2e・`qa:serve` も `taimei_app` で接続する。superuser の接続では policy を観測できない
 

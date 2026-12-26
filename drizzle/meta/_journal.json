@@ -127,6 +127,13 @@
       "when": 1794682688534,
       "tag": "0017_team_list_bumped_per_company",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798311087629,
+      "tag": "0018_company_ids_with_data",
+      "breakpoints": true
     }
   ]
 }

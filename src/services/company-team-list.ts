@@ -87,7 +87,12 @@ const deleteRowsOf = (
   table: typeof teams | typeof companyTeamListVersions,
 ) =>
   Db.use((tx) =>
-    runQuery(() => tx.delete(table).where(companyFilter(table, companyId))),
+    runQuery(() =>
+      tx
+        .delete(table)
+        .where(companyFilter(table, companyId))
+        .returning({ companyId: table.companyId }),
+    ),
   );
 
 class TeamListNotCleared extends Schema.TaggedError<
@@ -109,11 +114,12 @@ export const deleteCompanyTeams = (
     yield* writeInCompanyScope(
       db,
       companyId,
-      Effect.all([
-        deleteRowsOf(companyId, teams),
-        bumpTeamList(companyId),
-        deleteRowsOf(companyId, companyTeamListVersions),
-      ]),
+      Effect.gen(function* () {
+        const deletedTeams = yield* deleteRowsOf(companyId, teams);
+        yield* deletedTeams.length > 0
+          ? bumpTeamList(companyId)
+          : deleteRowsOf(companyId, companyTeamListVersions);
+      }),
     ).pipe(Effect.ensuring(clear));
   }).pipe(Effect.uninterruptible);
 

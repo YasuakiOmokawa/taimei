@@ -174,6 +174,21 @@ select c from company_ids_with_teams() as c order by c = {B}
 => {A}
 => {B}
 
+company_ids_with_data() は、事業所を設定しなくても、チームか一覧の版を持つ全事業所の id を、チームのある事業所から先に 1 回ずつ返す
+owner
+insert into company_team_list_versions (company_id, version) values ({A}, 1), ('0_teamless', 1)
+set local role taimei_app
+select c from company_ids_with_data() as c where c in ({A}, {B}, '0_teamless')
+=> {B}
+=> {A}
+=> 0_teamless
+
+company_ids_with_data() は、呼ぶ側が作った同じ名前の一時の表を読まない
+app
+create temp table teams as select 'forged' as company_id
+select c from company_ids_with_data() as c where c = 'forged'
+=> 
+
 team_matrix は、明示の絞り込みが無くても他社のチームを null にする
 app team_matrix team_visible_to
 select team_matrix({A}, {他社}, 'u_1', true) is null as other, team_matrix({A}, {開発}, 'u_1', true) is null as own
@@ -214,6 +229,7 @@ select l ->> 'version' as version, json_array_length(l -> 'teams') as teams from
 owner
 select proname, prosecdef, position('set_config(''app.company_id'', p_company_id, true)' in pg_get_functiondef(oid)) > 0 from pg_proc where pronamespace = 'public'::regnamespace order by 1
 => bump_company_team_list false true
+=> company_ids_with_data true false
 => company_ids_with_teams true false
 => company_team_list false true
 => mark_team_list_unbumped false false
