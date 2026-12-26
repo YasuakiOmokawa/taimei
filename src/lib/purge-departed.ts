@@ -1,10 +1,11 @@
 import { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { and, inArray, lte, sql } from "drizzle-orm";
 import { Effect, Match } from "effect";
-import { teamAssignments, teams } from "@/db/drizzle/schema";
+import { teamAssignments } from "@/db/drizzle/schema";
 import { companyFilter, type UnscopedDb, withCompanyScope } from "@/db/scoped";
 import {
   type CompanyTeamList,
+  deleteCompanyTeams,
   writeTeamList,
 } from "@/src/services/company-team-list";
 import { Db } from "@/src/services/db-service";
@@ -66,12 +67,7 @@ export const purgeDeparted = async ({
       Unknown: async ({ cause }) => skip(cause),
       NotFound: async () => skip(new Error("checkMemberships: NotFound")),
       Deleted: async () => {
-        if (!(await Effect.runPromise(teamListOf(companyId).cleared))) {
-          throw new Error("DO の一覧を消せないので、行を消さずに次の回を待つ");
-        }
-        await writeList(companyId, (tx) =>
-          tx.delete(teams).where(companyFilter(teams, companyId)),
-        );
+        await Effect.runPromise(deleteCompanyTeams(db, teamListOf(companyId)));
         report.deletedCompanyIds.push(companyId);
       },
       Active: async ({ memberUserIds }) => {

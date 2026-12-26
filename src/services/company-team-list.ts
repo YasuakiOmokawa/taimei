@@ -1,13 +1,14 @@
 import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { sql } from "drizzle-orm";
 import { Context, Effect, Option, Schema } from "effect";
-import type { UnscopedDb } from "@/db/scoped";
+import { companyTeamListVersions, teams } from "@/db/drizzle/schema";
+import { companyFilter, type UnscopedDb } from "@/db/scoped";
 import { reportError } from "@/src/lib/report-error";
 import { writeInCompanyScope } from "./company-scope";
 import { Db } from "./db-service";
 import { DbUnavailable } from "./failures";
 import { TeamListSnapshot, type TeamListStub } from "./team-list-store";
-import { functionResultOf } from "./team-queries";
+import { functionResultOf, runQuery } from "./team-queries";
 
 const CALL_TIMEOUT = "1 second";
 
@@ -76,6 +77,46 @@ export class CompanyTeamList extends Context.Service<
   static readonly from = teamListFrom;
 }
 
+const bumpTeamList = (companyId: CompanyId) =>
+  Db.use((tx) =>
+    functionResultOf(tx, sql`bump_company_team_list(${companyId})`),
+  );
+
+const deleteRowsOf = (
+  companyId: CompanyId,
+  table: typeof teams | typeof companyTeamListVersions,
+) =>
+  Db.use((tx) =>
+    runQuery(() => tx.delete(table).where(companyFilter(table, companyId))),
+  );
+
+class TeamListNotCleared extends Schema.TaggedError<
+  TeamListNotCleared,
+  { readonly brand: unique symbol }
+>()("TeamListNotCleared", {}) {
+  override readonly message =
+    "DO の一覧を消せないので、行を消さずに次の回を待つ";
+}
+
+export const deleteCompanyTeams = (
+  db: UnscopedDb,
+  { companyId, clear, cleared }: CompanyTeamList["Service"],
+) =>
+  Effect.gen(function* () {
+    if (!(yield* cleared)) {
+      return yield* new TeamListNotCleared();
+    }
+    yield* writeInCompanyScope(
+      db,
+      companyId,
+      Effect.all([
+        deleteRowsOf(companyId, teams),
+        bumpTeamList(companyId),
+        deleteRowsOf(companyId, companyTeamListVersions),
+      ]),
+    ).pipe(Effect.ensuring(clear));
+  }).pipe(Effect.uninterruptible);
+
 export const writeTeamList = <A, E>(
   db: UnscopedDb,
   teamList: CompanyTeamList["Service"],
@@ -84,15 +125,7 @@ export const writeTeamList = <A, E>(
   writeInCompanyScope(
     db,
     teamList.companyId,
-    Effect.all([
-      write,
-      Db.use((tx) =>
-        functionResultOf(
-          tx,
-          sql`bump_company_team_list(${teamList.companyId})`,
-        ),
-      ),
-    ]),
+    Effect.all([write, bumpTeamList(teamList.companyId)]),
   ).pipe(
     Effect.tapError((failure) =>
       failure instanceof DbUnavailable ? teamList.clear : Effect.void,

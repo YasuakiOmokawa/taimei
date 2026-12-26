@@ -12,7 +12,7 @@ Durable Object (DO) は 10 秒の無活動で hibernate してメモリの状態
 ## Decision
 
 - 一覧に要る列 (チームの id・名前・並び順と、割り当てた人) だけを、事業所ごとの DO (`CompanyTeamListDurableObject`、名前は検証済みの session の事業所 id) の SQLite の表に写す。星取表とレベルは写さない
-- 一覧の新しさは Postgres の表 `company_team_list_versions` の版で比べる。一覧を変える書き込みは `TeamManagement` と `purgeDeparted` だけで、どちらも書き込みと同じ transaction の中で `bump_company_team_list` を呼び、版を増やして新しい一覧を読む。commit の後、応答の前に、その版で DO の表を書き直す
+- 一覧の新しさは Postgres の表 `company_team_list_versions` の版で比べる。一覧を変える書き込みは `TeamManagement` と `purgeDeparted` だけで、どちらも書き込みと同じ transaction の中で `bump_company_team_list` を呼び、版を増やして新しい一覧を読む。commit の後、応答の前に、その版で DO の表を書き直す (削除された事業所は下の例外)
 - DO に置いた一覧は置いてから 1 時間 (寿命) の間だけ使う。その間は、置いている版より小さい版で書き直さない。置いた Worker の version が違っても版は戻さない。deploy の間に、新しい Worker が少し前に読んだ古い版で、古い Worker が置いた新しい版を上書きしないためである
 - 同じ事業所の書き込みは、版の行の lock が版の順に並べる
 - `bump_company_team_list` は版を増やす文と一覧を読む文を分ける。1 文にすると、前の書き込みの commit を待つ前の snapshot で一覧を読み、新しい版に古い一覧が付く
@@ -21,7 +21,7 @@ Durable Object (DO) は 10 秒の無活動で hibernate してメモリの状態
 - 寿命を 1 時間に限るのは、commit の後、DO を書き直す前に Worker が止まると、書き込みの少ない事業所で古い一覧が残り続けるためである。費用は事業所ごとに 1 時間に 1 回の DB の 1 文である
 - 寿命が切れても同じ版で同じ Worker の version なら、行を書き直さず寿命だけを延ばす。書き直しは「チームの数 × 2 + 2」行を書き、毎時の書き直しが Free の行の書き込みの枠を使い切りうるためである
 - DO を呼べない時と 1 秒で返らない時は報告し、読み取りは Postgres の値で答え (DO に置きには行かない)、書き込みは結果を変えない。書き直しは 1 秒の中で 1 回だけ試し直し、届かなければ DO の表を消す。commit したか分からない (`DbUnavailable`) 時と、増やした版の一覧を読めない時も消す。DO の中の行が壊れて読めない時は、DO が自分で消す
-- 削除された事業所だけは、`purgeDeparted` が行を消す前に DO の表を消す。消せなければ行を残して飛ばし、次の回でやり直す。行を先に消すと、次の回がその事業所を列挙できず、DO に残ったチームの名前と user id を消しに行けない
+- 削除された事業所だけは、`purgeDeparted` が行を消す前に DO の表を消す。消せなければ行を残して飛ばし、次の回でやり直す。行を先に消すと、次の回がその事業所を列挙できず、DO に残ったチームの名前と user id を消しに行けない。行を消す transaction は版の行も消し、その後の DO は書き直さずにもう一度消す。版の行が無くなると、DO に残した版が、次に数え始める版より大きくなるためである
 - `teams`・`team_assignments` を書いた transaction は、書いた事業所ごとに、書いた後に `bump_company_team_list` を呼ばないと commit できない (`drizzle/0017_team_list_bumped_per_company.sql` の trigger)。アプリの外から書く e2e の seed と手作業の SQL も同じである
 
 ## Considered Options
