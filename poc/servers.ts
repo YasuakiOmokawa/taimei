@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout } from "node:timers/promises";
 
 type Server = {
@@ -45,6 +45,23 @@ const responds = (url: string) =>
     () => false,
   );
 
+const untilReady = async (child: ChildProcess, url: string) => {
+  const deadline = Date.now() + READY_WITHIN_MS;
+  while (child.exitCode === null && Date.now() < deadline) {
+    if (await responds(url)) {
+      return true;
+    }
+    await setTimeout(50);
+  }
+  return false;
+};
+
+const killGroupOf = ({ pid, exitCode }: ChildProcess) => {
+  if (pid !== undefined && exitCode === null) {
+    process.kill(-pid, "SIGKILL");
+  }
+};
+
 const start = async ({
   name,
   command: [file, ...args],
@@ -60,20 +77,11 @@ const start = async ({
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk: Buffer) => log.push(chunk));
   }
-  const stop = () => {
-    if (child.pid !== undefined && child.exitCode === null) {
-      process.kill(-child.pid, "SIGKILL");
-    }
-  };
-  const deadline = Date.now() + READY_WITHIN_MS;
-  while (!(await responds(ready))) {
-    if (child.exitCode !== null || Date.now() > deadline) {
-      stop();
-      throw new Error(`${name} が起動しない\n${Buffer.concat(log)}`);
-    }
-    await setTimeout(50);
+  if (await untilReady(child, ready)) {
+    return () => killGroupOf(child);
   }
-  return stop;
+  killGroupOf(child);
+  throw new Error(`${name} が起動しない\n${Buffer.concat(log)}`);
 };
 
 export const startServers = async () => {
