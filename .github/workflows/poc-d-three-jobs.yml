@@ -18,9 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { checks: audit lint typecheck, runner: ubuntu-26.04 }
+          - { checks: audit lint typecheck bundle, runner: ubuntu-26.04 }
           - { checks: unit, runner: ubuntu-26.04 }
-          - { checks: browser, runner: ubuntu-26.04 }
+          - { checks: e2e, runner: ubuntu-26.04 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     steps:

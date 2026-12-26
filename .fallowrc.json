@@ -13,12 +13,14 @@
     "scripts/web-domain-projects.ts",
     "oxlint.config.mts",
     "poc/check.ts",
+    "poc/e2e.ts",
     "poc/playwright.config.ts",
     "poc/vitest.config.ts",
+    "poc/global-setup.ts",
     "poc/auth-server.mjs",
+    "poc/migrate.mjs",
     "poc/bundle-auth.mjs",
-    "poc/ci-wait.ts",
-    "poc/at-reporter.ts"
+    "poc/ci-wait.ts"
   ],
   "ignoreDependencies": [
     "@effect/tsgo",

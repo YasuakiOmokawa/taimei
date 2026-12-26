@@ -4,12 +4,12 @@ const CHECKS = {
   audit: "bun run audit:high",
   lint: "bun run lint",
   typecheck: "bun run typecheck",
-  unit: "node_modules/.bin/vitest run",
-  browser: "bash poc/browser.sh",
+  bundle: "bash scripts/build-bundle.sh production",
+  unit: "node_modules/.bin/vitest run -c poc/vitest.config.ts",
+  e2e: "bun poc/e2e.ts",
 } as const;
 
-const KEPT =
-  /^\s*(Tests|Duration|.*\bAT |\d+ (passed|flaky))\b|^\s*✓.*\d(ms|s)\)?$/;
+const KEPT = /^\s*(Tests|Duration|\d+ (passed|flaky))\b/;
 
 type Check = keyof typeof CHECKS;
 
