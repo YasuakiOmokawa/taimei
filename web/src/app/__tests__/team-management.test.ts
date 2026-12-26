@@ -362,3 +362,79 @@ it(
     `);
   },
 );
+
+it(
+  "応答を待つ間に打った次のスキル名は、成功しても消えない",
+  [TEAM_A, { "POST /api/teams/A/skills": HELD }],
+  function* (d) {
+    yield* d.type("スキル名", "テスト");
+    yield* d.press("スキルを足す");
+    yield* d.type("スキル名", "次のスキル");
+    d.look();
+    yield* d.answer("POST /api/teams/A/skills", {});
+    d.sees(`
+      → GET /api/teams/A
+      - スキル名*=「次のスキル」 ‹スキルを足す›×
+      + スキル名*=「次のスキル」 ‹スキルを足す›
+    `);
+  },
+);
+
+const THREE_CANDIDATES = {
+  u_1: "山田",
+  u_3: "鈴木",
+  u_4: "田中",
+  u_5: "佐藤",
+  u_6: "高橋",
+};
+
+it(
+  "割り当ての応答を待つ間に次の人を選び、続けて割り当てると、その人を割り当てる",
+  [
+    TEAM_A,
+    {
+      "GET /api/teams/A": team({ members: THREE_CANDIDATES }),
+      "PUT /api/teams/A/assignments/u_4": HELD,
+      "PUT /api/teams/A/assignments/u_6": {},
+    },
+  ],
+  function* (d) {
+    yield* d.press("割り当てる");
+    yield* d.choose("割り当てるメンバー", "u_6");
+    d.on(
+      "GET /api/teams/A",
+      team({ assigned: ["u_3", "u_1", "u_4"], members: THREE_CANDIDATES }),
+    );
+    yield* d.answer("PUT /api/teams/A/assignments/u_4", {});
+    yield* d.press("割り当てる");
+    d.sends(`
+      → PUT /api/teams/A/assignments/u_4
+      → GET /api/teams/A
+      → PUT /api/teams/A/assignments/u_6
+      → GET /api/teams/A
+    `);
+  },
+);
+
+it(
+  "選んだ人が候補から消えて先頭の候補を割り当てた後は、消えた人が候補に戻っても、先頭の候補を出す",
+  [
+    TEAM_A,
+    {
+      "POST /api/teams/A/skills": {},
+      "PUT /api/teams/A/assignments/u_3": {},
+      "DELETE /api/teams/A/assignments/u_5": {},
+    },
+  ],
+  function* (d) {
+    yield* d.choose("割り当てるメンバー", "u_5");
+    d.on("GET /api/teams/A", team({ assigned: ["u_1", "u_5"] }));
+    yield* d.type("スキル名", "テスト");
+    yield* d.press("スキルを足す");
+    d.on("GET /api/teams/A", team({ assigned: ["u_1", "u_5", "u_3"] }));
+    yield* d.press("割り当てる");
+    d.on("GET /api/teams/A", team({ assigned: ["u_1", "u_3"] }));
+    yield* d.press("佐藤 を外す");
+    expect(d.screen()).toContain("割り当てるメンバー=「田中」▾2 ‹割り当てる›");
+  },
+);
