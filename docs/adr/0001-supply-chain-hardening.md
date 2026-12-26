@@ -16,7 +16,7 @@ npm の悪性 version は公開から 4〜6 時間で取り下げられること
 | action の改ざん | action は commit SHA で固定する | `.github/workflows/`・`.github/actions/` |
 | 固定した後の追従 | Dependabot が bun と github-actions を週次で上げる (cooldown は 7 日) | `.github/dependabot.yml` |
 | 既知の脆弱性 | CI で `bun audit --audit-level=high` を流す | `scripts/checks.ts` の `audit` |
-| install の時の script | `bun install` に `--ignore-scripts` を付ける | `.github/`・`Dockerfile` |
+| install の時の script | `bun install` に `--ignore-scripts` を付ける | `.github/` |
 | script を実行してよい package | `trustedDependencies` は空にする | `package.json` |
 | 推移的な依存 | 脆弱性のある version は `overrides` で上げる | `package.json` |
 

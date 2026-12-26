@@ -1,50 +1,43 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
 import { expect, it, vi } from "vitest";
 
-const NON_PRODUCTION = "@taimei-code/auth-client-non-production";
-const envFile = `node_modules/${NON_PRODUCTION}/development-environment.env`;
-const development = parseEnv(readFileSync(envFile, "utf8"));
-const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+type Compose = { services: Record<string, unknown> };
 
-type Service = {
-  environment?: Record<string, string>;
-  networks?: Record<string, { aliases?: string[] } | null>;
-  ports?: object[];
-  volumes?: object[];
-};
-type Networks = Record<string, { external?: boolean }>;
-type Compose = { services: Record<string, Service>; networks?: Networks };
+const compose: Compose = JSON.parse(
+  execFileSync("docker", ["compose", "config", "--format", "json"], {
+    encoding: "utf8",
+    stdio: "pipe",
+  }),
+);
 
-const resolved = (files: readonly string[], ...flags: string[]): Compose => {
-  const fileFlags = files.flatMap((file) => ["-f", file]);
-  const args = ["compose", ...fileFlags, "config", "--format", "json"];
-  return JSON.parse(
-    execFileSync("docker", [...args, ...flags], {
-      encoding: "utf8",
-      stdio: "pipe",
+it("Docker に置くのは PostgreSQL の container だけで、どれも host の loopback だけに開く (superuser を既知のパスワードで開くので LAN に開かない)", () => {
+  expect(compose.services).toEqual({
+    postgres: expect.objectContaining({
+      image: expect.stringMatching(/^postgres:18\./),
+      ports: [
+        expect.objectContaining({ host_ip: "127.0.0.1", published: "5433" }),
+      ],
     }),
-  );
-};
-
-const usual = resolved(["docker-compose.yml"]);
-const developmentFiles = scripts["up:auth-dev"].match(/(?<=-f )\S+/g);
-const connected = resolved(developmentFiles);
-
-it("試験用の taimei-auth は host の loopback だけに開く (試験用の server は OWNER の session を作れるので LAN に開かない)", () => {
-  expect(usual.services["taimei-auth"]?.ports).toMatchObject([
-    { host_ip: "127.0.0.1", published: "3100", target: 3100 },
-  ]);
+    test_db: expect.objectContaining({
+      image: expect.stringMatching(/^postgres:18\./),
+      ports: [
+        expect.objectContaining({ host_ip: "127.0.0.1", published: "5436" }),
+      ],
+    }),
+  });
 });
 
-it("手元の DB は host の loopback だけに開く (superuser を既知のパスワードで開くので LAN に開かない)", () => {
+it("taimei の image を build する file を repo に置かない", () => {
+  const { status, stdout } = spawnSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard"],
+    { encoding: "utf8" },
+  );
+  expect(status).toBe(0);
   expect(
-    ["postgres", "test_db"].map((name) => usual.services[name]?.ports),
-  ).toMatchObject([
-    [{ host_ip: "127.0.0.1", published: "5433" }],
-    [{ host_ip: "127.0.0.1", published: "5436" }],
-  ]);
+    stdout.split("\n").filter((file) => /dockerfile|dockerignore/i.test(file)),
+  ).toEqual([]);
+  expect(JSON.stringify(compose.services)).not.toContain('"build"');
 });
 
 it("e2e のブラウザは taimei の host だけを引ける", async () => {
@@ -59,43 +52,7 @@ it("e2e のブラウザは taimei の host だけを引ける", async () => {
   ]);
 });
 
-it("taimei-auth の開発環境につなぐ起動は、試験用の auth と DB を起こさず、開発環境の file と同じ host・port で同じ machine の auth へ中継する (違うと cookie が届かないか origin を拒まれる)", () => {
-  expect(Object.keys(connected.services)).not.toContain("taimei-auth-postgres");
-  const { application, "taimei-auth": relay } = connected.services;
-  expect(relay?.ports ?? []).toEqual([]);
-  const external = (name: string) => connected.networks?.[name]?.external;
-  expect(Object.keys(relay?.networks ?? {}).some(external)).toBe(true);
-  const consumer = new URL(String(development.AUTH_CONSUMER_ORIGIN));
-  const auth = new URL(String(development.AUTH_SERVICE_URL));
-  expect(application).toMatchObject({
-    ports: [{ published: consumer.port, target: Number(consumer.port) }],
-    environment: { PORT: consumer.port, LOCAL_UPSTREAM: consumer.host },
-    networks: {
-      default: { aliases: expect.arrayContaining([consumer.hostname]) },
-    },
-  });
-  expect(relay).toMatchObject({
-    environment: { PORT: auth.port },
-    networks: { default: { aliases: expect.arrayContaining([auth.hostname]) } },
-  });
-});
-
-it("taimei-auth の開発環境につなぐ起動の app は、いつもの環境に本番以外の package の開発環境の file の値を重ね、同じ名前の変数を environment に書き直さない (environment は env_file に勝ち、開発環境が値を変えても気づけない)", () => {
-  expect(connected.services.application?.environment).toEqual({
-    ...usual.services.application?.environment,
-    ...development,
-    AUTH_URL: development.AUTH_SERVICE_URL,
-  });
-  const written = JSON.stringify(
-    resolved(developmentFiles, "--no-interpolate").services.application
-      ?.environment,
-  );
-  expect(
-    Object.keys(development).filter((name) => written.includes(`"${name}`)),
-  ).toEqual([]);
-});
-
-it("repo の file は、taimei-auth の service key と試験の環境の secret を書かない (secret は compose の断片の既定値が持つ)", () => {
+it("repo の file は、taimei-auth の service key と試験の環境の secret を書かない (secret は本番以外の package の既定値が持つ)", () => {
   const excluded = [
     ":!docs",
     ":!.claude",
