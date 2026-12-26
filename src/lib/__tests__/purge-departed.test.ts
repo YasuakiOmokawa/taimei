@@ -41,7 +41,7 @@ type Scene = {
   startedAt?: Date;
   unreachableList?: "A";
   unclearableListOnRun?: 0;
-  runs?: 2;
+  runs?: 1 | 2 | 3;
 };
 
 const whyOf = (error: Error): string =>
@@ -256,8 +256,32 @@ A の DO を消す
 B を照合する: u_3${A_REMOVED}`,
   ],
   [
-    "同じ答えで 2 回流すと、2 回目は何も消さない",
-    { A: deleted, B: active(), runs: 2 },
+    "削除済みの事業所の行を消した次の回も、その間に遅れた読み取りが置いた古い一覧が残らないように、DO を消す",
+    { A: deleted, runs: 2 },
+    `削除 [A] 外した割り当て 0 飛ばした []
+A を照合する:
+A の DO を消す
+A の DO を消す
+B を照合する: u_3`,
+  ],
+  [
+    "チームを全部消した後で削除された事業所も、DO の一覧を消す",
+    {
+      A: deleted,
+      arrange: [
+        `delete from teams where company_id = '${COMPANIES.A}'`,
+        `insert into company_team_list_versions (company_id, version) values ('${COMPANIES.A}', 2)`,
+      ],
+    },
+    `削除 [A] 外した割り当て 0 飛ばした []
+A を照合する:
+A の DO を消す
+A の DO を消す
+B を照合する: u_3`,
+  ],
+  [
+    "同じ答えで 3 回流すと、3 回目は削除済みの事業所を照合しない",
+    { A: deleted, B: active(), runs: 3 },
     `削除 [] 外した割り当て 0 飛ばした []
 B を照合する:`,
   ],
@@ -282,35 +306,47 @@ B を照合する: u_3${A_REMOVED}`,
   }),
 );
 
-it("削除済みの事業所の行は、company_id を持つどの表にも残らず、ほかの事業所の版は残る", () =>
-  withRollbackDb(async (tx) => {
-    await purge(tx, {
-      A: deleted,
-      arrange: [
-        `insert into company_team_list_versions (company_id, version) values ('${COMPANIES.A}', 4), ('${COMPANIES.B}', 5)`,
-      ],
-    });
+it.each<[state: string, runs: 1 | 2, arrange: string[]]>([
+  ["チームのある", 2, []],
+  [
+    "チームを全部消した",
+    1,
+    [`delete from teams where company_id = '${COMPANIES.A}'`],
+  ],
+])(
+  "%s事業所が削除されると、%d 回で、その行は company_id を持つどの表にも残らず、ほかの事業所の版は残る",
+  (_, runs, arrange) =>
+    withRollbackDb(async (tx) => {
+      await purge(tx, {
+        A: deleted,
+        runs,
+        arrange: [
+          ...arrange,
+          `insert into company_team_list_versions (company_id, version) values ('${COMPANIES.A}', 4), ('${COMPANIES.B}', 5)`,
+        ],
+      });
 
-    const { rows: tables } = await tx.execute<{ name: string }>(
-      sql`select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'company_id' order by 1`,
-    );
-    const tablesHolding = async (companyId: string) => {
-      const holding: string[] = [];
-      for (const { name } of tables) {
-        const { rows } = await tx.execute(
-          sql`select 1 from ${sql.identifier(name)} where company_id = ${companyId}`,
-        );
-        if (rows.length > 0) {
-          holding.push(name);
+      const { rows: tables } = await tx.execute<{ name: string }>(
+        sql`select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'company_id' order by 1`,
+      );
+      const tablesHolding = async (companyId: string) => {
+        const holding: string[] = [];
+        for (const { name } of tables) {
+          const { rows } = await tx.execute(
+            sql`select 1 from ${sql.identifier(name)} where company_id = ${companyId}`,
+          );
+          if (rows.length > 0) {
+            holding.push(name);
+          }
         }
-      }
-      return holding;
-    };
-    expect(await tablesHolding(COMPANIES.A)).toEqual([]);
-    expect(await tablesHolding(COMPANIES.B)).toEqual(
-      tables.map(({ name }) => name),
-    );
-  }));
+        return holding;
+      };
+      expect(await tablesHolding(COMPANIES.A)).toEqual([]);
+      expect(await tablesHolding(COMPANIES.B)).toEqual(
+        tables.map(({ name }) => name),
+      );
+    }),
+);
 
 it("事業所の行を消す前と、commit した後に、DO の一覧を消す", () =>
   withRollbackDb(async (tx) => {
