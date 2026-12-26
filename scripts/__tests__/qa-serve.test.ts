@@ -93,25 +93,39 @@ const failingMigrationStubs = {
   nohup: SUCCEEDING,
 };
 
-it("serve の migrate が落ちると、それまでに起こした PG の container と auth の compose を止め、0 以外で終わる", () => {
-  const { run, linesOf } = sandboxWith(failingMigrationStubs);
+it.each([
+  ["migrate が落ちる", failingMigrationStubs],
+  [
+    "PG が応答しない",
+    {
+      ...failingMigrationStubs,
+      docker: `[ "$1" != exec ] || exit 1\n${STUB_DOCKER}`,
+      sleep: SUCCEEDING,
+    },
+  ],
+])(
+  "serve は、%s時、それまでに起こした PG の container と auth の compose を止め、0 以外で終わる",
+  (_, stubs) => {
+    const { run, linesOf } = sandboxWith(stubs);
 
-  const result = run("serve");
+    const result = run("serve");
 
-  expect({
-    failed: result.status !== 0,
-    startedPg: linesOf("calls").includes("run postgres:16.8-alpine3.21"),
-    startedAuth: linesOf("calls").includes("compose --wait"),
-    containers: linesOf("containers"),
-    compose: linesOf("compose"),
-  }).toEqual({
-    failed: true,
-    startedPg: true,
-    startedAuth: true,
-    containers: [],
-    compose: [],
-  });
-}, 60_000);
+    expect({
+      failed: result.status !== 0,
+      startedPg: linesOf("calls").includes("run postgres:16.8-alpine3.21"),
+      startedAuth: linesOf("calls").includes("compose --wait"),
+      containers: linesOf("containers"),
+      compose: linesOf("compose"),
+    }).toEqual({
+      failed: true,
+      startedPg: true,
+      startedAuth: true,
+      containers: [],
+      compose: [],
+    });
+  },
+  60_000,
+);
 
 it("down は、serve が起こしていない port 3000 の listener の process を止めない", () => {
   const { run } = sandboxWith(failingMigrationStubs);
