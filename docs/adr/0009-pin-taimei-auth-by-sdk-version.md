@@ -9,7 +9,7 @@ e2e と開発環境は、認証の server である taimei-auth につなぐ。t
 
 ## Decision
 
-- e2e は本番以外の package `@taimei-code/auth-client-non-production` の command `taimei-auth-testing` で、開発用の compose は同じ package の compose の断片の `include:` で、taimei-auth を起動する。どちらも `e2e/taimei-auth.env` の `TAIMEI_AUTH_*` を渡す (e2e は起動のたびに変わる URL と port だけを上書きする)。session の署名の鍵は package の既定値を使う
+- e2e と `bun run qa:serve` は本番以外の package `@taimei-code/auth-client-non-production` の command `taimei-auth-testing` で、開発用の compose は同じ package の compose の断片の `include:` で、taimei-auth を起動する。どちらも `e2e/taimei-auth.env` の `TAIMEI_AUTH_*` を渡す (e2e と `qa:serve` は、起動のたびに変わる URL と port だけを上書きする)。session の署名の鍵は package の既定値を使う
 - taimei-auth の version は root の `package.json` の `@taimei-code/auth-client` と本番以外の package で固定する。2 つの version は同じにし、Dependabot は 1 つの group で上げる。submodule は使わない
 - CI の `bun install` は `NPM_TOKEN` (`read:packages`) を使う
 - browser が taimei-auth に届くよう、開発用の compose だけが host の 3100 を開く (`docker-compose.taimei-auth-port.yml`)
@@ -29,4 +29,4 @@ e2e と開発環境は、認証の server である taimei-auth につなぐ。t
 
 - taimei-auth の server だけの変更は次の SDK の release まで taimei に届かない。代わりに、SDK と違う version の server と走ることは無い
 - Dependabot の secret にも `NPM_TOKEN` が要る。無いと、SDK を上げる PR が `bun install` で落ちる
-- 手元で開発環境か `bun run qa:serve` を動かす前に、root の `bun install` と GHCR への login が要る (root の `README.md` の「前提」)。e2e に要るのは `bun install` と、PostgreSQL の container だけである
+- 手元で開発環境を動かす前に、root の `bun install` と GHCR への login が要る (root の `README.md` の「前提」)。e2e と `qa:serve` に要るのは `bun install` と、PostgreSQL の container だけである

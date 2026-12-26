@@ -92,4 +92,10 @@ export const startProcess = async (
       `${startable.name} を起動できない (${failure})\n${readFileSync(startable.logFile, "utf8")}`,
     );
   }
+  return async () => {
+    if (isRunning(child)) {
+      await once(child, "exit");
+    }
+    return `${startable.name} が終わった`;
+  };
 };

@@ -36,9 +36,6 @@ it("試験用の taimei-auth は host の loopback だけに開く (試験用の
   expect(usual.services["taimei-auth"]?.ports).toMatchObject([
     { host_ip: "127.0.0.1", published: "3100", target: 3100 },
   ]);
-  expect(
-    readFileSync("scripts/qa-serve.sh", "utf8").match(/[\w.]*:?\d*:3100\b/g),
-  ).toEqual(["127.0.0.1:3110:3100"]);
 });
 
 it("手元の DB は host の loopback だけに開く (superuser を既知のパスワードで開くので LAN に開かない)", () => {
@@ -48,9 +45,6 @@ it("手元の DB は host の loopback だけに開く (superuser を既知の�
     [{ host_ip: "127.0.0.1", published: "5433" }],
     [{ host_ip: "127.0.0.1", published: "5436" }],
   ]);
-  expect(readFileSync("scripts/qa-serve.sh", "utf8")).toContain(
-    " -p 127.0.0.1:5446:5432 ",
-  );
 });
 
 it("e2e のブラウザは taimei の host だけを引ける", async () => {

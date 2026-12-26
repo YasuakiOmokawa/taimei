@@ -7,6 +7,8 @@
     "testing/staging-worker.ts",
     "testing/check-staging-database.ts",
     "testing/e2e.ts",
+    "testing/qa-cron.ts",
+    "testing/qa-serve.ts",
     "infra/stage-outputs.ts",
     "infra/check-worker.ts",
     "infra/check-drift.ts",

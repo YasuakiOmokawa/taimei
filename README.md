@@ -4,7 +4,7 @@
 
 - `.env` に `NPM_TOKEN=<read:packages 権限の GitHub PAT>`。package の install と image の build が使う
 - root で `bun install`
-- `/opt/homebrew/bin/gh auth token | docker login ghcr.io -u <GitHub の user> --password-stdin`。開発環境と `bun run qa:serve` が使う taimei-auth の image は private で、linux/amd64 だけなので、arm64 の host では emulation で動く
+- `/opt/homebrew/bin/gh auth token | docker login ghcr.io -u <GitHub の user> --password-stdin`。開発環境が使う taimei-auth の image は private で、linux/amd64 だけなので、arm64 の host では emulation で動く
 - TLS を復号する proxy の配下では、proxy の CA を `certs/palo-root.pem` に置く (gitignore 済み)。無いと image の build が `SELF_SIGNED_CERT_IN_CHAIN` で落ちる
 - port 3001 / 3100 / 5433 / 5436 が空いている
 
