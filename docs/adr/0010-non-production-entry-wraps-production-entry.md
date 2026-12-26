@@ -18,7 +18,7 @@
   - 要求に header `x-taimei-testing-released` がある時は、`FLAGS` を、header に comma で区切って並べた名前の flag だけを on と答える binding に差し替える。要求ごとに flag を切り替え、server に状態を残さないためである
 - staging の入口は `testing/worker.ts` を包み、差し替えを持たない。`testing/local-worker.ts` の差し替えは export しないので、staging の入口からは使えない
 - `src`・`db` は環境変数や設定で本番以外の振る舞いを出し分けず、`testing/` を import しない。その import は `.fallowrc.json` の boundaries の zone `non-production` が止める
-- `wrangler dev` (`scripts/wrangler-dev.sh`) は `testing/local-worker.ts` で起動し、本番の deploy は `wrangler.jsonc` の `main` (`src/worker.ts`) を使う。`main` は試験で固定する
+- `wrangler dev` (`testing/start.ts`) は `testing/local-worker.ts` で起動し、本番の deploy は `wrangler.jsonc` の `main` (`src/worker.ts`) を使う。`main` は試験で固定する
 - config は `wrangler.jsonc` を共有する。本番の Worker も `run_worker_first` の `/dev-home` と `/api/testing/feature-flags/:flag` を受け、404 を返す
 
 ## Considered Options

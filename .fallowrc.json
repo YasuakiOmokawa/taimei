@@ -6,6 +6,8 @@
     "testing/local-worker.ts",
     "testing/staging-worker.ts",
     "testing/check-staging-database.ts",
+    "testing/development-reset.ts",
+    "testing/development.ts",
     "testing/e2e.ts",
     "testing/qa-cron.ts",
     "testing/qa-serve.ts",

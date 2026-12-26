@@ -6,9 +6,9 @@
   },
   "scripts": {
     "build": "vite build --config web/vite.config.ts && bun web/prerender.ts",
-    "dev": "vite --config web/vite.config.ts",
-    "start": "bash scripts/wrangler-dev.sh",
-    "up:auth-dev": "docker compose -f docker-compose.yml -f ./node_modules/@taimei-code/auth-client-non-production/compose.development.yml -f docker-compose.auth-dev.yml up --build --watch",
+    "dev": "docker compose up -d postgres --wait && bun testing/development.ts",
+    "dev:reset": "docker compose up -d postgres --wait && bun testing/development-reset.ts",
+    "up:auth-dev": "bun run dev --taimei-auth-development",
     "test": "vitest",
     "check": "bun scripts/check.ts",
     "e2e": "bash testing/postgres.sh && bash testing/browser.sh && bun testing/e2e.ts",

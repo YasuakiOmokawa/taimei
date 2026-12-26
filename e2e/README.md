@@ -6,7 +6,7 @@ Playwright で、taimei と taimei-auth (認証 server) をつないで検証す
 
 `testing/e2e.ts` が次を host の process で起こし、終わると全部を消す。
 
-- taimei-auth の試験用の server (`taimei-auth-testing`)。`e2e/taimei-auth.env` の値を渡す
+- taimei-auth の試験用の server (`taimei-auth-testing`)
 - taimei の画面を起動のたびに別の置き場へ build し、Worker (`wrangler dev`) が配る。DB には role `taimei_app` でつなぎ、RLS を通る
 - 2 つの DB。`docker-compose.yml` の `test_db` の中に、起動のたびに作る
 

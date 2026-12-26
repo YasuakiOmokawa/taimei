@@ -113,6 +113,30 @@ it.each([
   },
 );
 
+it("同じ port で別の process が答えていれば、起動したことにしない", async () => {
+  const other = createServer((socket) =>
+    socket.end("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n"),
+  ).listen(0, "127.0.0.1");
+  await once(other, "listening");
+  const { port } = other.address() as AddressInfo;
+  await using started = new AsyncDisposableStack();
+
+  await expect(
+    startProcess(
+      started,
+      {
+        name: "見本",
+        command: ["node", "-e", "setInterval(() => {}, 1000)"],
+        env: {},
+        logFile,
+        readyUrl: `http://127.0.0.1:${port}/`,
+      },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow(`port ${port} で別の process が答えた`);
+  other.close();
+});
+
 it("command が無ければ、期限を待たずに失敗する", async () => {
   await using started = new AsyncDisposableStack();
   await expect(

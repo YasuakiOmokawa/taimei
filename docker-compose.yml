@@ -1,32 +1,21 @@
-include:
-  - path:
-      - ./node_modules/@taimei-code/auth-client-non-production/compose.yml
-      - ./docker-compose.taimei-auth-port.yml
-    env_file: ./e2e/taimei-auth.env
-
 volumes:
-  pg-data:
+  development-postgres-18:
 
 services:
   postgres:
-    image: postgres:16.8-alpine3.21
+    image: postgres:18.7-alpine3.23
     volumes:
-      - pg-data:/var/lib/postgresql/data
-      - type: bind
-        source: "./dump"
-        target: "/dump"
+      - development-postgres-18:/var/lib/postgresql
+      - ./dump:/dump
     ports:
       - "127.0.0.1:5433:5432"
     environment:
-      - POSTGRES_DATABASE=postgres
-      - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=password
-      - POSTGRES_ROOT_PASSWORD=root
     healthcheck:
-      test: pg_isready -U postgres -d postgres
-      interval: 3s
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
       timeout: 3s
-      retries: 5
+      retries: 30
 
   test_db:
     image: postgres:18.7-alpine3.23
@@ -37,41 +26,7 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=password
     healthcheck:
-      test: pg_isready -U postgres -d taimei_test
-      interval: 3s
+      test: pg_isready -h 127.0.0.1 -U postgres -d taimei_test
+      interval: 1s
       timeout: 3s
-      retries: 5
-
-  application:
-    build:
-      context: '.'
-      dockerfile: Dockerfile
-      args:
-        NPM_TOKEN: ${NPM_TOKEN}
-    ports:
-      - "3001:3001"
-    command: >
-      sh -c "bunx drizzle-kit migrate && bun run build && bun run start"
-    user: vscode
-    environment:
-      - DATABASE_URL=postgres://postgres:password@postgres:5432/postgres
-      - PORT=3001
-      - LOCAL_UPSTREAM=app.taimei-code.localhost:3001
-      - AUTH_URL=http://auth.taimei-code.localhost:3100
-      - AUTH_SERVICE_URL=http://auth.taimei-code.localhost:3100
-    develop:
-      watch:
-        - action: sync
-          path: .
-          target: /app
-        - action: rebuild
-          path: ./package.json
-    depends_on:
-      postgres:
-        condition: service_healthy
-      taimei-auth:
-        condition: service_healthy
-    networks:
-      default:
-        aliases:
-          - app.taimei-code.localhost
+      retries: 30

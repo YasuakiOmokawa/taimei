@@ -1,5 +1,4 @@
 {
-  // 手元の Hyperdrive の接続先と AUTH_URL・AUTH_SERVICE_URL は scripts/wrangler-dev.sh が環境変数で渡す
   "name": "taimei",
   "main": "src/worker.ts",
   "compatibility_date": "2026-06-18",

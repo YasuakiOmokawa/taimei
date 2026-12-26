@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
@@ -7,7 +7,7 @@ type Startable = {
   readonly name: string;
   readonly command: readonly [string, ...string[]];
   readonly env: Readonly<Record<string, string>>;
-  readonly logFile: string;
+  readonly logFile?: string;
   readonly readyUrl: string;
   readonly readyWithinMs?: number;
 };
@@ -36,16 +36,34 @@ const killGroupOf = async (child: ChildProcess) => {
   await exited;
 };
 
-const addressesOutsideLoopback = (group: number) =>
-  execFileSync(
+const listeningAddressesOf = (group: number) => {
+  const { stdout, error } = spawnSync(
     "lsof",
     ["-nP", "-a", "-g", String(group), "-iTCP", "-sTCP:LISTEN", "-Fn"],
     { encoding: "utf8" },
-  )
+  );
+  if (error !== undefined) {
+    throw error;
+  }
+  return stdout
     .split("\n")
     .filter((line) => line.startsWith("n"))
-    .map((line) => line.slice(1))
-    .filter((address) => !/^(127\.0\.0\.1|\[::1\]):/.test(address));
+    .map((line) => line.slice(1));
+};
+
+const listeningProblemOf = (child: ChildProcess, readyUrl: string) => {
+  const addresses = listeningAddressesOf(child.pid ?? 0);
+  const { port } = new URL(readyUrl);
+  if (!addresses.some((address) => address.endsWith(`:${port}`))) {
+    return `port ${port} で別の process が答えた`;
+  }
+  const exposed = addresses.filter(
+    (address) => !/^(127\.0\.0\.1|\[::1\]):/.test(address),
+  );
+  return exposed.length === 0
+    ? undefined
+    : `loopback の外で待ち受けている: ${exposed.join(" ")}`;
+};
 
 const failureOf = async (
   child: ChildProcess,
@@ -58,10 +76,7 @@ const failureOf = async (
       return "起動の途中で止められた";
     }
     if (await responds(readyUrl)) {
-      const exposed = addressesOutsideLoopback(child.pid ?? 0);
-      return exposed.length === 0
-        ? undefined
-        : `loopback の外で待ち受けている: ${exposed.join(" ")}`;
+      return listeningProblemOf(child, readyUrl);
     }
     if (Date.now() > deadline) {
       return `${readyWithinMs / 1_000} 秒待っても ${readyUrl} が答えない`;
@@ -77,20 +92,23 @@ export const startProcess = async (
   interrupted: AbortSignal,
 ) => {
   const [file, ...args] = startable.command;
-  const log = openSync(startable.logFile, "w");
+  const { logFile } = startable;
+  const log = logFile === undefined ? "inherit" : openSync(logFile, "w");
   const child = spawn(file, args, {
     env: { ...process.env, ...startable.env },
     stdio: ["ignore", log, log],
     detached: true,
   });
-  closeSync(log);
+  if (typeof log === "number") {
+    closeSync(log);
+  }
   started.defer(() => killGroupOf(child));
   await once(child, "spawn");
   const failure = await failureOf(child, startable, interrupted);
   if (failure !== undefined) {
-    throw new Error(
-      `${startable.name} を起動できない (${failure})\n${readFileSync(startable.logFile, "utf8")}`,
-    );
+    const output =
+      logFile === undefined ? "" : `\n${readFileSync(logFile, "utf8")}`;
+    throw new Error(`${startable.name} を起動できない (${failure})${output}`);
   }
   return async () => {
     if (isRunning(child)) {
