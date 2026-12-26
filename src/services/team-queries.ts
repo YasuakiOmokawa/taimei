@@ -1,25 +1,20 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import {
-  MEMBER_SKILLS_ASSIGNMENT_FK,
-  MEMBER_SKILLS_SKILL_FK,
-  SKILLS_NAME_UNIQUE,
-  SKILLS_TEAM_FK,
-  TEAM_ASSIGNMENTS_TEAM_FK,
-  TEAMS_NAME_UNIQUE,
+  type MEMBER_SKILLS_ASSIGNMENT_FK,
+  type MEMBER_SKILLS_SKILL_FK,
+  type SKILLS_NAME_UNIQUE,
+  type SKILLS_TEAM_FK,
+  type TEAM_ASSIGNMENTS_TEAM_FK,
+  type TEAMS_NAME_UNIQUE,
   teams,
 } from "@/db/drizzle/schema";
 import { SkillId, TeamId } from "@/db/ids";
 import { companyFilter, inSavepoint } from "@/db/scoped";
-import {
-  DuplicateName,
-  NotAssigned,
-  SkillNotFound,
-  TeamNotFound,
-} from "@/src/spa-contract";
-import { CompanyContext } from "./company-context";
+import { SkillNotFound, TeamNotFound } from "@/src/spa-contract";
 import type { Db } from "./db-service";
-import { type DbFailure, failureOfDbError, pgErrorOf } from "./failures";
+import { failureOfDbError, pgErrorOf } from "./failures";
 
 const decodeUnknownTeamId = Schema.decodeUnknownEffect(TeamId);
 export const decodeTeamId = (teamId: string) =>
@@ -36,45 +31,28 @@ export const decodeSkillId = (skillId: string) =>
 export const runQuery = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: failureOfDbError });
 
+export const functionResultOf = (
+  db: Pick<Db["Service"], "execute">,
+  call: SQL,
+) =>
+  runQuery(() =>
+    db.execute<{ result: unknown }>(sql`select ${call} as result`),
+  ).pipe(Effect.map(({ rows }) => rows[0]?.result));
+
 export const RLS_POLICY_VIOLATION = Symbol("rls_policy_violation");
 const INSUFFICIENT_PRIVILEGE = "42501";
 const RLS_POLICY_VIOLATION_ROUTINE = "ExecWithCheckOptions";
 
-type TeamSubject = { readonly teamId: string };
+type Violation =
+  | typeof TEAMS_NAME_UNIQUE
+  | typeof SKILLS_NAME_UNIQUE
+  | typeof SKILLS_TEAM_FK
+  | typeof TEAM_ASSIGNMENTS_TEAM_FK
+  | typeof MEMBER_SKILLS_ASSIGNMENT_FK
+  | typeof MEMBER_SKILLS_SKILL_FK
+  | typeof RLS_POLICY_VIOLATION;
 
-type FailureByViolation = {
-  [TEAMS_NAME_UNIQUE]: DuplicateName;
-  [SKILLS_NAME_UNIQUE]: DuplicateName;
-  [SKILLS_TEAM_FK]: TeamNotFound;
-  [TEAM_ASSIGNMENTS_TEAM_FK]: TeamNotFound;
-  [MEMBER_SKILLS_ASSIGNMENT_FK]: NotAssigned;
-  [MEMBER_SKILLS_SKILL_FK]: SkillNotFound;
-  [RLS_POLICY_VIOLATION]: SkillNotFound;
-};
-type ViolationName = keyof FailureByViolation;
-type TeamFk = typeof SKILLS_TEAM_FK | typeof TEAM_ASSIGNMENTS_TEAM_FK;
-
-const failureByViolation: {
-  readonly [Name in ViolationName]: (
-    subject: TeamSubject | undefined,
-  ) => FailureByViolation[Name] | undefined;
-} = {
-  [TEAMS_NAME_UNIQUE]: () => new DuplicateName(),
-  [SKILLS_NAME_UNIQUE]: () => new DuplicateName(),
-  [SKILLS_TEAM_FK]: (subject) => subject && new TeamNotFound(subject),
-  [TEAM_ASSIGNMENTS_TEAM_FK]: (subject) => subject && new TeamNotFound(subject),
-  [MEMBER_SKILLS_ASSIGNMENT_FK]: () => new NotAssigned(),
-  [MEMBER_SKILLS_SKILL_FK]: () => new SkillNotFound(),
-  [RLS_POLICY_VIOLATION]: () => new SkillNotFound(),
-};
-
-type SubjectFor<Name extends ViolationName> = [Extract<Name, TeamFk>] extends [
-  never,
-]
-  ? []
-  : [subject: TeamSubject];
-
-const violationNameOf = (cause: unknown) => {
+const violationOf = (cause: unknown) => {
   const error = pgErrorOf(cause);
   return error?.code === INSUFFICIENT_PRIVILEGE &&
     error.routine === RLS_POLICY_VIOLATION_ROUTINE
@@ -82,40 +60,37 @@ const violationNameOf = (cause: unknown) => {
     : error?.constraint;
 };
 
-export const failureOfWrite = <Name extends ViolationName>(
-  cause: unknown,
-  expected: readonly Name[],
-  ...[subject]: SubjectFor<Name>
-): FailureByViolation[Name] | DbFailure => {
-  const name = violationNameOf(cause);
-  const expectedName = expected.find((candidate) => candidate === name);
-  return (
-    (expectedName && failureByViolation[expectedName](subject)) ??
-    failureOfDbError(cause)
-  );
-};
-
-export const runWrite = <A, Name extends ViolationName>(
+export const runWrite = <A, Failures>(
   db: Db["Service"],
   run: (tx: Db["Service"]) => Promise<A>,
-  expected: readonly Name[],
-  ...subject: SubjectFor<Name>
+  failureOf: {
+    readonly [Expected in keyof Failures]: Expected extends Violation
+      ? () => Failures[Expected]
+      : never;
+  },
 ) =>
   Effect.tryPromise({
     try: () => inSavepoint(db, run),
-    catch: (cause) => failureOfWrite(cause, expected, ...subject),
+    catch: (cause) => {
+      const expected: {
+        readonly [violation: PropertyKey]:
+          | (() => Failures[keyof Failures])
+          | undefined;
+      } = failureOf;
+      return expected[violationOf(cause) ?? ""]?.() ?? failureOfDbError(cause);
+    },
   });
 
 export const findTeam = Effect.fnUntraced(function* (
   db: Db["Service"],
+  companyId: CompanyId,
   teamId: string,
   narrowing?: SQL,
 ) {
   const id = yield* decodeTeamId(teamId);
-  const { companyId } = yield* CompanyContext;
   const [team] = yield* runQuery(() =>
     db
-      .select({ id: teams.id, name: teams.name })
+      .select({ id: teams.id })
       .from(teams)
       .where(and(eq(teams.id, id), companyFilter(teams, companyId), narrowing)),
   );

@@ -1,40 +1,34 @@
 import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
-import { Result } from "effect";
+import { type Cause, Effect, Exit } from "effect";
 import { type UnscopedDb, withCompanyScope } from "@/db/scoped";
-import type { Db } from "./db-service";
+import { Db } from "./db-service";
 import { type DbFailure, failureOfDbError } from "./failures";
 
-class WriteDefect {
-  constructor(readonly defect: unknown) {}
+class RolledBack<E> {
+  constructor(readonly cause: Cause.Cause<E>) {}
 }
 
-class WriteFailure<E> {
-  constructor(readonly failure: E) {}
-}
-
-export const writeInCompanyScope = async <A, E>(
+export const writeInCompanyScope = <A, E>(
   db: UnscopedDb,
   companyId: CompanyId,
-  write: (tx: Db["Service"]) => Promise<Result.Result<A, E>>,
-): Promise<Result.Result<A, E | DbFailure>> => {
-  try {
-    return await withCompanyScope(db, companyId, async (tx) => {
-      const written = await Promise.resolve()
-        .then(() => write(tx))
-        .catch((defect: unknown) => {
-          throw new WriteDefect(defect);
-        });
-      if (Result.isFailure(written)) {
-        throw new WriteFailure(written.failure);
-      }
-      return written;
-    });
-  } catch (error) {
-    if (error instanceof WriteDefect) {
-      throw error.defect;
-    }
-    return Result.fail(
-      error instanceof WriteFailure ? error.failure : failureOfDbError(error),
-    );
-  }
-};
+  write: Effect.Effect<A, E, Db>,
+): Effect.Effect<A, E | DbFailure> =>
+  Effect.tryPromise({
+    try: () =>
+      withCompanyScope(db, companyId, async (tx) => {
+        const exit = await Effect.runPromiseExit(
+          Effect.provideService(write, Db, tx),
+        );
+        if (Exit.isFailure(exit)) {
+          throw new RolledBack(exit.cause);
+        }
+        return exit.value;
+      }),
+    catch: (error): RolledBack<E> | DbFailure =>
+      error instanceof RolledBack ? error : failureOfDbError(error),
+  }).pipe(
+    Effect.catchIf(
+      (failure) => failure instanceof RolledBack,
+      ({ cause }) => Effect.failCause(cause),
+    ),
+  );

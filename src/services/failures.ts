@@ -1,6 +1,5 @@
-import { Match, Schema } from "effect";
+import { Schema } from "effect";
 import { DatabaseError } from "pg";
-import type { OperationFailure, Unauthenticated } from "@/src/spa-contract";
 
 export class TeamServiceError extends Schema.TaggedError<
   TeamServiceError,
@@ -16,23 +15,10 @@ export class DbUnavailable extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
-const UnexpectedFailure = Schema.Union([TeamServiceError, DbUnavailable]);
-export type UnexpectedFailure = typeof UnexpectedFailure.Type;
-
-export const isUnexpectedFailure = Schema.is(UnexpectedFailure);
-
-export type TeamFailure =
-  | OperationFailure
-  | Unauthenticated
-  | UnexpectedFailure;
-
-export const defectOf = (failure: UnexpectedFailure): unknown =>
-  Match.valueTags(failure, {
-    TeamServiceError: ({ cause }) => cause,
-    DbUnavailable: ({ cause }) => cause,
-  });
-
 export type DbFailure = TeamServiceError | DbUnavailable;
+
+export const isDbFailure = (failure: unknown): failure is DbFailure =>
+  failure instanceof TeamServiceError || failure instanceof DbUnavailable;
 
 export const pgErrorOf = (cause: unknown) =>
   cause instanceof Error && cause.cause instanceof DatabaseError

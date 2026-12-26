@@ -1,3 +1,4 @@
+import { buildAccountUrl } from "@taimei-code/auth-client";
 import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { Match, Result } from "effect";
 import { HttpApi } from "effect/http-api";
@@ -6,8 +7,10 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { reportError } from "@/src/lib/report-error";
-import { CompanyTeamList } from "@/src/services/company-team-list";
-import type { TeamListStub } from "@/src/services/team-list-store";
+import {
+  CompanyTeamList,
+  type TeamListNamespace,
+} from "@/src/services/company-team-list";
 import {
   SESSION_HEADER,
   SessionChanged,
@@ -15,10 +18,9 @@ import {
   SpaApi,
   Unauthenticated,
 } from "@/src/spa-contract";
-import { type SessionCheck, spaApiResponder } from "@/src/spa-http-api";
+import { respondSpaApi, type SessionCheck } from "@/src/spa-http-api";
 import {
   type AuthEnv,
-  accountLocation,
   afterSignInLocation,
   afterSignUpLocation,
   inviteMembersLocation,
@@ -32,17 +34,16 @@ import type { FeatureFlagsEnv } from "./feature-flags";
 export type Env = AuthEnv &
   FeatureFlagsEnv & {
     readonly HYPERDRIVE: { connectionString: string };
-    readonly COMPANY_TEAM_LIST: {
-      getByName(name: string): TeamListStub;
-    };
+    readonly COMPANY_TEAM_LIST: TeamListNamespace;
     readonly CF_VERSION_METADATA: { readonly id: string };
     readonly SENTRY_DSN?: string;
   };
 type AppEnv = { Bindings: Env };
 
 export const companyTeamListOf = (env: Env, companyId: CompanyId) =>
-  CompanyTeamList.fromStub(
-    () => env.COMPANY_TEAM_LIST.getByName(companyId),
+  CompanyTeamList.from(
+    env.COMPANY_TEAM_LIST,
+    companyId,
     env.CF_VERSION_METADATA.id,
   );
 
@@ -67,7 +68,7 @@ const rejected = (failure: Unauthenticated | SessionUnverified) => ({
   mark: undefined,
 });
 
-export const sessionCheckOf = (
+const sessionCheckOf = (
   verdict: SessionVerdict,
   markOfPage: string | undefined,
   versionId: string,
@@ -100,8 +101,6 @@ const callbackPathValidator = validator("query", (query, c) => ({
     originOf(c.req.url),
   ),
 }));
-
-const respondSpaApi = spaApiResponder();
 
 export const createApp = (sessionOf: SessionOf) => {
   const sessionOfRequest = async (c: Context<AppEnv>) =>
@@ -143,7 +142,9 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/account", (c) => c.redirect(accountLocation(c.env.AUTH_URL)))
+    .get("/auth/account", (c) =>
+      c.redirect(buildAccountUrl({ authBaseUrl: c.env.AUTH_URL })),
+    )
     .get("/auth/account/members", (c) =>
       c.redirect(inviteMembersLocation(c.env.AUTH_URL, originOf(c.req.url))),
     );
