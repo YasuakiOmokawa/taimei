@@ -1,3 +1,5 @@
+import path from "node:path";
+
 type AstNode = {
   readonly type: string;
   readonly name?: string;
@@ -7,42 +9,21 @@ type AstNode = {
   readonly property?: AstNode;
   readonly callee?: AstNode;
   readonly arguments?: readonly AstNode[];
-  readonly left?: AstNode;
-  readonly init?: AstNode;
-  readonly operator?: string;
   readonly key?: AstNode;
   readonly source?: AstNode | null;
-  readonly imported?: AstNode;
-  readonly local?: AstNode;
-  readonly importKind?: string;
-  readonly body?: readonly AstNode[];
-  readonly specifiers?: readonly AstNode[];
   readonly parent?: AstNode;
-  readonly id?: AstNode | null;
-  readonly typeAnnotation?: AstNode;
+  readonly init?: AstNode | null;
+  readonly right?: AstNode;
+  readonly left?: AstNode;
   readonly expression?: AstNode;
   readonly expressions?: readonly AstNode[];
+  readonly quasis?: readonly { readonly value: { readonly cooked?: string } }[];
   readonly properties?: readonly AstNode[];
   readonly argument?: AstNode | null;
   readonly consequent?: AstNode;
   readonly alternate?: AstNode | null;
-  readonly right?: AstNode;
-};
-
-type Definition = {
-  readonly type: string;
-  readonly name: AstNode;
-};
-
-type Variable = {
-  readonly defs: readonly Definition[];
-};
-
-type Scope = {
-  readonly set: ReadonlyMap<string, unknown>;
-  readonly upper: Scope | null;
-  readonly childScopes: readonly Scope[];
-  readonly variables: readonly Variable[];
+  readonly typeAnnotation?: AstNode;
+  readonly moduleReference?: AstNode;
 };
 
 type Comment = {
@@ -51,21 +32,52 @@ type Comment = {
   readonly range: readonly [number, number];
 };
 
+type Scope = {
+  readonly upper: Scope | null;
+  readonly through: readonly { readonly identifier: AstNode }[];
+};
+
 type RuleContext = {
+  readonly cwd: string;
+  readonly filename: string;
   readonly report: (descriptor: {
     readonly node: AstNode | Comment;
     readonly message: string;
   }) => void;
   readonly sourceCode: {
-    readonly getAncestors: (node: AstNode) => readonly AstNode[];
+    readonly text: string;
+    readonly getText: (node: AstNode) => string;
     readonly getScope: (node: AstNode) => Scope;
     readonly getAllComments: () => readonly Comment[];
-    readonly getText: (node: AstNode) => string;
-    readonly text: string;
   };
 };
 
 type Visitors = Readonly<Record<string, (node: AstNode) => void>>;
+
+type Visit = (
+  report: (node: AstNode | Comment) => void,
+  context: RuleContext,
+  file: string,
+) => Visitors;
+
+export type Example = string | { readonly at: string; readonly code: string };
+
+export type Rule = {
+  readonly guards: string;
+  readonly in: readonly string[];
+  readonly except?: readonly string[];
+  readonly message: string;
+  readonly bad: readonly [Example, ...Example[]];
+  readonly ok?: readonly Example[];
+} & ({ readonly imports: RegExp } | { readonly visit: Visit });
+
+const stringOf = (node: AstNode | null | undefined) => {
+  const value =
+    node?.type === "TemplateLiteral" && node.expressions?.length === 0
+      ? node.quasis?.[0]?.value.cooked
+      : node?.value;
+  return typeof value === "string" ? value : undefined;
+};
 
 const memberPathOf = (node: AstNode | undefined): string => {
   if (node?.type === "Identifier") {
@@ -77,411 +89,93 @@ const memberPathOf = (node: AstNode | undefined): string => {
   return "";
 };
 
-const endsWithMemberPath = (path: string, suffix: string) =>
-  path === suffix || path.endsWith(`.${suffix}`);
+const nameOfKey = (computed: boolean | undefined, key: AstNode | undefined) =>
+  computed === true ? stringOf(key) : (key?.name ?? stringOf(key));
 
-const BROWSER_GLOBALS = new Set([
-  "window",
-  "document",
-  "navigator",
-  "location",
-  "history",
-  "fetch",
-]);
+const repoPathOf = (specifier: string, importer: string) =>
+  specifier.startsWith(".")
+    ? path.join(path.dirname(importer), specifier)
+    : specifier.replace(/^@\//, "");
 
-const TIMER_GLOBALS = new Set([
-  "setTimeout",
-  "setInterval",
-  "requestAnimationFrame",
-]);
-
-const FORM_ELEMENTS = new Set(["button", "input", "textarea", "select"]);
-
-const SVG_ELEMENTS = new Set(["svg"]);
-
-const MUTATION_ENDPOINT_GROUPS = new Set(["teamManagement", "myLevels"]);
-
-const SPA_CLIENT_NAME = "client";
-
-const SPA_CLIENT_ACCESSOR = "SpaHttpClient.use";
-
-const isFunctionNode = (node: AstNode) =>
-  node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression";
-
-const DEFERRING_EFFECT_FUNCTION = /^Effect\.(?!\w*Eager$)\w+$/;
-
-const EFFECT_FUNCTION_MAKERS = new Set(["Effect.fn", "Effect.fnUntraced"]);
-
-const EFFECT_FUNCTIONS_TAKING_OBJECT = new Set([
-  "Effect.try",
-  "Effect.tryPromise",
-]);
-
-const runsArgumentLater = (callee: AstNode | undefined) =>
-  DEFERRING_EFFECT_FUNCTION.test(memberPathOf(callee)) ||
-  (callee?.type === "CallExpression" &&
-    EFFECT_FUNCTION_MAKERS.has(memberPathOf(callee.callee))) ||
-  memberPathOf(callee) === "Command.make" ||
-  endsWithMemberPath(memberPathOf(callee), "toLayer");
-
-const calleeTaking = (argument: AstNode | undefined) =>
-  argument?.parent?.type === "CallExpression"
-    ? argument.parent.callee
-    : undefined;
-
-const isInObjectTakenByEffect = (node: AstNode) =>
-  node.parent?.type === "Property" &&
-  EFFECT_FUNCTIONS_TAKING_OBJECT.has(
-    memberPathOf(calleeTaking(node.parent.parent)),
-  );
-
-const isDeferredByRuntime = (node: AstNode) =>
-  isFunctionNode(node) &&
-  (runsArgumentLater(calleeTaking(node)) || isInObjectTakenByEffect(node));
-
-const isDeclaredIn = (scope: Scope | null, name: string): boolean =>
-  scope !== null && (scope.set.has(name) || isDeclaredIn(scope.upper, name));
-
-const namedNode = (parent: AstNode | undefined) =>
-  parent?.type === "MemberExpression" ? parent.property : parent?.key;
-
-const isPropertyName = (node: AstNode) =>
-  node.parent?.computed !== true && namedNode(node.parent) === node;
-
-const isGlobalReference = (context: RuleContext, node: AstNode, name: string) =>
-  !isPropertyName(node) &&
-  !isDeclaredIn(context.sourceCode.getScope(node), name);
-
-const ELEMENT_MAKER_TAKING_NAME = "h.el";
-
-const noElementOfH = (
-  elements: ReadonlySet<string>,
-  messageOf: (element: string) => string,
-) => ({
-  create: (context: RuleContext): Visitors => ({
-    MemberExpression: (node) => {
-      const element = node.property?.name ?? "";
-      if (
-        node.computed !== true &&
-        node.object?.name === "h" &&
-        elements.has(element)
-      ) {
-        context.report({ node, message: messageOf(element) });
-      }
-    },
-    CallExpression: (node) => {
-      const element = node.arguments?.[0]?.value;
-      if (
-        memberPathOf(node.callee) === ELEMENT_MAKER_TAKING_NAME &&
-        typeof element === "string" &&
-        elements.has(element)
-      ) {
-        context.report({ node, message: messageOf(element) });
-      }
-    },
-  }),
-});
-
-const isSpaClient = (node: AstNode | undefined) =>
-  node?.type === "Identifier" && node.name === SPA_CLIENT_NAME;
-
-const isTakenFromSpaClient = (pattern: AstNode | undefined) => {
-  const holder = pattern?.parent;
-  return (
-    (holder?.type === "VariableDeclarator" && isSpaClient(holder.init)) ||
-    memberPathOf(holder?.parent?.callee) === SPA_CLIENT_ACCESSOR
-  );
+const importVisitors = (
+  banned: RegExp,
+  report: (node: AstNode) => void,
+  file: string,
+): Visitors => {
+  const check = (node: AstNode, source = node.source) => {
+    if (banned.test(repoPathOf(stringOf(source) ?? "", file))) {
+      report(node);
+    }
+  };
+  return {
+    ImportDeclaration: (node) => check(node),
+    ExportNamedDeclaration: (node) => check(node),
+    ExportAllDeclaration: (node) => check(node),
+    ImportExpression: (node) => check(node),
+    TSImportEqualsDeclaration: (node) =>
+      check(node, node.moduleReference?.expression),
+  };
 };
 
-const mutationEndpointOnlyInMutationModule = {
-  create: (context: RuleContext): Visitors => {
-    const reportGroup = (node: AstNode) => {
-      const named = namedNode(node);
-      const group = node.computed === true ? named?.value : named?.name;
-      if (typeof group === "string" && MUTATION_ENDPOINT_GROUPS.has(group)) {
-        context.report({
-          node,
-          message: `更新の endpoint (client.${group}) を呼ぶのは web/src/dashboard/mutation.ts の Command だけ。page は操作を event で知らせ、application が Mutation の submit で始める`,
-        });
-      }
-    };
-    return {
-      MemberExpression: (node) => {
-        if (isSpaClient(node.object)) {
-          reportGroup(node);
-        }
-      },
-      Property: (node) => {
-        if (
-          node.parent?.type === "ObjectPattern" &&
-          isTakenFromSpaClient(node.parent)
-        ) {
-          reportGroup(node);
-        }
-      },
-    };
-  },
-};
-
-const noEffectRunInWeb = {
-  create: (context: RuleContext): Visitors => ({
-    MemberExpression: (node) => {
-      if (memberPathOf(node).startsWith("Effect.run")) {
-        context.report({
-          node,
-          message:
-            "web の画面は Effect を自分で走らせない。update か init の step に Command を足し、runtime が走らせる。Effect.run* を書けるのは、application の起動 (web/src/app/started-in-root.ts) と web/prerender.ts だけ",
-        });
-      }
-    },
-  }),
-};
-
-const EFFECT_UI_TESTING = /^effect\/ui(\/html)?\/testing$/;
-
-const WITHOUT_END_CHECK = [
-  "Story.start",
-  "Scene.start",
-  "HtmlScene.start",
-  "Effect.scoped",
+const STORAGE_NAMES = [
+  "localStorage",
+  "sessionStorage",
+  "indexedDB",
+  "cookieStore",
 ];
 
-const bypassesTestRunners = (memberPath: string) =>
-  memberPath.startsWith("Effect.run") ||
-  WITHOUT_END_CHECK.some((bypass) => endsWithMemberPath(memberPath, bypass));
+const STORAGE_GLOBALS = [...STORAGE_NAMES, "caches"];
 
-const effectUiTestRunsThroughRunners = {
-  create: (context: RuleContext): Visitors => {
-    let importsTesting = false;
-    return {
-      ImportDeclaration: (node) => {
-        importsTesting ||=
-          isValueImportDeclaration(node) &&
-          EFFECT_UI_TESTING.test(String(node.source?.value));
-      },
-      MemberExpression: (node) => {
-        if (importsTesting && bypassesTestRunners(memberPathOf(node))) {
-          context.report({
-            node,
-            message:
-              "effect/ui の試験は web/src/shared/__tests__/effect-ui-runners.ts の runScoped (Story・Scene) か runOnTestHost (Play) で走らせ、Story.start・Scene.start・HtmlScene.start・Effect.scoped・Effect.run* を直に書かない。解決していない Command が残ると落とす検査は、make を helper の Scope で走らせた時だけ効く",
-          });
-        }
-      },
-    };
+const isStorageMember = (object: string | undefined, property: string) =>
+  STORAGE_NAMES.includes(property) ||
+  (property === "caches" &&
+    ["window", "globalThis", "self"].includes(object ?? "")) ||
+  (property === "cookie" && object === "document");
+
+const readsBrowserStorage: Visit = (report, context) => ({
+  Program: (program) => {
+    const scope = context.sourceCode.getScope(program);
+    for (const { identifier } of (scope.upper ?? scope).through) {
+      if (STORAGE_GLOBALS.includes(identifier.name ?? "")) {
+        report(identifier);
+      }
+    }
   },
-};
-
-const noBrowserGlobalOutsideCommand = {
-  create: (context: RuleContext): Visitors => ({
-    Identifier: (node) => {
-      const name = node.name ?? "";
-      if (
-        BROWSER_GLOBALS.has(name) &&
-        isGlobalReference(context, node, name) &&
-        !context.sourceCode.getAncestors(node).some(isDeferredByRuntime)
-      ) {
-        context.report({
-          node,
-          message: `update・view・init は ${name} に触れない。Command の body (Command.make・toLayer に渡す関数) か、Effect.sync などに渡す関数の中に置く`,
-        });
-      }
-    },
-  }),
-};
-
-const noTimerInWeb = {
-  create: (context: RuleContext): Visitors => ({
-    Identifier: (node) => {
-      const name = node.name ?? "";
-      if (TIMER_GLOBALS.has(name) && isGlobalReference(context, node, name)) {
-        context.report({
-          node,
-          message: `web の画面は ${name} を使わない。待つのは Effect.sleep、次の描画は Subscription で書く`,
-        });
-      }
-    },
-  }),
-};
-
-const isTypeOnlyImport = (specifier: AstNode) =>
-  specifier.importKind === "type" || specifier.parent?.importKind === "type";
-
-const LEAVING_DOCUMENT_MESSAGE =
-  "document を離れる書き方 (location.assign・replace・reload、location とその property への代入) は web/src/shared/leave-spa.ts だけが書く。application はその口を Command の中で呼ぶ";
-
-const LEAVING_DOCUMENT_CALLS = ["assign", "replace", "reload"].map(
-  (method) => `location.${method}`,
-);
-
-const LOCATION_OR_ITS_PROPERTY = /(^|\.)location(\.[A-Za-z]+)?$/;
-
-const leaveSpaOnlyInLeaveSpa = {
-  create: (context: RuleContext): Visitors => {
-    const report = (node: AstNode) =>
-      context.report({ node, message: LEAVING_DOCUMENT_MESSAGE });
-    return {
-      MemberExpression: (node) => {
-        const path = memberPathOf(node);
-        if (
-          LEAVING_DOCUMENT_CALLS.some((call) => endsWithMemberPath(path, call))
-        ) {
-          report(node);
-        }
-      },
-      AssignmentExpression: (node) => {
-        if (LOCATION_OR_ITS_PROPERTY.test(memberPathOf(node.left))) {
-          report(node);
-        }
-      },
-    };
+  MemberExpression: (node) => {
+    const property = nameOfKey(node.computed, node.property);
+    if (
+      property !== undefined &&
+      isStorageMember(node.object?.name, property)
+    ) {
+      report(node);
+    }
   },
-};
-
-const isValueImportDeclaration = (statement: AstNode) =>
-  statement.type === "ImportDeclaration" &&
-  statement.importKind !== "type" &&
-  !(
-    (statement.specifiers ?? []).length > 0 &&
-    (statement.specifiers ?? []).every(
-      (specifier) => specifier.importKind === "type",
-    )
-  );
-
-const isValueImportOf = (statement: AstNode, module: string) =>
-  isValueImportDeclaration(statement) &&
-  `/${statement.source?.value}`.endsWith(`/${module}`);
-
-const leaveSpaImportOnlyInApp = {
-  create: (context: RuleContext): Visitors => ({
-    ImportDeclaration: (node) => {
-      if (isValueImportOf(node, "leave-spa")) {
-        context.report({
-          node,
-          message:
-            "document を離れるのは application (web/src/app/**) だけ。page は結果を event で知らせ、application の update が web/src/shared/leave-spa.ts の口を呼ぶ Command を足す",
-        });
+  ObjectPattern: (node) => {
+    const source = node.parent?.init ?? node.parent?.right;
+    for (const taken of node.properties ?? []) {
+      const property = nameOfKey(taken.computed, taken.key);
+      if (property !== undefined && isStorageMember(source?.name, property)) {
+        report(taken);
       }
-    },
-  }),
-};
+    }
+  },
+});
 
-const importsCommandOfEffectUi = (program: AstNode) =>
-  (program.body ?? []).some(
-    (statement) =>
-      statement.source?.value === "effect/ui" &&
-      isValueImportDeclaration(statement) &&
-      (statement.specifiers ?? []).some(
-        (specifier) =>
-          specifier.imported?.name === "Command" &&
-          !isTypeOnlyImport(specifier),
-      ),
-  );
-
-const spaHttpClientOnlyInCommandFiles = {
-  create: (context: RuleContext): Visitors => ({
-    Program: (program) => {
-      if (importsCommandOfEffectUi(program)) {
-        return;
-      }
-      for (const statement of program.body ?? []) {
-        if (isValueImportOf(statement, "spa-http-client")) {
-          context.report({
-            node: statement,
-            message:
-              "SpaHttpClient を使うのは、effect/ui の Command を import して Command を作る file と、application の起動 (web/src/app/*/entry.ts) だけ",
-          });
-        }
-      }
-    },
-  }),
-};
-
-const isAstNode = (value: unknown): value is AstNode =>
-  typeof value === "object" &&
-  value !== null &&
-  "type" in value &&
-  typeof value.type === "string";
-
-const ASSERTIONS = new Set([
+const ASSERTIONS = [
   "TSAsExpression",
   "TSNonNullExpression",
   "TSSatisfiesExpression",
   "TSTypeAssertion",
-]);
+];
 
-const withoutAssertion = (value: unknown): AstNode | undefined => {
-  if (!isAstNode(value)) {
-    return undefined;
-  }
-  return ASSERTIONS.has(value.type)
-    ? withoutAssertion(value.expression)
-    : value;
-};
-
-const propertiesOf = (value: unknown) => {
-  const node = withoutAssertion(value);
-  return node?.type === "ObjectExpression"
-    ? (node.properties ?? []).filter(({ type }) => type === "Property")
-    : [];
-};
-
-const keyNameOf = ({ computed, key }: AstNode) =>
-  computed === true ? undefined : (key?.name ?? key?.value);
-
-const propertyNamed = (value: unknown, name: string) =>
-  propertiesOf(value).find((property) => keyNameOf(property) === name);
-
-const COMPONENT_DEFINER = /\.(make|logic)$/;
-
-const componentUpdateOf = ({ callee, arguments: given }: AstNode) =>
-  COMPONENT_DEFINER.test(memberPathOf(callee)) &&
-  ["init", "view"].some((name) => propertyNamed(given?.[0], name) !== undefined)
-    ? propertyNamed(given?.[0], "update")
-    : undefined;
-
-const effectUiUpdateIsHandlerRecord = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      const update = componentUpdateOf(node);
-      if (
-        update !== undefined &&
-        withoutAssertion(update.value)?.type !== "ObjectExpression"
-      ) {
-        context.report({
-          node: update,
-          message:
-            "effect/ui の component の update は、message の tag ごとに handler を並べた object literal で書く (`update: { Tag: ($, message) => ... }`)。tag を足すと handler を書くまで型エラーになるので、1 つの関数・変数・Def.update(...) を渡さない",
-        });
-      }
-    },
-  }),
-};
-
-const noErrorInCommandService = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      const error = endsWithMemberPath(
-        memberPathOf(node.callee?.callee),
-        "Command.Service",
-      )
-        ? propertyNamed(node.arguments?.[1], "error")
-        : undefined;
-      if (error !== undefined) {
-        context.report({
-          node: error,
-          message:
-            "Command.Service に error を書かず、body の中で失敗を message に変えて success の message で返す。失敗の変え忘れは toLayer の型エラーになる",
-        });
-      }
-    },
-  }),
-};
-
-const possibleValuesOf = (value: unknown): readonly AstNode[] => {
-  const node = withoutAssertion(value);
-  if (node === undefined) {
+const possibleValuesOf = (
+  node: AstNode | null | undefined,
+): readonly AstNode[] => {
+  if (!node) {
     return [];
+  }
+  if (ASSERTIONS.includes(node.type)) {
+    return possibleValuesOf(node.expression);
   }
   if (node.type === "ConditionalExpression") {
     return [node.consequent, node.alternate].flatMap(possibleValuesOf);
@@ -494,24 +188,13 @@ const possibleValuesOf = (value: unknown): readonly AstNode[] => {
     : [node];
 };
 
-const isModelBuiltOutsideStep = (node: AstNode) =>
-  node.type === "ObjectExpression" ||
-  (node.type === "CallExpression" &&
-    endsWithMemberPath(memberPathOf(node.callee), "UiStruct.evolve"));
-
-const isFunctionWithReturn = (node: AstNode) =>
-  isFunctionNode(node) || node.type === "FunctionDeclaration";
-
-const RUN_AS_SCRIPT_OR_HTML = /^(on[a-z]+|innerHTML|outerHTML|srcdoc)$/i;
-
-const keyNamesIn = (value: unknown): readonly unknown[] =>
+const keyNamesIn = (value: AstNode | null | undefined): readonly unknown[] =>
   possibleValuesOf(value).flatMap(({ properties }) =>
-    (properties ?? []).flatMap(({ type, computed, key, argument }) => {
-      if (type === "SpreadElement") {
-        return keyNamesIn(argument);
-      }
-      return [computed === true ? key?.value : (key?.name ?? key?.value)];
-    }),
+    (properties ?? []).flatMap(({ type, computed, key, argument }) =>
+      type === "SpreadElement"
+        ? keyNamesIn(argument)
+        : [computed === true ? key?.value : (key?.name ?? key?.value)],
+    ),
   );
 
 const writtenNamesOf = ({ callee, arguments: given }: AstNode) => {
@@ -522,403 +205,7 @@ const writtenNamesOf = ({ callee, arguments: given }: AstNode) => {
   return /\.(attrs|props)$/.test(setter) ? keyNamesIn(given?.[0]) : [];
 };
 
-const noStringRunAsScriptOrHtml = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      const name = writtenNamesOf(node).find((written) =>
-        RUN_AS_SCRIPT_OR_HTML.test(String(written)),
-      );
-      if (name !== undefined) {
-        context.report({
-          node: node.callee?.property ?? node,
-          message: `${name} を書かない。値が script か HTML として解釈され、利用者の入力が入ると script の注入になる。event は .on("click", message) のように .on で受け、文字は .children で描く`,
-        });
-      }
-    },
-  }),
-};
-
-const effectUiHandlerReturnsStep = {
-  create: (context: RuleContext): Visitors => {
-    const handlers = new Set<AstNode>();
-    const reportBuiltModels = (returned: unknown) => {
-      for (const node of possibleValuesOf(returned)) {
-        if (isModelBuiltOutsideStep(node)) {
-          context.report({
-            node,
-            message:
-              "effect/ui の update の handler は $.evolve(...)・$.set(...) などの $ の step を返し、何も変えない時は $.model を返す。object literal や UiStruct.evolve(...) で作った Model を返さない",
-          });
-        }
-      }
-    };
-    return {
-      CallExpression: (node) => {
-        for (const property of propertiesOf(componentUpdateOf(node)?.value)) {
-          const handler = withoutAssertion(property.value);
-          if (handler !== undefined && isFunctionNode(handler)) {
-            handlers.add(handler);
-            reportBuiltModels(handler.body);
-          }
-        }
-      },
-      ReturnStatement: (node) => {
-        const owner = context.sourceCode
-          .getAncestors(node)
-          .findLast(isFunctionWithReturn);
-        if (owner !== undefined && handlers.has(owner)) {
-          reportBuiltModels(node.argument);
-        }
-      },
-    };
-  },
-};
-
-const FAILURE_LOOKUPS = new Set(
-  ["Cause", "Exit"].flatMap((module) =>
-    ["findErrorOption", "findError"].map((lookup) => `${module}.${lookup}`),
-  ),
-);
-
-const causeLookupOnlyInFailureMessage = {
-  create: (context: RuleContext): Visitors => ({
-    MemberExpression: (node) => {
-      if (FAILURE_LOOKUPS.has(memberPathOf(node))) {
-        context.report({
-          node,
-          message:
-            "Cause・Exit から失敗を取り出す (findErrorOption・findError) のは web/src/shared/failure-message.ts だけ。画面は failureMessageOf で文言に替える",
-        });
-      }
-    },
-  }),
-};
-
-const noSwitch = {
-  create: (context: RuleContext): Visitors => ({
-    SwitchStatement: (node) => {
-      context.report({
-        node,
-        message:
-          "tag ごとに分ける処理は switch ではなく Match.valueTags の表にする (fallow audit が変えた関数の CRAP で落とす)",
-      });
-    },
-  }),
-};
-
-const NO_BRAND_CAST_MESSAGE =
-  "id の brand (CompanyId・TeamId・SkillId) の値は as で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId か db/ids.ts の Schema で作る (decode か make)";
-
-const BRAND_NAME = /\b(?:CompanyId|TeamId|SkillId)\b/;
-
-const noBrandCast = {
-  create: (context: RuleContext): Visitors => ({
-    TSAsExpression: (node) => {
-      if (
-        node.typeAnnotation !== undefined &&
-        BRAND_NAME.test(context.sourceCode.getText(node.typeAnnotation))
-      ) {
-        context.report({ node, message: NO_BRAND_CAST_MESSAGE });
-      }
-    },
-  }),
-};
-
-const noLocalCompanyIdBrand = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      if (
-        endsWithMemberPath(memberPathOf(node.callee), "brand") &&
-        node.arguments?.length === 1 &&
-        node.arguments[0]?.value === "CompanyId"
-      ) {
-        context.report({
-          node,
-          message:
-            "事業所 id の brand は taimei で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId を使う。同じ名前の brand は型の上で区別されない",
-        });
-      }
-    },
-  }),
-};
-
-const COMPANY_COLUMN_FILTERS = new Set(["eq", "ne", "inArray", "notInArray"]);
-
-const COMPANY_COLUMN = /\.companyId$/;
-
-const withoutOptionalChain = (node: AstNode) =>
-  node.type === "ChainExpression" && node.expression !== undefined
-    ? node.expression
-    : node;
-
-const companyFilterOnly = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      const [column, ...rest] = node.arguments ?? [];
-      if (
-        column !== undefined &&
-        rest.length === 1 &&
-        COMPANY_COLUMN_FILTERS.has(memberPathOf(node.callee)) &&
-        COMPANY_COLUMN.test(memberPathOf(withoutOptionalChain(column)))
-      ) {
-        context.report({
-          node: column,
-          message:
-            "事業所の絞り込みは db/scoped.ts の companyFilter を通す (docs/adr/0002-company-data-scoping.md の D4)",
-        });
-      }
-    },
-  }),
-};
-
-const COMPANY_ID_MESSAGE =
-  "CompanyId の make 系と、CompanyId だけを引数に取る呼び出し (decode、is、Array など) を書けるのは、session を確かめる src/auth.ts と、DB の行を読む src/lib/purge-departed.ts だけ。ほかの場所は session か DB から受け取った CompanyId を使う";
-
-const MAKE_METHOD = /^make/;
-
-const reportWhenOnlyArgumentIsCompanyId =
-  (context: RuleContext) => (node: AstNode) => {
-    if (
-      node.arguments?.length === 1 &&
-      node.arguments[0]?.type === "Identifier" &&
-      node.arguments[0].name === "CompanyId"
-    ) {
-      context.report({ node, message: COMPANY_ID_MESSAGE });
-    }
-  };
-
-const companyIdFromSessionOrDb = {
-  create: (context: RuleContext): Visitors => ({
-    MemberExpression: (node) => {
-      if (
-        node.computed !== true &&
-        node.object?.type === "Identifier" &&
-        node.object.name === "CompanyId" &&
-        MAKE_METHOD.test(node.property?.name ?? "")
-      ) {
-        context.report({ node, message: COMPANY_ID_MESSAGE });
-      }
-    },
-    CallExpression: reportWhenOnlyArgumentIsCompanyId(context),
-    NewExpression: reportWhenOnlyArgumentIsCompanyId(context),
-  }),
-};
-
-const DB_PROVIDER_ARGUMENT_COUNTS: ReadonlyMap<string, readonly number[]> =
-  new Map([
-    ["Effect.provideService", [1, 2]],
-    ["Layer.succeed", [2]],
-    ["Layer.sync", [2]],
-    ["Layer.effect", [2]],
-    ["Context.make", [2]],
-  ]);
-
-const DB_SERVICES = new Set(["Db", "ReadDb"]);
-
-const testDbThroughAppRole = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      const [service, ...rest] = node.arguments ?? [];
-      const argumentCounts =
-        DB_PROVIDER_ARGUMENT_COUNTS.get(memberPathOf(node.callee)) ?? [];
-      if (
-        argumentCounts.includes(rest.length + 1) &&
-        service?.type === "Identifier" &&
-        DB_SERVICES.has(service.name ?? "")
-      ) {
-        context.report({
-          node,
-          message:
-            "試験で Service に渡す db は、本番と同じ taimei_app の role の db にする。src/services/__tests__/db/test-db.ts の asAppRole か asAppRoleInCompany が渡す db を、provideAppDb・provideAppReadDb で渡す (superuser の tx は RLS を通らない)",
-        });
-      }
-    },
-  }),
-};
-
-const noSuperuserTxAsAppDb = {
-  create: (context: RuleContext): Visitors => ({
-    Property: (node) => {
-      const passed = node.value as AstNode | undefined;
-      if (
-        node.parent?.type === "ObjectExpression" &&
-        node.computed !== true &&
-        node.key?.name === "db" &&
-        passed?.type === "Identifier" &&
-        passed.name === "tx"
-      ) {
-        context.report({
-          node,
-          message:
-            "アプリのコード (purgeDeparted のように db を引数で受ける関数) に渡す db は、superuser の tx ではなく、src/services/__tests__/db/test-db.ts の asAppRole が渡す taimei_app の role の db にする。tx は seed と期待値の読み取りだけに使う",
-        });
-      }
-    },
-  }),
-};
-
-const REPOSITORY_NAME = /[Rr]epositor/;
-
-const VALUE_BINDINGS = new Set([
-  "Variable",
-  "FunctionName",
-  "ClassName",
-  "ImportBinding",
-  "Parameter",
-  "CatchClause",
-]);
-
-const bindingsUnder = (scope: Scope): readonly Definition[] => [
-  ...scope.variables.flatMap(({ defs }) => defs),
-  ...scope.childScopes.flatMap(bindingsUnder),
-];
-
-const outermostScope = (scope: Scope): Scope =>
-  scope.upper === null ? scope : outermostScope(scope.upper);
-
-const NO_REPOSITORY_LAYER_MESSAGE =
-  "Repository 層は作らない。Service は Db (drizzle) を直接使い、書き込みは src/services/team-queries.ts の runWrite で制約の違反を tagged error に写す";
-
-const noRepositoryLayer = {
-  create: (context: RuleContext): Visitors => {
-    const reported = new Set<AstNode>();
-    const reportRepositoryName = (name: AstNode | null | undefined) => {
-      if (
-        name != null &&
-        REPOSITORY_NAME.test(name.name ?? "") &&
-        !reported.has(name)
-      ) {
-        reported.add(name);
-        context.report({ node: name, message: NO_REPOSITORY_LAYER_MESSAGE });
-      }
-    };
-    return {
-      Program: (program) => {
-        for (const { type, name } of bindingsUnder(
-          outermostScope(context.sourceCode.getScope(program)),
-        )) {
-          if (VALUE_BINDINGS.has(type)) {
-            reportRepositoryName(name);
-          }
-        }
-      },
-      TSEnumDeclaration: (node) => reportRepositoryName(node.id),
-    };
-  },
-};
-
-const REPORTED_CONSOLE_CALLS = new Set(["console.error", "console.warn"]);
-
-const reportThroughReportError = {
-  create: (context: RuleContext): Visitors => ({
-    CallExpression: (node) => {
-      if (REPORTED_CONSOLE_CALLS.has(memberPathOf(node.callee))) {
-        context.report({
-          node: node.callee?.property ?? node,
-          message:
-            "失敗の報告は src/lib/report-error.ts の reportError を通す (Sentry にも送られる)",
-        });
-      }
-    },
-  }),
-};
-
-const FEATURE_FLAGS_BINDING_MESSAGE =
-  "フィーチャーフラグの binding (env.FLAGS) を読むのは src/feature-flags.ts だけ。評価はその file に足し、ほかの file は env を渡して呼ぶ (失敗を未公開に倒す所を 1 つにする)";
-
-const FEATURE_FLAGS_KEY = /^["']?FLAGS["']?$/;
-
-const COMPUTED_FEATURE_FLAGS_KEY =
-  /^(?:["'`]FLAGS["'`]|(?:\w+\.)?FEATURE_FLAGS_BINDING)$/;
-
-const featureFlagsBindingOnlyInFeatureFlags = {
-  create: (context: RuleContext): Visitors => {
-    const reportBindingName = (node: AstNode) => {
-      const named = namedNode(node);
-      const key = node.computed
-        ? COMPUTED_FEATURE_FLAGS_KEY
-        : FEATURE_FLAGS_KEY;
-      if (named && key.test(context.sourceCode.getText(named))) {
-        context.report({ node, message: FEATURE_FLAGS_BINDING_MESSAGE });
-      }
-    };
-    return {
-      MemberExpression: reportBindingName,
-      Property: (node) => {
-        if (node.parent?.type === "ObjectPattern") {
-          reportBindingName(node);
-        }
-      },
-      ImportSpecifier: (node) => {
-        if (
-          node.imported?.name === "FEATURE_FLAGS_BINDING" &&
-          node.local?.name !== node.imported.name
-        ) {
-          context.report({ node, message: FEATURE_FLAGS_BINDING_MESSAGE });
-        }
-      },
-    };
-  },
-};
-
-const LINT_SUPPRESSION_DIRECTIVE = /^\s*(oxlint|eslint)-(disable|enable)/;
-
-const RULE_NAME = String.raw`[\w@][\w@/-]*`;
-
-const NEXT_LINE_DIRECTIVE_WITH_REASON = new RegExp(
-  `^\\s*oxlint-disable-next-line (${RULE_NAME}(?:, ${RULE_NAME})*) -- \\S`,
-);
-
-const disabledRulesOf = (comment: Comment) =>
-  NEXT_LINE_DIRECTIVE_WITH_REASON.exec(comment.value)?.[1]?.split(", ") ?? [];
-
-const names = (listed: string, rule: string) =>
-  listed === rule || listed.endsWith(`/${rule}`);
-
-const RULES_LIFTED_ONLY_BY_CONFIG: ReadonlyMap<string, string> = new Map([
-  [
-    "no-restricted-imports",
-    "no-restricted-imports の例外は directive で外さず、oxlint.config.mts の制限の表の allowedIn に file を足す (その file でもほかの制限は効き続ける)",
-  ],
-  [
-    "disable-directive-names-rule-and-reason",
-    "lint の例外の書き方を見る rule (taimei/disable-directive-names-rule-and-reason) は directive で外さない",
-  ],
-]);
-
-const isAloneOnLine = (comment: Comment, text: string) =>
-  text
-    .slice(text.lastIndexOf("\n", comment.range[0] - 1) + 1, comment.range[0])
-    .trim() === "";
-
-const directiveProblemOf = (comment: Comment, text: string) => {
-  if (!LINT_SUPPRESSION_DIRECTIVE.test(comment.value)) {
-    return undefined;
-  }
-  if (
-    comment.type !== "Line" ||
-    !isAloneOnLine(comment, text) ||
-    !NEXT_LINE_DIRECTIVE_WITH_REASON.test(comment.value)
-  ) {
-    return "lint の例外は、外す行の上の行に // oxlint-disable-next-line <rule> -- <理由> だけを書く (file や範囲や行末で外さず、rule と理由を省かない)";
-  }
-  return [...RULES_LIFTED_ONLY_BY_CONFIG].find(([rule]) =>
-    disabledRulesOf(comment).some((listed) => names(listed, rule)),
-  )?.[1];
-};
-
-const disableDirectiveNamesRuleAndReason = {
-  create: (context: RuleContext): Visitors => ({
-    Program: () => {
-      for (const comment of context.sourceCode.getAllComments()) {
-        const message = directiveProblemOf(comment, context.sourceCode.text);
-        if (message !== undefined) {
-          context.report({ node: comment, message });
-        }
-      }
-    },
-  }),
-};
+const RUN_AS_SCRIPT_OR_HTML = /^(on[a-z]+|innerHTML|outerHTML|srcdoc)$/i;
 
 const LINE_DIRECTIVES = [
   /^\/\s*<reference/,
@@ -928,88 +215,404 @@ const LINE_DIRECTIVES = [
 
 const BLOCK_DIRECTIVES = [/^\s*@vite-ignore/];
 
-const DIRECTIVES_ALLOWED =
-  "この file に効く directive (@ts-expect-error・oxlint-disable-next-line <rule>・/// <reference・@vite-ignore)";
+const SHORTCUT_MARKER = /^\s*ponytail:/;
 
-const OUTSIDE_WEB_LINE_MARKERS = [/^\s*(ponytail|shortcut):/];
-
-const OUTSIDE_WEB_BLOCK_MARKERS = [/^\*\s*@effect-leakable-service\s*$/];
-
-const noCodeCommentAllowing = (
-  lineDirectives: readonly RegExp[],
-  blockDirectives: readonly RegExp[],
-  allowed: string,
-) => {
-  const isDirective = (comment: Comment) =>
-    comment.type === "Shebang" ||
-    (comment.type === "Line" ? lineDirectives : blockDirectives).some(
-      (directive) => directive.test(comment.value),
-    );
+const commentsOtherThanDirectives: Visit = (report, context, file) => {
+  const line = file.startsWith("web/")
+    ? LINE_DIRECTIVES
+    : [...LINE_DIRECTIVES, SHORTCUT_MARKER];
   return {
-    create: (context: RuleContext): Visitors => ({
-      Program: () => {
-        for (const comment of context.sourceCode.getAllComments()) {
-          if (!isDirective(comment)) {
-            context.report({
-              node: comment,
-              message: `コードにコメントを書かない (// MODEL などの見出しと // NOTE も)。理由は名前・型・共有定数・test 名へ移す。書けるのは ${allowed} だけ`,
-            });
-          }
+    Program: () => {
+      for (const comment of context.sourceCode.getAllComments()) {
+        const allowed = comment.type === "Line" ? line : BLOCK_DIRECTIVES;
+        if (
+          comment.type !== "Shebang" &&
+          !allowed.some((directive) => directive.test(comment.value))
+        ) {
+          report(comment);
         }
-      },
-    }),
+      }
+    },
   };
 };
 
+const RULE_NAME = String.raw`[\w@][\w@/-]*`;
+
+const NEXT_LINE_DIRECTIVE_WITH_REASON = new RegExp(
+  `^\\s*oxlint-disable-next-line (${RULE_NAME}(?:, ${RULE_NAME})*) -- \\S`,
+);
+
+const DIRECTIVE_RULE = "disable-directive-names-rule-and-reason";
+
+const liftedOnlyByExcept = (listed: string) => {
+  const name = listed.slice(listed.lastIndexOf("/") + 1);
+  const rule = RULES[name];
+  return name === DIRECTIVE_RULE || (rule !== undefined && "imports" in rule);
+};
+
+const malformedDirectives: Visit = (report, context) => ({
+  Program: () => {
+    const { text } = context.sourceCode;
+    for (const comment of context.sourceCode.getAllComments()) {
+      if (!/^\s*(oxlint|eslint)-(disable|enable)/.test(comment.value)) {
+        continue;
+      }
+      const start = comment.range[0];
+      const before = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
+      const listed = NEXT_LINE_DIRECTIVE_WITH_REASON.exec(comment.value)?.[1];
+      if (
+        comment.type !== "Line" ||
+        before.trim() !== "" ||
+        listed === undefined ||
+        listed.split(", ").some(liftedOnlyByExcept)
+      ) {
+        report(comment);
+      }
+    }
+  },
+});
+
+export const RULES: Readonly<Record<string, Rule>> = {
+  "no-brand-cast": {
+    guards: "事業所の分離。id の brand は検査を通った値だけが持つ",
+    in: ["**"],
+    message:
+      "id の brand (CompanyId・TeamId・SkillId) の値は as で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId か db/ids.ts の Schema で作る (decode か make)",
+    visit: (report, context) => ({
+      TSAsExpression: (node) => {
+        if (
+          node.typeAnnotation !== undefined &&
+          /\b(?:CompanyId|TeamId|SkillId)\b/.test(
+            context.sourceCode.getText(node.typeAnnotation),
+          )
+        ) {
+          report(node);
+        }
+      },
+    }),
+    bad: [
+      "export const branded = value as CompanyId;",
+      "export const chained = value as unknown as CompanyId;",
+      "export const team = value as TeamId;",
+      "export const skill = value as readonly SkillId[];",
+      {
+        at: "web/src/probe.ts",
+        code: "export const branded = value as CompanyId;",
+      },
+    ],
+    ok: [
+      "export const plain = value as string;",
+      'export const quoted = "as CompanyId" as string;',
+    ],
+  },
+  "no-local-company-id-brand": {
+    guards: "事業所の分離。同じ名前の brand は型の上で区別されない",
+    in: ["**"],
+    except: ["web/**"],
+    message:
+      "事業所 id の brand は taimei で作らず、契約 (@taimei-code/auth-client/consumer-api) の CompanyId を使う。同じ名前の brand は型の上で区別されない",
+    visit: (report) => ({
+      CallExpression: (node) => {
+        const callee = memberPathOf(node.callee);
+        if (
+          (callee === "brand" || callee.endsWith(".brand")) &&
+          node.arguments?.length === 1 &&
+          node.arguments[0]?.value === "CompanyId"
+        ) {
+          report(node);
+        }
+      },
+    }),
+    bad: [
+      'export const CompanyId = Schema.String.pipe(Schema.brand("CompanyId"));',
+    ],
+    ok: ['export const TeamId = Schema.String.pipe(Schema.brand("TeamId"));'],
+  },
+  "company-id-from-session-or-db": {
+    guards: "事業所の分離。事業所 id は session か DB からしか作れない",
+    in: ["**/src/**", "**/db/**"],
+    except: [
+      "web/**",
+      "**/__tests__/**",
+      "**/src/auth.ts",
+      "**/src/lib/purge-departed.ts",
+    ],
+    message:
+      "CompanyId の make 系と、CompanyId だけを引数に取る呼び出し (decode、is、Array など) を書けるのは、session を確かめる src/auth.ts と、DB の行を読む src/lib/purge-departed.ts だけ。ほかの場所は session か DB から受け取った CompanyId を使う",
+    visit: (report) => {
+      const onlyCompanyId = (node: AstNode) => {
+        if (
+          node.arguments?.length === 1 &&
+          node.arguments[0]?.type === "Identifier" &&
+          node.arguments[0].name === "CompanyId"
+        ) {
+          report(node);
+        }
+      };
+      return {
+        MemberExpression: (node) => {
+          if (
+            node.computed !== true &&
+            node.object?.type === "Identifier" &&
+            node.object.name === "CompanyId" &&
+            node.property?.name?.startsWith("make")
+          ) {
+            report(node);
+          }
+        },
+        CallExpression: onlyCompanyId,
+        NewExpression: onlyCompanyId,
+      };
+    },
+    bad: [
+      'export const made = CompanyId.make("x");',
+      'export const decoded = Schema.decodeUnknownSync(CompanyId)("x");',
+      "export const constructed = new Holder(CompanyId);",
+      { at: "db/auth.ts", code: 'export const made = CompanyId.make("x");' },
+    ],
+    ok: ["export const withOther = pair(CompanyId, 1);"],
+  },
+  "db-client-only-in-run-points": {
+    guards:
+      "事業所の分離。接続を直に持つと、任意の事業所 id で読み取りの関数を呼べる",
+    in: ["**"],
+    except: [
+      "web/**",
+      "db/__tests__/client.test.ts",
+      "db/drizzle/client.ts",
+      "src/__tests__/worker.test.ts",
+      "src/services/index.ts",
+      "src/worker.ts",
+      "testing/check-staging-database.ts",
+      "testing/non-production-database.ts",
+      "testing/staging-worker.ts",
+    ],
+    message:
+      "接続を持つ db/drizzle/client と db/drizzle/pool は、Service の実行口 (src/services/index.ts)・Worker の入口 (src/worker.ts)・本番以外の入口 (testing/) だけが使う。query は Service の中で Db・ReadDb から書く",
+    imports: /^db\/drizzle\/(client|pool)(\.[jt]s)?$/,
+    bad: [
+      'import { db } from "@/db/drizzle/client";',
+      'import { currentPool } from "@/db/drizzle/pool";',
+      'import type { Client } from "./db/drizzle/client";',
+      'export { db } from "./db/drizzle/client.js";',
+      {
+        at: "db/__tests__/probe.ts",
+        code: 'export const lazy = () => import("../drizzle/client");',
+      },
+      {
+        at: "db/drizzle/probe.ts",
+        code: 'export { currentPool } from "./pool";',
+      },
+    ],
+    ok: ['import { nearClient } from "./client";'],
+  },
+  "effect-http-only-in-contract-adapters": {
+    guards:
+      "入力の検証と事業所の分離。契約の decode を通らない口になり、画面では session の印の無い要求が、別のタブで切り替えた後の事業所に書き込む",
+    in: ["**"],
+    except: [
+      "src/__tests__/fake-auth-host.ts",
+      "src/auth.ts",
+      "src/spa-http-api.ts",
+      "web/src/shared/spa-http-client.ts",
+    ],
+    message:
+      "effect/http を使えるのは、契約の web handler を組む src/spa-http-api.ts、auth ホストへの契約の client を作る src/auth.ts、画面の契約の client を作る web/src/shared/spa-http-client.ts だけ (ADR-0007)。handler は契約が decode した値を受けて成功の値を返し、画面は SpaHttpClient で呼ぶ",
+    imports: /^effect\/http(\/|$)/,
+    bad: [
+      'import { HttpClient } from "effect/http";',
+      'import { get } from "effect/http/HttpClient";',
+      'export const lazy = () => import("effect/http");',
+      "export const quoted = () => import(`effect/http`);",
+      {
+        at: "web/src/dashboard/probe.ts",
+        code: 'import { HttpClient } from "effect/http";',
+      },
+    ],
+    ok: ['import { HttpApi } from "effect/http-api";'],
+  },
+  "no-non-production-auth-client": {
+    guards: "本番の Worker に、試験用の口 (誰の session でも作れる) を入れない",
+    in: ["**"],
+    except: [
+      "web/**",
+      "e2e/tests/utils/testing-auth.ts",
+      "testing/__tests__/worker.test.ts",
+      "testing/worker.ts",
+    ],
+    message:
+      "本番以外の道具は本番の Worker (src/) に入れない。使えるのは本番以外の入口 (testing/) と e2e の試験 API の helper だけ",
+    imports: /^@taimei-code\/auth-client-non-production$/,
+    bad: [
+      'import { testingAuth } from "@taimei-code/auth-client-non-production";',
+      'export const lazy = () => import("@taimei-code/auth-client-non-production");',
+    ],
+    ok: ['import { CompanyId } from "@taimei-code/auth-client/consumer-api";'],
+  },
+  "no-auth-client-in-web": {
+    guards: "server の module と秘密を画面に入れない",
+    in: ["web/**"],
+    message:
+      "SPA (web/) は taimei-auth の SDK を import しない。CompanyId を作るのは Worker の src/auth.ts と src/lib/purge-departed.ts だけで、SPA は API の応答から受け取る",
+    imports: /^@taimei-code\/auth-client(-non-production$|\/|$)/,
+    bad: [
+      'import { ConsumerApi } from "@taimei-code/auth-client/consumer-api/x";',
+      'import { createClient } from "@taimei-code/auth-client";',
+      'import { testingAuth } from "@taimei-code/auth-client-non-production";',
+    ],
+    ok: ['import { Schema } from "effect";'],
+  },
+  "no-persistence-in-web": {
+    guards: "事業所のデータを端末に残さない",
+    in: ["web/**"],
+    message:
+      "画面の cache は Model (メモリ) だけに持つ。effect/persistence は使わない",
+    imports: /^effect\/persistence(\/|$)/,
+    bad: [
+      'import { Persisted } from "effect/persistence";',
+      'import { Persisted } from "effect/persistence/x/y";',
+    ],
+    ok: ['import { Schema } from "effect";'],
+  },
+  "no-browser-storage-in-web": {
+    guards: "事業所のデータを端末に残さない",
+    in: ["web/**"],
+    except: ["web/src/**/__tests__/**"],
+    message:
+      "web は browser の storage を使わない。画面の cache は Model (メモリ) だけに持つ",
+    visit: readsBrowserStorage,
+    bad: [
+      'export const read = () => localStorage.getItem("a");',
+      "export const read = () => sessionStorage;",
+      'export const open = () => indexedDB.open("a");',
+      'export const open = () => caches.open("a");',
+      'export const read = () => cookieStore.get("a");',
+      "export const read = () => document.cookie;",
+      "export const read = (host: Window) => host.localStorage;",
+      'export const read = (host: Window) => host["sessionStorage"];',
+      "export const read = () => self.caches;",
+      "export const { cookie } = document;",
+    ],
+    ok: [
+      "export const read = (model: Model) => model.caches + model.cookie;",
+      "export const read = (localStorage: Store) => localStorage.value;",
+    ],
+  },
+  "no-string-run-as-script-or-html": {
+    guards: "script の注入",
+    in: ["web/src/**", "web/prerender.ts"],
+    message:
+      "on*・innerHTML・outerHTML・srcdoc を書かない。値が script か HTML として解釈され、利用者の入力が入ると script の注入になる。event は .on で受け、文字は .children で描く",
+    visit: (report) => ({
+      CallExpression: (node) => {
+        if (
+          writtenNamesOf(node).some((name) =>
+            RUN_AS_SCRIPT_OR_HTML.test(String(name)),
+          )
+        ) {
+          report(node.callee?.property ?? node);
+        }
+      },
+    }),
+    bad: [
+      'export const byAttr = h.a.attr("onclick", input);',
+      "export const byAttrs = h.a.attrs({ href, onmouseover: input });",
+      'export const byQuotedKey = h.a.attrs({ "onerror": input } as const);',
+      'export const inUpperCase = h.a.attr("onClick", input);',
+      'export const byProp = h.a.prop("innerHTML", input);',
+      "export const byProps = h.a.props({ onclick: save });",
+      'export const bySrcdoc = h.iframe.attr("srcdoc", input);',
+      'export const byChoice = h.a.attr(open ? "onclick" : "title", input);',
+      "export const byObjectChoice = h.a.attrs(open ? { onclick: input } : {});",
+      'export const byComputedKey = h.a.attrs({ ["onclick"]: input });',
+      "export const bySpread = h.a.attrs({ href, ...(open && { onclick: input }) });",
+    ],
+    ok: [
+      'export const byOn = h.a.on("click", Message.Clicked());',
+      'export const other = h.a.attr("href", input).attrs({ id: "on", rel: "external" });',
+      "export const byVariable = h.a.attrs({ [onlineKey]: input });",
+    ],
+  },
+  [DIRECTIVE_RULE]: {
+    guards:
+      "ほかの規則を黙らせる口。/* oxlint-disable */ は規則自身も黙らせるので、file 全体の抑止は lint/__tests__/rules.test.ts が止める",
+    in: ["**"],
+    message:
+      "lint の例外は、外す行の上の行に // oxlint-disable-next-line <rule> -- <理由> だけを書く (file や範囲や行末で外さず、rule と理由を省かない)。import の制限は directive で外さず lint/oxlint-plugin.mts の規則の except に file を足し、この検査の rule は外さない",
+    visit: malformedDirectives,
+    bad: [
+      "// oxlint-disable-next-line no-var\nvar a = 1;",
+      "/* oxlint-disable-next-line no-var -- 理由 */\nvar a = 1;",
+      "// oxlint-disable no-var\nvar a = 1;",
+      "var a = 1;\n// oxlint-enable no-var",
+      "var a = 1; // oxlint-disable-next-line no-var -- 理由",
+      "// eslint-disable-next-line no-var -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line no-var, -- -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line no-var, taimei/no-persistence-in-web -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line db-client-only-in-run-points -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line taimei/disable-directive-names-rule-and-reason -- 理由\nvar a = 1;",
+    ],
+    ok: [
+      "// oxlint-disable-next-line no-var -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line no-var, taimei/no-brand-cast -- 理由\nvar a = 1;",
+      'export const quoted = "// oxlint-disable no-var";',
+    ],
+  },
+  "no-code-comment": {
+    guards:
+      "maintainer の決まり。規則を足す前に 27 行の違反が残っていた (#741)",
+    in: ["**"],
+    message:
+      "コードにコメントを書かない (// MODEL などの見出しと // NOTE も)。理由は名前・型・共有定数・test 名へ移す。書けるのは directive (@ts-expect-error・oxlint-disable-next-line <rule>・/// <reference・@vite-ignore) と、web の外の // ponytail: だけ",
+    visit: commentsOtherThanDirectives,
+    bad: [
+      "// 説明\nexport const a = 1;",
+      "/* 区切り */\nexport const a = 1;",
+      "export const a = 1; // 行末の説明",
+      "// biome-ignore lint/suspicious/noExplicitAny: 理由\nexport const a = 1;",
+      {
+        at: "web/src/probe.ts",
+        code: "// ponytail: 近道\nexport const a = 1;",
+      },
+    ],
+    ok: [
+      "#!/usr/bin/env bun\nexport const a = 1;",
+      '/// <reference types="vite/client" />\nexport const a = 1;',
+      "// @ts-expect-error\nexport const a: string = 1;",
+      "// oxlint-disable-next-line no-var -- 理由\nvar a = 1;",
+      "export const load = () => import(/* @vite-ignore */ path);",
+      {
+        at: "src/probe.ts",
+        code: "export const a = 1; // ponytail: 近道",
+      },
+    ],
+  },
+};
+
+const matchesAny = (file: string, globs: readonly string[]) =>
+  globs.some((glob) => path.matchesGlob(file, glob));
+
 export default {
   meta: { name: "taimei" },
-  rules: {
-    "no-effect-run-in-web": noEffectRunInWeb,
-    "no-browser-global-outside-command": noBrowserGlobalOutsideCommand,
-    "no-timer-in-web": noTimerInWeb,
-    "no-raw-form-element": noElementOfH(
-      FORM_ELEMENTS,
-      (element) =>
-        `h.${element} は web/src/shared/ui/ の部品だけが書く。画面は shared/ui/ の部品を使う`,
-    ),
-    "no-raw-svg-element": noElementOfH(
-      SVG_ELEMENTS,
-      () =>
-        "<svg> を手で書かない。icon は lucide から取り、web/src/shared/ui/icon-view.ts の部品で描く",
-    ),
-    "leave-spa-only-in-leave-spa": leaveSpaOnlyInLeaveSpa,
-    "leave-spa-import-only-in-app": leaveSpaImportOnlyInApp,
-    "spa-http-client-only-in-command-files": spaHttpClientOnlyInCommandFiles,
-    "effect-ui-test-runs-through-runners": effectUiTestRunsThroughRunners,
-    "effect-ui-update-is-handler-record": effectUiUpdateIsHandlerRecord,
-    "no-error-in-command-service": noErrorInCommandService,
-    "no-string-run-as-script-or-html": noStringRunAsScriptOrHtml,
-    "effect-ui-handler-returns-step": effectUiHandlerReturnsStep,
-    "cause-lookup-only-in-failure-message": causeLookupOnlyInFailureMessage,
-    "mutation-endpoint-only-in-mutation-module":
-      mutationEndpointOnlyInMutationModule,
-    "no-switch": noSwitch,
-    "no-brand-cast": noBrandCast,
-    "no-local-company-id-brand": noLocalCompanyIdBrand,
-    "company-filter-only": companyFilterOnly,
-    "company-id-from-session-or-db": companyIdFromSessionOrDb,
-    "test-db-through-app-role": testDbThroughAppRole,
-    "no-superuser-tx-as-app-db": noSuperuserTxAsAppDb,
-    "no-repository-layer": noRepositoryLayer,
-    "report-through-report-error": reportThroughReportError,
-    "feature-flags-binding-only-in-feature-flags":
-      featureFlagsBindingOnlyInFeatureFlags,
-    "no-code-comment": noCodeCommentAllowing(
-      LINE_DIRECTIVES,
-      BLOCK_DIRECTIVES,
-      DIRECTIVES_ALLOWED,
-    ),
-    "no-code-comment-outside-web": noCodeCommentAllowing(
-      [...LINE_DIRECTIVES, ...OUTSIDE_WEB_LINE_MARKERS],
-      [...BLOCK_DIRECTIVES, ...OUTSIDE_WEB_BLOCK_MARKERS],
-      `${DIRECTIVES_ALLOWED}と、印 (// ponytail:・// shortcut:・/** @effect-leakable-service */)`,
-    ),
-    "disable-directive-names-rule-and-reason":
-      disableDirectiveNamesRuleAndReason,
-  },
+  rules: Object.fromEntries(
+    Object.entries(RULES).map(([name, rule]) => [
+      name,
+      {
+        create: (context: RuleContext): Visitors => {
+          const file = path.relative(context.cwd, context.filename);
+          if (
+            !matchesAny(file, rule.in) ||
+            matchesAny(file, rule.except ?? [])
+          ) {
+            return {};
+          }
+          const report = (node: AstNode | Comment) =>
+            context.report({ node, message: rule.message });
+          return "imports" in rule
+            ? importVisitors(rule.imports, report, file)
+            : rule.visit(report, context, file);
+        },
+      },
+    ]),
+  ),
 };

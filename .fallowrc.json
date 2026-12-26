@@ -9,10 +9,11 @@
     "infra/stage-outputs.ts",
     "infra/check-worker.ts",
     "infra/check-drift.ts",
-    "scripts/guard-stacked-merge.ts"
+    "scripts/guard-stacked-merge.ts",
+    "scripts/web-domain-projects.ts",
+    "oxlint.config.mts"
   ],
   "ignoreDependencies": [
-    "pg",
     "@effect/tsgo",
     "@taimei-code/auth-client-non-production",
     "@effect/platform-bun",
@@ -22,38 +23,17 @@
     {
       "file": "web/src/app/*/entry.ts",
       "exports": ["startedUntilFailure"]
-    },
-    {
-      "file": "oxlint.config.mts",
-      "exports": ["default"]
     }
   ],
   "boundaries": {
     "zones": [
       {
-        "name": "contract",
-        "patterns": [
-          "src/spa-contract.ts",
-          "src/feature-flag-registry.ts",
-          "db/ids.ts",
-          "db/column-values.ts"
-        ]
-      },
-      {
         "name": "server",
         "patterns": ["src/**", "db/**"]
       },
       {
-        "name": "spa-page",
-        "patterns": ["web/src/*/pages/**"]
-      },
-      {
-        "name": "spa-application",
-        "patterns": ["web/src/app/**"]
-      },
-      {
-        "name": "spa",
-        "patterns": ["web/src/**"]
+        "name": "web",
+        "patterns": ["web/**"]
       },
       {
         "name": "non-production",
@@ -62,28 +42,8 @@
     ],
     "rules": [
       {
-        "from": "spa-page",
-        "allow": ["spa", "contract"],
-        "allowTypeOnly": []
-      },
-      {
-        "from": "spa-application",
-        "allow": ["spa", "spa-page", "contract"],
-        "allowTypeOnly": []
-      },
-      {
-        "from": "spa",
-        "allow": ["spa-application", "spa-page", "contract"],
-        "allowTypeOnly": []
-      },
-      {
-        "from": "contract",
-        "allow": ["contract"],
-        "allowTypeOnly": []
-      },
-      {
         "from": "server",
-        "allow": ["server", "contract"],
+        "allow": [],
         "allowTypeOnly": []
       }
     ]
