@@ -1,127 +1,71 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { gitGrepLines } from "./git-grep";
+import { readdirSync, readFileSync } from "node:fs";
+import { expect, it } from "vitest";
 
-describe("deploy は定義を通る", () => {
-  it("workflow は定義を通らない wrangler の deploy と、取り込みの --adopt を書かない", () => {
-    expect(
-      gitGrepLines(
-        "wrangler deploy( |$)|wrangler versions upload|--adopt",
-        ".github/workflows",
-      ),
-    ).toEqual([]);
-  });
+const WORKFLOWS = ".github/workflows";
 
-  it("deploy の workflow は Worker の名前と URL を infra/stages.ts から引き、直書きしない", () => {
-    expect(
-      gitGrepLines(
-        "taimei-staging|workers\\.dev|app\\.taimei-code\\.com",
-        ".github/workflows/deploy.yml",
-      ),
-    ).toEqual([]);
+const workflow = (name: string) => readFileSync(`${WORKFLOWS}/${name}`, "utf8");
+
+const jobsOf = (yaml: string) =>
+  Object.fromEntries(
+    (yaml.split(/^jobs:\n/m)[1] ?? "")
+      .split(/^(?= {2}\S)/m)
+      .filter((job) => job.trim() !== "")
+      .map((job) => [
+        job.trim().split(":")[0],
+        {
+          needs: /^ {4}needs: (.*)$/m.exec(job)?.[1],
+          environment: /^ {4}environment:(?:\n {6}name:)? (.*)$/m.exec(
+            job,
+          )?.[1],
+          runs: [...job.matchAll(/^ {8}run: (.*)$/gm)].map(([, run]) => run),
+        },
+      ]),
+  );
+
+const ALCHEMY_DEPLOY = "bunx alchemy deploy infra/alchemy.run.ts";
+
+it("deploy は、staging の印の確認、migrate、deploy、smoke の順に通ってから本番の migrate、deploy、binding と secret の確認に進む (本番の job は staging の job を待ち、job ごとに別の Environment の secret を使う)", () => {
+  expect(jobsOf(workflow("deploy.yml"))).toEqual({
+    staging: {
+      environment: "staging",
+      runs: [
+        "bun install --frozen-lockfile --ignore-scripts",
+        'bun infra/stage-outputs.ts staging >> "$GITHUB_OUTPUT"',
+        "bash scripts/build-bundle.sh staging",
+        "bun testing/check-staging-database.ts",
+        "bunx drizzle-kit migrate",
+        `${ALCHEMY_DEPLOY} --stage staging --yes --no-input`,
+        "|",
+        'bash scripts/staging-smoke.sh "$BASE_URL" "$AUTH_URL" "$VERSION_ID"',
+      ],
+    },
+    Deploy: {
+      needs: "staging",
+      environment: "Production",
+      runs: [
+        "bun install --frozen-lockfile --ignore-scripts",
+        "bash scripts/build-bundle.sh production",
+        "bunx drizzle-kit migrate",
+        `${ALCHEMY_DEPLOY} --stage production --yes --no-input`,
+        "bun infra/check-worker.ts production",
+      ],
+    },
   });
 });
 
-type DeployJob = Readonly<{
-  header: string;
-  steps: readonly string[];
-}>;
-
-const deployJobs = (): Readonly<Record<string, DeployJob>> => {
-  const [, jobsPart = ""] = readFileSync(
-    ".github/workflows/deploy.yml",
-    "utf8",
-  ).split(/^jobs:\n/m);
-  return Object.fromEntries(
-    jobsPart
-      .split(/^(?= {2}\S)/m)
-      .filter((job) => job.trim() !== "")
-      .map((job) => {
-        const [name = ""] = job.trim().split(":");
-        const [header = "", ...steps] = job.split(/^(?= {6}- name: )/m);
-        return [name, { header, steps }];
-      }),
-  );
-};
-
-const jobOf = (name: string) => {
-  const job = deployJobs()[name];
-  if (job === undefined) {
-    throw new Error(`deploy.yml に job ${name} が無い`);
-  }
-  return job;
-};
-
-const positionOf = (job: DeployJob, marker: string) => {
-  const positions = job.steps.flatMap((step, index) =>
-    step.includes(marker) ? [index] : [],
-  );
-  expect(positions, `${marker} の step は 1 つだけ`).toHaveLength(1);
-  return positions[0] ?? -1;
-};
-
-const MARK_CHECK = "bun testing/check-staging-database.ts";
-const MIGRATE = "bunx drizzle-kit migrate";
-const ALCHEMY_DEPLOY = "bunx alchemy deploy infra/alchemy.run.ts";
-const STAGING_SMOKE = "bash scripts/staging-smoke.sh";
-const CHECK_WORKER = "bun infra/check-worker.ts production";
-
-describe("deploy は本番を守る順に進む", () => {
-  it("staging の job は、印の無い DB に migrate しないよう、印の確認の後に migrate する", () => {
-    const staging = jobOf("staging");
-    expect(positionOf(staging, MARK_CHECK)).toBeLessThan(
-      positionOf(staging, MIGRATE),
-    );
-  });
-
-  it("どの job も、Worker が読む関数を migration が作るので、migrate の後に deploy する", () => {
-    for (const job of [jobOf("staging"), jobOf("Deploy")]) {
-      expect(positionOf(job, MIGRATE)).toBeLessThan(
-        positionOf(job, ALCHEMY_DEPLOY),
-      );
-    }
-  });
-
-  it("staging の job は、deploy した Worker を smoke する", () => {
-    const staging = jobOf("staging");
-    expect(positionOf(staging, ALCHEMY_DEPLOY)).toBeLessThan(
-      positionOf(staging, STAGING_SMOKE),
-    );
-  });
-
-  it("本番の job は、staging の smoke を通るまで本番に出さないよう staging の job を待ち、deploy の後に binding と secret を確かめる", () => {
-    const production = jobOf("Deploy");
-    expect(production.header).toMatch(/^ {4}needs: staging$/m);
-    expect(positionOf(production, ALCHEMY_DEPLOY)).toBeLessThan(
-      positionOf(production, CHECK_WORKER),
-    );
-  });
-
-  it.each([
-    ["staging", "staging", "staging"],
-    ["Deploy", "Production", "production"],
-  ])(
-    "job %s は Environment %s の secret で、stage %s に deploy する",
-    (job, environment, stage) => {
-      const { header, steps } = jobOf(job);
-      expect(header).toMatch(
-        new RegExp(
-          `^ {4}environment:(?: | *\\n {6}name: )${environment}$`,
-          "m",
-        ),
-      );
-      expect(steps[positionOf(jobOf(job), ALCHEMY_DEPLOY)]).toContain(
-        `--stage ${stage} `,
-      );
-    },
-  );
+it("どの workflow も、定義を通らない wrangler の deploy と、資源を取り込む --adopt を書かない", () => {
+  expect(
+    readdirSync(WORKFLOWS).filter((name) =>
+      /wrangler deploy( |$)|wrangler versions upload|--adopt/m.test(
+        workflow(name),
+      ),
+    ),
+  ).toEqual([]);
 });
 
 it("lint の job は pull request で走り、本番の bundle を build する (build できない変更を merge の前に止める)", () => {
-  const lintWorkflow = readFileSync(".github/workflows/lint.yml", "utf8");
-
-  expect(lintWorkflow).toMatch(/^\s*pull_request:/m);
-  expect(lintWorkflow).toMatch(
+  expect(workflow("lint.yml")).toMatch(/^\s*pull_request:/m);
+  expect(workflow("lint.yml")).toMatch(
     /^\s*run:.*scripts\/build-bundle\.sh production\s*$/m,
   );
 });

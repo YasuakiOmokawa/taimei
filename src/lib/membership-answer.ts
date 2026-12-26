@@ -2,7 +2,7 @@ import type {
   CompanyId,
   MembershipAnswer,
 } from "@taimei-code/auth-client/consumer-api";
-import { Data } from "effect";
+import { type Array, Data } from "effect";
 
 export type MembershipCheck =
   | MembershipAnswer
@@ -14,27 +14,23 @@ export type CheckMemberships = (request: {
   readonly userIds: readonly string[];
 }) => Promise<MembershipCheck>;
 
-export const mergeMembershipChecks = (
-  first: MembershipCheck,
-  second: MembershipCheck,
+export const agreedAnswer = (
+  answers: Array.NonEmptyReadonlyArray<MembershipAnswer>,
 ): MembershipCheck => {
-  if (first._tag === "Unknown") {
-    return first;
-  }
-  if (second._tag === "Unknown") {
-    return second;
-  }
-  if (first._tag === "Active" && second._tag === "Active") {
-    return MembershipCheck.Active({
-      memberUserIds: [...first.memberUserIds, ...second.memberUserIds],
+  const [first] = answers;
+  const different = answers.find(({ _tag }) => _tag !== first._tag);
+  if (different) {
+    return MembershipCheck.Unknown({
+      cause: new Error(
+        `checkMemberships の答えが、分けて送った要求の間で食い違った: ${first._tag} と ${different._tag}`,
+      ),
     });
   }
-  if (first._tag === second._tag) {
-    return first;
-  }
-  return MembershipCheck.Unknown({
-    cause: new Error(
-      `checkMemberships の答えが、分けて送った要求の間で食い違った: ${first._tag} と ${second._tag}`,
-    ),
-  });
+  return first._tag === "Active"
+    ? MembershipCheck.Active({
+        memberUserIds: answers.flatMap((answer) =>
+          answer._tag === "Active" ? answer.memberUserIds : [],
+        ),
+      })
+    : first;
 };

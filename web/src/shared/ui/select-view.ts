@@ -1,6 +1,6 @@
 import { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { fieldClassName } from "./class-names";
+import { fieldClassName } from "./input-view";
 
 type SelectLook = "field" | "levelSymbol";
 

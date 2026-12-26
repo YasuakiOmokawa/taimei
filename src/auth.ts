@@ -1,5 +1,4 @@
 import {
-  buildAccountUrl,
   buildAuthErrorUrl,
   buildAuthLoginUrl,
   buildCompanySignupUrl,
@@ -15,9 +14,9 @@ import { Array as Arr, Data, Duration, Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import {
+  agreedAnswer,
   type CheckMemberships,
   MembershipCheck,
-  mergeMembershipChecks,
 } from "@/src/lib/membership-answer";
 import type { CompanyTeamList } from "@/src/services/company-team-list";
 import type { RequestSession } from "@/src/services/request-session";
@@ -87,10 +86,7 @@ export const checkMembershipsOf = (env: AuthEnv): CheckMemberships => {
         .checkMemberships({ payload: { companyId, userIds: chunk } })
         .pipe(Effect.timeout(AUTH_TIMEOUT)),
     ).pipe(
-      Effect.map((answers) => {
-        const checks: readonly MembershipCheck[] = answers;
-        return checks.reduce(mergeMembershipChecks);
-      }),
+      Effect.map(agreedAnswer),
       Effect.catch((cause) =>
         Effect.succeed(MembershipCheck.Unknown({ cause })),
       ),
@@ -109,7 +105,7 @@ export const requestSessionOf = (
         userName: user.name,
         role: currentCompany.role,
         companyMembers: members,
-        companyTeamListOf,
+        companyTeamList: companyTeamListOf(currentCompany.companyId),
       }
     : undefined;
 
@@ -194,6 +190,3 @@ export const afterSignUpLocation = (
   }
   return new URL(DEFAULT_LANDING_PATH, origin).toString();
 };
-
-export const accountLocation = (authUrl: string) =>
-  buildAccountUrl({ authBaseUrl: authUrl });

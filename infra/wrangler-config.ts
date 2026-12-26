@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { Schema } from "effect";
 
-const WorkerRuntime = Schema.Struct({
+const AuthHostConsumerEntrypoint = Schema.Literal("ConsumerEntrypoint");
+
+const WranglerConfig = Schema.Struct({
   compatibility_date: Schema.String,
   compatibility_flags: Schema.Array(Schema.String),
   assets: Schema.Struct({
@@ -19,12 +21,6 @@ const WorkerRuntime = Schema.Struct({
     ),
   }),
   triggers: Schema.Struct({ crons: Schema.Array(Schema.String) }),
-});
-
-const AuthHostConsumerEntrypoint = Schema.Literal("ConsumerEntrypoint");
-
-const WranglerConfig = Schema.Struct({
-  ...WorkerRuntime.fields,
   name: Schema.String,
   main: Schema.String.pipe(Schema.brand("ProductionEntry")),
   services: Schema.Array(
@@ -37,8 +33,6 @@ const WranglerConfig = Schema.Struct({
   routes: Schema.Array(
     Schema.Struct({ pattern: Schema.String, custom_domain: Schema.Boolean }),
   ),
-  workers_dev: Schema.Boolean,
-  preview_urls: Schema.Boolean,
   vars: Schema.Record(Schema.String, Schema.String),
 });
 
@@ -56,9 +50,6 @@ export const readWranglerJson = (): unknown =>
   );
 
 export type WranglerConfig = typeof WranglerConfig.Type;
-
-export const readWorkerRuntime = () =>
-  Schema.decodeUnknownSync(WorkerRuntime)(readWranglerJson());
 
 export const readWranglerConfig = () =>
   Schema.decodeUnknownSync(WranglerConfig)(readWranglerJson());

@@ -3,7 +3,6 @@ import { type ExtractTablesWithRelations, type SQL, sql } from "drizzle-orm";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgTransaction } from "drizzle-orm/pg-core";
-import { Effect } from "effect";
 import { Pool } from "pg";
 import * as schema from "@/db/drizzle/schema";
 import {
@@ -11,14 +10,11 @@ import {
   TEAM_LIST_UNBUMPED_SETTING,
 } from "@/db/drizzle/schema";
 import { withCompanyScope } from "@/db/scoped";
-import { Db, ReadDb } from "../../db-service";
 import { TEST_DATABASE_URL } from "./global-setup";
 
-export const testDb = drizzle(
+export const ownerDb = drizzle(
   new Pool({ connectionString: TEST_DATABASE_URL }),
-  {
-    schema,
-  },
+  { schema },
 );
 
 type Schema = typeof schema;
@@ -28,17 +24,16 @@ export type TestDb = PgTransaction<
   ExtractTablesWithRelations<Schema>
 >;
 
-const rollback = Symbol("rollback");
+const ROLLED_BACK_ON_PURPOSE = Symbol("rolled back on purpose");
 
-// drizzle に rollback だけの API が無いので、throw で transaction を中断して巻き戻す
 export const withRollback = async (fn: (tx: TestDb) => Promise<void>) => {
-  await testDb
+  await ownerDb
     .transaction(async (tx) => {
       await fn(tx);
-      throw rollback;
+      throw ROLLED_BACK_ON_PURPOSE;
     })
     .catch((e: unknown) => {
-      if (e !== rollback) {
+      if (e !== ROLLED_BACK_ON_PURPOSE) {
         throw e;
       }
     });
@@ -55,26 +50,16 @@ const currentRollbackTx = () => {
 
 let lastQueued: Promise<unknown> = Promise.resolve();
 
-// pg は 1 本の接続に重ねた query を deprecated とし、pg@9 で失敗させる
-const oneAtATime = <T>(run: () => PromiseLike<T>): Promise<T> => {
+const oneAtATimeAsPg9Requires = <T>(run: () => PromiseLike<T>): Promise<T> => {
   const queued = lastQueued.then(run);
   lastQueued = queued.catch(() => undefined);
   return queued;
 };
 
-export const APP_ROLE = "taimei_app";
-
-declare const appRole: unique symbol;
-type AsAppRole = { readonly [appRole]: true };
-export type AppRoleDb = Db["Service"] & AsAppRole;
-
-export const asAppRole = <T>(
-  tx: TestDb,
-  fn: (app: TestDb & AsAppRole) => Promise<T>,
-) =>
+export const asAppRole = <T>(tx: TestDb, fn: (app: TestDb) => Promise<T>) =>
   tx.transaction(async (app) => {
-    await app.execute(sql.raw(`SET LOCAL ROLE ${APP_ROLE}`));
-    const result = await fn(app as TestDb & AsAppRole);
+    await app.execute(sql`SET LOCAL ROLE taimei_app`);
+    const result = await fn(app);
     await app.execute(sql`RESET ROLE`);
     return result;
   });
@@ -82,22 +67,12 @@ export const asAppRole = <T>(
 export const asAppRoleInCompany = <T>(
   tx: TestDb,
   companyId: CompanyId,
-  fn: (scoped: AppRoleDb) => Promise<T>,
-) =>
-  asAppRole(tx, (app) =>
-    withCompanyScope(app, companyId, (scoped) => fn(scoped as AppRoleDb)),
-  );
-
-export const provideAppDb = (app: AppRoleDb) => Effect.provideService(Db, app);
-
-export type AppRoleReadDb = ReadDb["Service"] & AsAppRole;
-
-export const provideAppReadDb = (app: AppRoleReadDb) =>
-  Effect.provideService(ReadDb, app);
+  fn: Parameters<typeof withCompanyScope<T>>[2],
+) => asAppRole(tx, (app) => withCompanyScope(app, companyId, fn));
 
 const inCurrentRollbackAsApp = <T>(fn: (app: TestDb) => Promise<T>) => {
   const tx = currentRollbackTx();
-  return oneAtATime(() => asAppRole(tx, fn));
+  return oneAtATimeAsPg9Requires(() => asAppRole(tx, fn));
 };
 
 export const withCommitCheck = async <T>(
@@ -137,16 +112,6 @@ export const functionValue = async (db: Pick<TestDb, "execute">, call: SQL) => {
   );
   return rows[0]?.value;
 };
-
-export const teamListVersion = async (
-  db: Pick<TestDb, "execute">,
-  companyId: string,
-) =>
-  (
-    (await functionValue(db, sql`company_team_list(${companyId})`)) as {
-      version: number;
-    }
-  ).version;
 
 export const currentCompanySetting = async (db: Pick<TestDb, "execute">) => {
   const { rows } = await db.execute<{ company_id: string | null }>(

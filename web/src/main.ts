@@ -8,14 +8,8 @@ import {
 import { CRASH_MESSAGE, CRASH_STYLE } from "./shared/crash-message";
 
 const APPLICATIONS = {
-  public: () =>
-    import("./app/public/entry").then(
-      ({ startedUntilFailure }) => startedUntilFailure,
-    ),
-  dashboard: () =>
-    import("./app/dashboard/entry").then(
-      ({ startedUntilFailure }) => startedUntilFailure,
-    ),
+  public: () => import("./app/public/entry"),
+  dashboard: () => import("./app/dashboard/entry"),
 } satisfies Record<Application, () => Promise<unknown>>;
 
 const showCrashInEmptyRoot = () => {
@@ -30,9 +24,9 @@ const showCrashInEmptyRoot = () => {
   root.replaceChildren(alert);
 };
 
-void APPLICATIONS[applicationForPath(window.location.pathname)]().catch(
-  (error: unknown) => {
+void APPLICATIONS[applicationForPath(window.location.pathname)]()
+  .then(({ startedUntilFailure }) => startedUntilFailure)
+  .catch((error: unknown) => {
     showCrashInEmptyRoot();
     throw error;
-  },
-);
+  });

@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+bun scripts/web-domain-projects.ts
 # get-exe-path は非対応の TypeScript の版のエラーも stdout に出す
 tsc=$(node_modules/.bin/effect-tsgo get-exe-path) || {
   echo "$tsc" >&2

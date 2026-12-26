@@ -1,7 +1,7 @@
 import { Effect, Layer, Logger } from "effect";
 import type { Router } from "effect/ui";
 import { BrowserRouter } from "effect/ui/html";
-import { reloadIfRestoredWhileLeaving } from "../shared/leave-spa";
+import { reloadIfRestoredWhileLeaving } from "../shared/document-navigation";
 
 type InRoot<Props> = Pick<BrowserRouter.Options, "routes" | "base"> & {
   readonly props: Effect.Effect<Props, never, Router.Services>;

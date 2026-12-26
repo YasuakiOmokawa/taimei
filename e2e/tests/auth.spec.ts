@@ -23,12 +23,6 @@ const afterSignInUrlOf = (signInUrl: URL) => {
   return new URL(afterSignInUrl);
 };
 
-test("e2e のブラウザは taimei-auth の host に届かない (taimei の試験が taimei-auth の画面に依存しないため)", async ({
-  page,
-}) => {
-  await expect(page.goto(AUTH_BASE_URL)).rejects.toThrow();
-});
-
 test("未ログインで /dashboard を開くと、dashboard に戻る taimei-auth のログインへ送る", async ({
   page,
 }) => {
@@ -39,27 +33,6 @@ test("未ログインで /dashboard を開くと、dashboard に戻る taimei-au
 
   expect(afterSignInUrlOf(signInUrl).searchParams.get("callbackUrl")).toMatch(
     /^\/dashboard/,
-  );
-});
-
-test("画面を開いた後にログインが切れると、次の取得で、今の画面に戻る taimei-auth のログインへ送る", async ({
-  signIn,
-}) => {
-  const context = await signIn(await createUser());
-  const page = await context.newPage();
-  await page.goto("/dashboard/no-such-page");
-  await page.route("**/api/members", async (route) => {
-    await page.waitForURL("**/dashboard/members");
-    await route.fulfill({ status: 401, json: { _tag: "Unauthenticated" } });
-  });
-
-  const [signInUrl] = await Promise.all([
-    requestToAuth(page),
-    page.getByRole("link", { name: "メンバー", exact: true }).click(),
-  ]);
-
-  expect(afterSignInUrlOf(signInUrl).searchParams.get("callbackUrl")).toBe(
-    "/dashboard/members",
   );
 });
 

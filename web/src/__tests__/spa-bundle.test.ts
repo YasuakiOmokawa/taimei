@@ -1,9 +1,12 @@
 import path from "node:path";
 import { build, type Rollup } from "vite";
 import { expect, it } from "vitest";
-import { CONTRACT_MODULES } from "./contract-modules";
+import core from "../../domain-projects/core.json";
 
 const webRoot = path.resolve(import.meta.dirname, "../..");
+const CONTRACT_MODULES = core.files
+  .map((file) => path.resolve(webRoot, "domain-projects", file))
+  .sort();
 const SERVER_ONLY_PACKAGE_PATH =
   /\/node_modules\/(pg|pg-[^/]+|drizzle-orm|@sentry\/[^/]+|@taimei-code\/auth-client(?:-non-production)?)\//;
 const SECRET_NAMES = [

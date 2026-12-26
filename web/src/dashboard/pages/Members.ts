@@ -6,7 +6,7 @@ import {
   cardMessageView,
   cardView,
 } from "../../shared/ui/card-view";
-import * as AsyncData from "../async-data";
+import * as Cache from "../cache-slot";
 
 type Member = MemberList["members"][number];
 
@@ -54,7 +54,7 @@ const memberTableView = <M>(h: Html.H<M>, members: ReadonlyArray<Member>) => {
 
 export const membersView = <M>(
   h: Html.H<M>,
-  memberList: AsyncData.AsyncData<MemberList, string>,
+  memberList: Cache.CacheSlot<MemberList>,
 ) =>
   h.div.class("space-y-6").children(
     h.div
@@ -74,7 +74,7 @@ export const membersView = <M>(
       ),
     cardView(
       h,
-      AsyncData.matchData(memberList, {
+      Cache.match(memberList, {
         onEmpty: () => cardLoadingView(h),
         onFailure: (failureMessage) => cardMessageView(h, failureMessage),
         onData: ({ members }) => memberTableView(h, members),

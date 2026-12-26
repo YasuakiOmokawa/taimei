@@ -1,102 +1,53 @@
-import { Effect, Layer, Result } from "effect";
+import { Effect } from "effect";
 import { db } from "@/db/drizzle/client";
-import type { NotManager } from "@/src/spa-contract";
-import { AuthorizationContext } from "./authorization-context";
-import { CompanyContext } from "./company-context";
-import { CompanyMembers } from "./company-members-service";
 import { writeInCompanyScope } from "./company-scope";
 import { CompanyTeamList, writeTeamList } from "./company-team-list";
-import { Db, ReadDb } from "./db-service";
-import type { DbFailure, TeamFailure } from "./failures";
-import type { RequestSession } from "./request-session";
-import { TeamManagement } from "./team-management";
-import { TeamReads } from "./team-reads";
-import { TeamService } from "./team-service";
-
-type ProvidedPerRequest =
-  | CompanyContext
-  | AuthorizationContext
-  | CompanyMembers;
+import { ReadDb } from "./db-service";
+import {
+  AuthorizationContext,
+  CompanyContext,
+  CompanyMembers,
+  type RequestSession,
+} from "./request-session";
+import { type TeamManagement, teamManagement } from "./team-management";
+import { type TeamReads, teamReads } from "./team-reads";
+import { type TeamService, teamService } from "./team-service";
 
 const provideSession =
-  (session: RequestSession) =>
+  ({ companyId, userId, role, companyMembers }: RequestSession) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.provideService(CompanyContext, { companyId: session.companyId }),
-      Effect.provideService(AuthorizationContext, {
-        userId: session.userId,
-        role: session.role,
-      }),
-      Effect.provideService(CompanyMembers, session.companyMembers),
+      Effect.provideService(CompanyContext, { companyId }),
+      Effect.provideService(AuthorizationContext, { userId, role }),
+      Effect.provideService(CompanyMembers, companyMembers),
     );
 
-export const runServiceWithoutDb = <A, E extends TeamFailure>(
+export const runTeamReads = <A, E>(
   session: RequestSession,
-  body: () => Effect.Effect<A, E, ProvidedPerRequest>,
-): Promise<Result.Result<A, E>> =>
-  Effect.runPromise(
-    Effect.result(Effect.suspend(body).pipe(provideSession(session))),
-  );
-
-export const runTeamReads = <A, E extends TeamFailure>(
-  session: RequestSession,
-  use: (reads: TeamReads["Service"]) => Effect.Effect<A, E, ProvidedPerRequest>,
+  use: (reads: TeamReads) => Effect.Effect<A, E>,
 ) =>
-  runServiceWithoutDb(session, () =>
-    TeamReads.use(use).pipe(
-      Effect.provide(
-        TeamReads.layer.pipe(
-          Layer.provide([
-            Layer.succeed(ReadDb, db),
-            Layer.succeed(
-              CompanyTeamList,
-              session.companyTeamListOf(session.companyId),
-            ),
-          ]),
-        ),
-      ),
-    ),
+  Effect.flatMap(teamReads, use).pipe(
+    Effect.provideService(ReadDb, db),
+    Effect.provideService(CompanyTeamList, session.companyTeamList),
+    provideSession(session),
   );
 
-const runInTransaction =
-  <A, E>(
-    session: RequestSession,
-    body: Effect.Effect<A, E, ProvidedPerRequest | Db>,
-  ) =>
-  (tx: Db["Service"]) =>
-    Effect.runPromise(
-      Effect.result(
-        body.pipe(Effect.provideService(Db, tx), provideSession(session)),
-      ),
-    );
-
-export const runTeamService = <A, E extends TeamFailure>(
+export const runTeamService = <A, E>(
   session: RequestSession,
-  use: (
-    teams: TeamService["Service"],
-  ) => Effect.Effect<A, E, ProvidedPerRequest | Db>,
-): Promise<Result.Result<A, E | DbFailure>> =>
+  use: (teams: TeamService) => Effect.Effect<A, E>,
+) =>
   writeInCompanyScope(
     db,
     session.companyId,
-    runInTransaction(
-      session,
-      TeamService.use(use).pipe(Effect.provide(TeamService.layer)),
-    ),
+    Effect.flatMap(teamService, use).pipe(provideSession(session)),
   );
 
-export const runTeamManagement = <A, E extends TeamFailure>(
+export const runTeamManagement = <A, E>(
   session: RequestSession,
-  use: (
-    management: TeamManagement["Service"],
-  ) => Effect.Effect<A, E, ProvidedPerRequest | Db>,
-): Promise<Result.Result<A, E | NotManager | DbFailure>> =>
+  use: (management: TeamManagement) => Effect.Effect<A, E>,
+) =>
   writeTeamList(
     db,
-    session.companyId,
-    session.companyTeamListOf,
-    runInTransaction(
-      session,
-      TeamManagement.use(use).pipe(Effect.provide(TeamManagement.layer)),
-    ),
+    session.companyTeamList,
+    Effect.flatMap(teamManagement, use).pipe(provideSession(session)),
   );

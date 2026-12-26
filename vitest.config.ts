@@ -8,7 +8,6 @@ export default defineConfig({
     exclude: [
       "**/node_modules/**",
       "**/dist/**",
-      "**/coverage/**",
       "**/dump/**",
       "**/.{git,cache,output,temp,wrangler}/**",
       "**/e2e/**",

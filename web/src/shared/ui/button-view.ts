@@ -3,52 +3,32 @@ import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { ExternalLink, type IconNode } from "lucide";
 import { Submission } from "../submission";
-import { buttonVariants, cn } from "./class-names";
 import { iconView } from "./icon-view";
 
-type IconButtonLook = "ghostIconBelowMd";
-type SubmittingButtonLook = "primarySmall" | "destructiveOutlineSmall";
-type ExternalLinkLook = "primaryHero" | "linkInCard" | "headerNav" | "menuNav";
+const BUTTON_CLASS =
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0";
+const PRIMARY_CLASS = "bg-primary text-primary-foreground hover:bg-primary/90";
+const OUTLINE_CLASS = "border border-input bg-background";
+const ACCENT_ON_HOVER_CLASS = "hover:bg-accent hover:text-accent-foreground";
+const SMALL_CLASS = "h-9 px-3 text-sm";
+const LARGE_CLASS = "h-11 px-8";
+const DISABLED_CLASS =
+  "aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
-const ICON_BUTTON_CLASS: Record<IconButtonLook, string> = {
-  ghostIconBelowMd: cn(
-    buttonVariants({ variant: "ghost", size: "icon" }),
-    "md:hidden",
-  ),
+const SUBMITTING_BUTTON_CLASS = {
+  primarySmall: `${BUTTON_CLASS} ${PRIMARY_CLASS} ${SMALL_CLASS} ${DISABLED_CLASS}`,
+  destructiveOutlineSmall: `${BUTTON_CLASS} ${OUTLINE_CLASS} ${SMALL_CLASS} ${DISABLED_CLASS} shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive`,
 };
 
-const EXTERNAL_LINK_CLASS: Record<ExternalLinkLook, string> = {
-  primaryHero: cn(buttonVariants({ size: "lg" }), "text-base px-8 py-6"),
-  linkInCard: cn(buttonVariants({ variant: "link", size: "lg" }), "mt-2"),
+const EXTERNAL_LINK_CLASS = {
+  primaryHero: `${BUTTON_CLASS} ${PRIMARY_CLASS} ${LARGE_CLASS} py-6 text-base`,
+  linkInCard: `${BUTTON_CLASS} ${LARGE_CLASS} mt-2 text-sm text-primary underline-offset-4 hover:underline`,
   headerNav: "text-base font-medium transition-colors hover:text-primary",
   menuNav: "py-2 text-sm font-medium transition-colors hover:text-primary",
 };
 
-const DISABLED_CLASS =
-  "aria-disabled:pointer-events-none aria-disabled:opacity-50";
-
-const SUBMITTING_BUTTON_CLASS: Record<SubmittingButtonLook, string> = {
-  primarySmall: cn(buttonVariants({ size: "sm" }), DISABLED_CLASS),
-  destructiveOutlineSmall: cn(
-    buttonVariants({ variant: "outline", size: "sm" }),
-    "shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive",
-    DISABLED_CLASS,
-  ),
-};
-
-const NEW_TAB_LINK_CLASS = cn(
-  buttonVariants({ variant: "outline", size: "sm" }),
-);
-
-type IconButtonConfig<M> = Readonly<{
-  look: IconButtonLook;
-  label: string;
-  icon: IconNode;
-  onClick: M;
-}>;
-
 type SubmittingButtonConfig<M> = Readonly<{
-  look: SubmittingButtonLook;
+  look: keyof typeof SUBMITTING_BUTTON_CLASS;
   label: string;
   accessibleName?: string;
   submission: Submission;
@@ -56,13 +36,13 @@ type SubmittingButtonConfig<M> = Readonly<{
 }> &
   (Readonly<{ type: "submit" }> | Readonly<{ type: "button"; onClick: M }>);
 
-const iconButtonView = <M>(
+export const iconButtonBelowMdView = <M>(
   h: Html.H<M>,
-  config: IconButtonConfig<M>,
+  config: Readonly<{ label: string; icon: IconNode; onClick: M }>,
 ): View.Element<M> =>
   View.build(
     Button(h, { onPress: config.onClick }).class(
-      ICON_BUTTON_CLASS[config.look],
+      `${BUTTON_CLASS} ${ACCENT_ON_HOVER_CLASS} h-10 w-10 text-sm md:hidden`,
     ),
     [
       iconView(h, config.icon, "h-5 w-5"),
@@ -70,7 +50,7 @@ const iconButtonView = <M>(
     ],
   );
 
-const submittingButtonView = <M>(
+export const submittingButtonView = <M>(
   h: Html.H<M>,
   config: SubmittingButtonConfig<M>,
 ): View.Element<M> =>
@@ -89,20 +69,12 @@ const submittingButtonView = <M>(
     [config.label],
   );
 
-export const buttonView = <M>(
-  h: Html.H<M>,
-  config: IconButtonConfig<M> | SubmittingButtonConfig<M>,
-): View.Element<M> =>
-  config.look === "ghostIconBelowMd"
-    ? iconButtonView(h, config)
-    : submittingButtonView(h, config);
-
 export const externalLinkView = <M>(
   h: Html.H<M>,
   config: Readonly<{
     label: string;
     href: string;
-    look: ExternalLinkLook;
+    look: keyof typeof EXTERNAL_LINK_CLASS;
     trailingIcon?: IconNode;
     onClick?: M;
   }>,
@@ -130,7 +102,9 @@ export const newTabButtonLinkView = <M>(
         target: "_blank",
         rel: "noopener noreferrer",
       })
-      .class(NEW_TAB_LINK_CLASS),
+      .class(
+        `${BUTTON_CLASS} ${OUTLINE_CLASS} ${ACCENT_ON_HOVER_CLASS} ${SMALL_CLASS}`,
+      ),
     [
       config.label,
       iconView(h, ExternalLink),

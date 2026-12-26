@@ -1,5 +1,4 @@
 import { CompanyId } from "@taimei-code/auth-client/consumer-api";
-import { eq } from "drizzle-orm";
 import { Arbitrary, Effect } from "effect";
 import {
   memberSkills,
@@ -21,7 +20,6 @@ export const fixtureCompanyId = (label: string): CompanyId => {
 };
 
 export const COMPANY_A = fixtureCompanyId("a");
-export const COMPANY_B = fixtureCompanyId("b");
 
 export const createdAtMinute = (minute: number) =>
   new Date(Date.UTC(2026, 0, 1, 0, minute));
@@ -75,11 +73,3 @@ export const seedLevel = (
     wantsToLearn?: boolean;
   },
 ) => tx.insert(memberSkills).values({ ...row, level, wantsToLearn });
-
-export const teamName = async (tx: TestDb, id: TeamId) => {
-  const [row] = await tx
-    .select({ name: teams.name })
-    .from(teams)
-    .where(eq(teams.id, id));
-  return row?.name;
-};

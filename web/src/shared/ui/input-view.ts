@@ -1,6 +1,7 @@
 import { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { fieldClassName } from "./class-names";
+
+export const fieldClassName = "w-full max-w-xs rounded-md border-input text-sm";
 
 export const inputView = <M>(
   h: Html.H<M>,

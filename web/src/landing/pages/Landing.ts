@@ -1,10 +1,14 @@
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ArrowRight, Menu, X } from "lucide";
+import { ScrollToTop } from "../../shared/document-navigation";
 import { SIGN_IN_PATH } from "../../shared/sign-in-path";
 import { SERVICE_NAME, serviceLogoView } from "../../shared/ui/brand-view";
-import { buttonView, externalLinkView } from "../../shared/ui/button-view";
+import {
+  externalLinkView,
+  iconButtonBelowMdView,
+} from "../../shared/ui/button-view";
 
 const SERVICES = [
   { title: "癒し", description: "忙しい現代人にやすらぎを。" },
@@ -18,10 +22,6 @@ const LandingMessage = UiSchema.TaggedEnum({
   ClickedMenuSignInLink: {},
 });
 type LandingMessage = typeof LandingMessage.Type;
-
-export const ScrollToTop = Command.make("ScrollToTop", {}, () =>
-  Effect.sync(() => window.scrollTo({ top: 0, behavior: "instant" })),
-);
 
 const menuView = (h: Html.H<LandingMessage>) =>
   h.div.class("md:hidden border-t").children(
@@ -66,9 +66,8 @@ const headerView = (
               look: "headerNav",
             }),
           ),
-          buttonView(h, {
+          iconButtonBelowMdView(h, {
             label: "メニュー",
-            look: "ghostIconBelowMd",
             icon: isMenuOpen ? X : Menu,
             onClick: LandingMessage.ClickedMenuButton(),
           }),

@@ -1,23 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-
-const documents = execFileSync(
-  "git",
-  [
-    "ls-files",
-    "-z",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "--",
-    "*.md",
-  ],
-  { encoding: "utf8" },
-)
-  .split("\0")
-  .filter((name) => existsSync(name));
+import { repoFiles } from "../../src/__tests__/repo-files";
 
 const withoutCodeBlocks = (markdown: string) =>
   markdown.replace(/^ *```[\s\S]*?^ *```/gm, "");
@@ -56,36 +40,38 @@ const brokenLinksOf = (document: string, markdown: string) =>
     return !anchorsOf(linkedMarkdown).includes(anchor);
   });
 
-it.each(documents)(
+it.each(repoFiles("*.md"))(
   "%s の相対 link は、在る file と見出しを指す",
   (document) => {
     expect(brokenLinksOf(document, readFileSync(document, "utf8"))).toEqual([]);
   },
 );
 
-it("無い file と無い見出しを指す link だけを挙げる", () => {
-  const markdown = [
-    "## 上の `節` (#1)",
-    "[在る file](../../README.md)",
-    "[在る見出し](#上の-節-1)",
-    "[在る file の行](../../package.json#L1)",
-    "[外の page](https://example.com/none.md)",
-    "[無い file](./none.md)",
-    "[無い見出し](#下の節)",
-    "[ほかの file の無い見出し](../../README.md#下の節)",
-    '[題の付いた無い file](./none.md "題")',
-    "`[code の中](./none.md)`",
-    "   ```md",
-    "   [code の中](./none.md)",
-    "   ```",
-    "```md",
-    "## 下の節",
-    "```",
-  ].join("\n");
+it("無い file と無い見出しを指す link だけを挙げ、外の link と code の中は見ない", () => {
+  const markdown = `
+## 上の \`節\` (#1)
+[在る](../../README.md) [在る](#上の-節-1) [在る](../../package.json#L1)
+[外](https://example.com/none.md) \`[code](./none.md)\`
+[無い](./none.md "題") [無い](#下の節) [無い](../../README.md#下の節)
+   \`\`\`md
+   [code](./none.md)
+   \`\`\`
+\`\`\`md
+## 下の節
+\`\`\`
+`;
+
   expect(brokenLinksOf("docs/adr/example.md", markdown)).toEqual([
     "./none.md",
     "#下の節",
     "../../README.md#下の節",
-    "./none.md",
   ]);
+});
+
+it("CLAUDE.md が backtick で書く path は在る", () => {
+  const written = [
+    ...readFileSync("CLAUDE.md", "utf8").matchAll(/`([^`\s]+\/[^`\s]*)`/g),
+  ].map(([, file = ""]) => file);
+
+  expect(written.filter((file) => !existsSync(file))).toEqual([]);
 });

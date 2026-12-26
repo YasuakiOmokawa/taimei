@@ -1,19 +1,15 @@
-node_modules
-npm-debug.log
-Dockerfile*
-docker-compose*
-.dockerignore
-.git
-.gitignore
-README.md
-LICENSE
-.vscode
-.wrangler
+**
+!.npmrc
+!bun.lock
+!certs
+!db
+!drizzle
+!drizzle.config.ts
+!package.json
+!scripts
+!src
+!testing
+!tsconfig.json
+!web
+!wrangler.jsonc
 web/dist
-*.swp
-
-# e2e tests
-/e2e
-
-# unit tests
-/__tests__

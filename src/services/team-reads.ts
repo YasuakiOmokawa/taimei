@@ -1,14 +1,15 @@
-import { type SQL, sql } from "drizzle-orm";
-import { Context, Effect, Layer, Schema } from "effect";
-import { Team, TeamDetail, TeamNotFound } from "@/src/spa-contract";
-import { AuthorizationContext, isManager } from "./authorization-context";
-import { CompanyContext } from "./company-context";
+import { sql } from "drizzle-orm";
+import { Effect, Schema } from "effect";
+import { TeamDetail, TeamNotFound } from "@/src/spa-contract";
 import { CompanyTeamList } from "./company-team-list";
 import { ReadDb } from "./db-service";
-import { type DbFailure, TeamServiceError } from "./failures";
-import { decodeTeamId, runQuery } from "./team-queries";
-
-type TeamDetail = typeof TeamDetail.Type;
+import { TeamServiceError } from "./failures";
+import {
+  AuthorizationContext,
+  CompanyContext,
+  isManager,
+} from "./request-session";
+import { decodeTeamId, functionResultOf } from "./team-queries";
 
 const decodeTeamDetail = Schema.decodeUnknownEffect(Schema.NullOr(TeamDetail));
 
@@ -21,64 +22,43 @@ const schemaDisagreeingWithMigrationIsDbFailure = <A, E, R>(
     ),
   );
 
-type RequestContext = CompanyContext | AuthorizationContext;
+export const teamReads = Effect.gen(function* () {
+  const db = yield* ReadDb;
+  const teamList = yield* CompanyTeamList;
+  const { companyId } = yield* CompanyContext;
+  const { userId, role } = yield* AuthorizationContext;
+  const seesAllTeams = isManager(role);
 
-export class TeamReads extends Context.Service<
-  TeamReads,
-  {
-    readonly listTeams: Effect.Effect<
-      readonly (typeof Team.Type)[],
-      DbFailure,
-      RequestContext
-    >;
-    getTeam(
-      teamId: string,
-    ): Effect.Effect<TeamDetail, TeamNotFound | DbFailure, RequestContext>;
-  }
->()("taimei/src/services/TeamReads") {
-  static readonly layer = Layer.effect(
-    TeamReads,
-    Effect.gen(function* () {
-      const db = yield* ReadDb;
-      const teamList = yield* CompanyTeamList;
+  return {
+    listTeams: teamList
+      .snapshotOr(
+        functionResultOf(db, sql`company_team_list(${teamList.companyId})`),
+      )
+      .pipe(
+        schemaDisagreeingWithMigrationIsDbFailure,
+        Effect.map(({ teams }) =>
+          teams.filter(
+            (team) => seesAllTeams || team.assignedUserIds.includes(userId),
+          ),
+        ),
+        Effect.withSpan("TeamReads.listTeams"),
+      ),
 
-      const functionResultOf = (call: SQL) =>
-        runQuery(() =>
-          db.execute<{ result: unknown }>(sql`select ${call} as result`),
-        ).pipe(Effect.map(({ rows }) => rows[0]?.result));
-
-      const requester = Effect.gen(function* () {
-        const { companyId } = yield* CompanyContext;
-        const { userId, role } = yield* AuthorizationContext;
-        return { companyId, userId, isManager: isManager(role) };
-      });
-
-      return TeamReads.of({
-        listTeams: Effect.gen(function* () {
-          const { companyId, userId, isManager } = yield* requester;
-          const snapshot = yield* teamList
-            .snapshotOr(functionResultOf(sql`company_team_list(${companyId})`))
-            .pipe(schemaDisagreeingWithMigrationIsDbFailure);
-          return snapshot.teams.filter(
-            (team) => isManager || team.assignedUserIds.includes(userId),
-          );
-        }).pipe(Effect.withSpan("TeamReads.listTeams")),
-
-        getTeam: Effect.fn("TeamReads.getTeam")(function* (teamId: string) {
-          const id = yield* decodeTeamId(teamId);
-          const { companyId, userId, isManager } = yield* requester;
-          const team = yield* functionResultOf(
-            sql`team_matrix(${companyId}, ${id}, ${userId}, ${isManager})`,
-          ).pipe(
-            Effect.flatMap(decodeTeamDetail),
-            schemaDisagreeingWithMigrationIsDbFailure,
-          );
-          if (!team) {
-            return yield* new TeamNotFound({ teamId });
-          }
-          return team;
-        }),
-      });
+    getTeam: Effect.fn("TeamReads.getTeam")(function* (teamId: string) {
+      const id = yield* decodeTeamId(teamId);
+      const team = yield* functionResultOf(
+        db,
+        sql`team_matrix(${companyId}, ${id}, ${userId}, ${seesAllTeams})`,
+      ).pipe(
+        Effect.flatMap(decodeTeamDetail),
+        schemaDisagreeingWithMigrationIsDbFailure,
+      );
+      if (!team) {
+        return yield* new TeamNotFound({ teamId });
+      }
+      return team;
     }),
-  );
-}
+  };
+});
+
+export type TeamReads = Effect.Success<typeof teamReads>;

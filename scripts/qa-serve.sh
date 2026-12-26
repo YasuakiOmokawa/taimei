@@ -12,12 +12,12 @@ NON_PRODUCTION=$ROOT/node_modules/@taimei-code/auth-client-non-production
 # 3100・5435 は手元の ssh のトンネルが使う
 PORTS=(3000 3110 5446)
 
-wait_for() {
+wait_until() {
   for _ in $(seq 1 120); do
-    curl -s -o /dev/null "$1" && return 0
+    "$@" >/dev/null 2>&1 && return 0
     sleep 1
   done
-  echo "$1 に届かない ($STATE の log を見る)" >&2
+  echo "待っても通らない: $* ($STATE の log を見る)" >&2
   exit 1
 }
 
@@ -82,7 +82,7 @@ serve() {
   pg_started=1
   auth_compose up -d --wait >"$STATE/auth-compose.log" 2>&1 &
   auth_pid=$!
-  until docker exec "$PG" pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+  wait_until docker exec "$PG" pg_isready -U postgres
   docker exec "$PG" psql -qU postgres -c 'CREATE DATABASE taimei'
   DATABASE_URL=$PG_URL/taimei bunx drizzle-kit migrate >"$STATE/migrate.log" 2>&1
   docker exec -i "$PG" psql -qU postgres -d taimei -v ON_ERROR_STOP=1 <"$ROOT/db/local-app-role.sql"
@@ -94,7 +94,7 @@ serve() {
     nohup bun run start >>"$STATE/app.log" 2>&1 &
   echo "$! $(started_at_of $!)" >"$APP_PID"
   set +m
-  wait_for "$APP_URL/"
+  wait_until curl -s "$APP_URL/"
   trap - EXIT
 
   cat <<NEXT

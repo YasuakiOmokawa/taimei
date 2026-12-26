@@ -1,20 +1,13 @@
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { stubCommands } from "./stub-commands";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 const GUARD = path.join(REPO_ROOT, "scripts/guard-stacked-merge.ts");
 
-const FAKE_GH = `#!/usr/bin/env bash
-case "$*" in
+const FAKE_GH = `case "$*" in
   "pr view 41 --json headRefName --jq .headRefName") echo feat/upstream ;;
   "pr view --json headRefName --jq .headRefName") echo feat/upstream ;;
   "pr view 50 --json headRefName --jq .headRefName") echo feat/leaf ;;
@@ -22,26 +15,15 @@ case "$*" in
   "pr list --state open --base feat/leaf --json number --jq .[].number") ;;
   "pr view 99 --json headRefName --jq .headRefName") echo "HTTP 403" >&2; exit 1 ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
-esac
-`;
-
-let dir: string | undefined;
-afterEach(() => {
-  if (dir !== undefined) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+esac`;
 
 const runGuard = (commandWithGhPath: string) => {
-  dir = mkdtempSync(path.join(tmpdir(), "guard-stacked-merge-"));
-  const gh = path.join(dir, "gh");
-  writeFileSync(gh, FAKE_GH);
-  chmodSync(gh, 0o755);
-  const command = commandWithGhPath.replaceAll("<gh-path>", gh);
+  const { dir, PATH } = stubCommands({ gh: FAKE_GH });
+  const command = commandWithGhPath.replaceAll("<gh-path>", `${dir}/gh`);
   return spawnSync("bun", [GUARD], {
     input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+    env: { ...process.env, PATH },
   });
 };
 

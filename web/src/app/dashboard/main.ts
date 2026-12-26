@@ -1,19 +1,25 @@
 import { Array, Equal, Layer, Option, Schema } from "effect";
 import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import * as AsyncData from "../../dashboard/async-data";
-import { ChangedByMutation } from "../../dashboard/changed-by-mutation";
+import * as Cache from "../../dashboard/cache-slot";
 import * as Mutation from "../../dashboard/mutation";
+import {
+  Mutations,
+  mutationAt,
+  noMutations,
+  onlySubmitting,
+  withMutationAt,
+} from "../../dashboard/mutations";
 import { membersView } from "../../dashboard/pages/Members";
 import { TeamPage, TeamPageEvents } from "../../dashboard/pages/Team";
 import { TeamsPage, TeamsPageEvents } from "../../dashboard/pages/Teams";
 import { crashView } from "../../shared/crash-view";
-import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import {
   LeaveToSignIn,
   ReloadDocument,
   ScrollToTop,
-} from "../document-navigation";
+} from "../../shared/document-navigation";
+import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import {
   type CacheStep,
   Caches,
@@ -26,14 +32,6 @@ import {
 } from "./caches";
 import { frameView, loadFailureView } from "./frame-view";
 import { Load, LoadOutcome } from "./load";
-import {
-  Mutations,
-  mutationAt,
-  noMutations,
-  onlySubmitting,
-  teamMutationsAt,
-  withMutationAt,
-} from "./mutations";
 import { DashboardRoute } from "./route";
 
 const DashboardMessage = UiSchema.TaggedEnum({
@@ -67,8 +65,8 @@ const goTo = (route: DashboardRoute) =>
 const teamRoute = (teamId: string) =>
   DashboardRoute.Team({ params: { teamId } });
 
-const goAfterChange = (changed: ChangedByMutation, route: DashboardRoute) =>
-  ChangedByMutation.match(changed, {
+const goAfterChange = (changed: Mutation.Changed, route: DashboardRoute) =>
+  Mutation.Changed.match(changed, {
     TeamCreated: ({ teamId }) => [goTo(teamRoute(teamId))],
     Team: () => [],
     TeamDeleted: ({ teamId }) =>
@@ -152,18 +150,24 @@ export const DashboardApp = Html.component({
         ),
       EndedMutation: ($, { sent, outcome }) => {
         const { caches, mutations, route } = $.model;
-        const settled = (next: Mutation.Model) =>
-          $.evolve({ mutations: withMutationAt(mutations, sent, next) });
-        return Mutation.settle(mutationAt(mutations, sent), outcome, {
-          onChanged: (next, changed) => {
+        const settled = $.evolve({
+          mutations: withMutationAt(
+            mutations,
+            sent,
+            Mutation.settled(mutationAt(mutations, sent), outcome),
+          ),
+        });
+        return Mutation.Outcome.match(outcome, {
+          Succeeded: ({ changed }) => {
             const step = reflectChange(changed)(caches);
-            return settled(next)
+            return settled
               .evolve({ caches: step.caches })
               .run(...loadsOf(step), ...goAfterChange(changed, route));
           },
-          onUnchanged: (next) => settled(next),
-          onRequiredSignIn: (next) => settled(next).run(leaveToSignIn),
-          onChangedSession: (next) => settled(next).run(reloadDocument),
+          Failed: () => settled,
+          Canceled: () => settled,
+          RequiredSignIn: () => settled.run(leaveToSignIn),
+          ChangedSession: () => settled.run(reloadDocument),
         });
       },
     },
@@ -174,7 +178,7 @@ export const DashboardApp = Html.component({
     ],
     head: () => [Head.title(SERVICE_NAME)],
     view: (h, { route, caches, mutations }) =>
-      AsyncData.matchData(caches.me.data, {
+      Cache.match(caches.me, {
         onEmpty: () => h.text(""),
         onFailure: (failureMessage) => loadFailureView(h, failureMessage),
         onData: (me) =>
@@ -211,7 +215,7 @@ export const DashboardApp = Html.component({
                     myUserId: me.userId,
                     canManage: me.canManage,
                     team: teamCacheOf(caches, teamId),
-                    mutations: teamMutationsAt(mutations, teamId),
+                    mutations,
                     teamsHref: DashboardRoute.Teams.href(),
                   },
                   onEmit: TeamPageEvents.match({
@@ -220,7 +224,7 @@ export const DashboardApp = Html.component({
                   }),
                   fallback: (failure) => crashView(failure, h),
                 }),
-              Members: () => membersView(h, caches.members.data),
+              Members: () => membersView(h, caches.members),
               NotFound: () => h.p.children("Not Found"),
             }),
           ),

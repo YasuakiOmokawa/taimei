@@ -102,3 +102,23 @@ it("行や列を消す文 (DROP TABLE・DROP COLUMN・DROP SCHEMA・TRUNCATE・D
       .map(([file]) => file),
   ).toEqual([]);
 });
+
+it.each([
+  ['DROP TABLE "teams"', true],
+  ['ALTER TABLE "teams" DROP COLUMN "name"', true],
+  ["DROP FUNCTION team_list(text, text, boolean)", true],
+  ['ALTER TABLE "teams" RENAME COLUMN "name" TO "title"', true],
+  ['ALTER TABLE "teams" ADD COLUMN "kind" text NOT NULL', true],
+  [
+    'ALTER TABLE "teams" ADD COLUMN "a" numeric(3, 1) DEFAULT 0 NOT NULL, ADD "b" text NOT NULL',
+    true,
+  ],
+  ['ALTER TABLE "teams" ADD COLUMN "kind" text DEFAULT \'x\' NOT NULL', false],
+  [
+    'ALTER TABLE "teams" ADD CONSTRAINT "named" CHECK ("name" IS NOT NULL)',
+    false,
+  ],
+  ['CREATE TABLE "notes" ("id" uuid NOT NULL)', false],
+])("%s に理由が要るかは %s である", (statement, expected) => {
+  expect(needsReason(statement)).toBe(expected);
+});

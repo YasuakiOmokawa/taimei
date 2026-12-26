@@ -1,4 +1,4 @@
-import { Match, Schema } from "effect";
+import { Schema } from "effect";
 import { TeamId } from "@/db/ids";
 
 export type SqlStorage = {
@@ -24,16 +24,9 @@ export const TeamListSnapshot = Schema.Struct({
 });
 export type TeamListSnapshot = typeof TeamListSnapshot.Type;
 
-export const LIFETIME_MS = 3_600_000;
+const LIFETIME_MS = 3_600_000;
 
 const decodeSnapshot = Schema.decodeUnknownSync(TeamListSnapshot);
-
-type PlacedVersion = Readonly<{ version: number; workerVersion: string }>;
-
-type PlacedTeamList =
-  | { readonly _tag: "Empty" }
-  | (PlacedVersion & { readonly _tag: "Fresh" })
-  | (PlacedVersion & { readonly _tag: "Expired" });
 
 export class TeamListStore {
   constructor(private readonly sql: SqlStorage) {
@@ -45,25 +38,22 @@ export class TeamListStore {
     );
   }
 
-  #placed(): PlacedTeamList {
+  #placed() {
     const [meta] = this.sql
       .exec("SELECT version, worker_version, stored_at FROM team_list_meta")
       .toArray();
-    if (meta === undefined) {
-      return { _tag: "Empty" };
-    }
-    const placed = {
-      version: Number(meta.version),
-      workerVersion: String(meta.worker_version),
-    };
-    return Number(meta.stored_at) > Date.now() - LIFETIME_MS
-      ? { _tag: "Fresh", ...placed }
-      : { _tag: "Expired", ...placed };
+    return (
+      meta && {
+        version: Number(meta.version),
+        workerVersion: String(meta.worker_version),
+        isFresh: Number(meta.stored_at) > Date.now() - LIFETIME_MS,
+      }
+    );
   }
 
   read(workerVersion: string): TeamListSnapshot | undefined {
     const placed = this.#placed();
-    if (placed._tag !== "Fresh" || placed.workerVersion !== workerVersion) {
+    if (!placed?.isFresh || placed.workerVersion !== workerVersion) {
       return undefined;
     }
     try {
@@ -85,30 +75,19 @@ export class TeamListStore {
   }
 
   replace(workerVersion: string, snapshot: TeamListSnapshot) {
-    const isSameList = (placed: PlacedVersion) =>
-      placed.version === snapshot.version &&
+    const placed = this.#placed();
+    const isSameList =
+      placed?.version === snapshot.version &&
       placed.workerVersion === workerVersion;
-    const rewrite = () => this.#rewrite(workerVersion, snapshot);
-    Match.valueTags(this.#placed(), {
-      Empty: rewrite,
-      Fresh: (placed) => {
-        if (snapshot.version >= placed.version && !isSameList(placed)) {
-          rewrite();
-        }
-      },
-      Expired: (placed) => {
-        if (isSameList(placed)) {
-          this.sql.exec("UPDATE team_list_meta SET stored_at = ?", Date.now());
-        } else {
-          rewrite();
-        }
-      },
-    });
-  }
-
-  #rewrite(workerVersion: string, { version, teams }: TeamListSnapshot) {
+    if (placed?.isFresh && (isSameList || snapshot.version < placed.version)) {
+      return;
+    }
+    if (isSameList) {
+      this.sql.exec("UPDATE team_list_meta SET stored_at = ?", Date.now());
+      return;
+    }
     this.clear();
-    teams.forEach((team, position) =>
+    snapshot.teams.forEach((team, position) =>
       this.sql.exec(
         "INSERT INTO team_list (position, team_id, name, assigned_user_ids) VALUES (?, ?, ?, ?)",
         position,
@@ -119,7 +98,7 @@ export class TeamListStore {
     );
     this.sql.exec(
       "INSERT INTO team_list_meta (id, version, worker_version, stored_at) VALUES (1, ?, ?, ?)",
-      version,
+      snapshot.version,
       workerVersion,
       Date.now(),
     );

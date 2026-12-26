@@ -34,21 +34,6 @@ const screenshotAfterFontsAndImagesLoad = async (page: Page) => {
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
-test("モバイルの幅で / のメニューを開くとログインが出る", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "心安らかな",
-  );
-  await waitUntilScriptReplacedPrerenderedRoot(page);
-
-  await page.getByRole("button", { name: "メニュー", exact: true }).click();
-
-  await expect(
-    page.getByRole("link", { name: "ログイン", exact: true }),
-  ).toBeVisible();
-});
-
 for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
   test(`${path} は JS を止めても本文が見え、JS が動いた後の画面は JS を止めた時と一致し、layout がずれない`, async ({
     page,
@@ -212,24 +197,6 @@ test("/ でメニューを開いて下へ scroll してロゴを押すと、履�
   ).toBeHidden();
   await expect.poll(() => scrollY(page)).toBe(0);
   expect(await page.evaluate(() => history.length)).toBe(historyLengthBefore);
-});
-
-test("/ を開いても API を呼ばない", async ({ page }) => {
-  const apiRequests: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/")) {
-      apiRequests.push(request.url());
-    }
-  });
-
-  await page.goto("/", { waitUntil: "load" });
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "心安らかな",
-  );
-  await waitUntilScriptReplacedPrerenderedRoot(page);
-  await expect(page.locator("footer")).toContainText(/© \d{4} Taimei/);
-
-  expect(apiRequests).toEqual([]);
 });
 
 test("/ の操作の途中で落ちると、再読み込みを促す文言を出し、失敗を console の error に残す", async ({

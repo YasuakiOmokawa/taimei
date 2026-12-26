@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { failureMessageOf } from "./failure-message";
 import type { SpaHttpClient } from "./spa-http-client";
 
-type SpaClient = SpaHttpClient["Service"];
+export type SpaClient = SpaHttpClient["Service"];
 
 type FailureOfGroup<Group> = {
   [Endpoint in keyof Group]: Group[Endpoint] extends (
@@ -12,7 +12,7 @@ type FailureOfGroup<Group> = {
     : never;
 }[keyof Group];
 
-type ApiFailure = {
+export type ApiFailure = {
   [Name in keyof SpaClient]: FailureOfGroup<SpaClient[Name]>;
 }[keyof SpaClient];
 

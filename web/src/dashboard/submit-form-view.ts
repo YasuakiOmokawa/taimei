@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Submission } from "../shared/submission";
 import { rejectionAlertView } from "../shared/ui/alert-text-view";
-import { buttonView } from "../shared/ui/button-view";
+import { submittingButtonView } from "../shared/ui/button-view";
 
 export const submitFormView = <M>(
   h: Html.H<M>,
@@ -20,7 +20,7 @@ export const submitFormView = <M>(
     .children(
       h.div.class("flex flex-wrap items-center gap-2").children(
         config.control,
-        buttonView(h, {
+        submittingButtonView(h, {
           look: "primarySmall",
           type: "submit",
           label: config.submitLabel,

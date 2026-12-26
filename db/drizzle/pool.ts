@@ -8,7 +8,6 @@ const REQUEST_POOL_MAX =
 
 const newPool = (config: PoolConfig) =>
   new Pool(config).on("error", (error) =>
-    // oxlint-disable-next-line taimei/report-through-report-error -- 切れた idle の接続は Pool が作り直すので、失敗として報告しない
     console.error("pg の idle の接続が切れた", error),
   );
 

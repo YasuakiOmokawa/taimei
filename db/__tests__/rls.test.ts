@@ -1,219 +1,369 @@
-import { CompanyId } from "@taimei-code/auth-client/consumer-api";
-import { count, eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
-import { COMPANY_A, COMPANY_B } from "@/src/services/__tests__/db/seed";
+import { type SQL, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Client } from "pg";
+import { expect, it } from "vitest";
+import { COMPANIES, seedWorld, withNames } from "@/src/__tests__/world-lines";
+import { TEST_DATABASE_URL } from "@/src/services/__tests__/db/global-setup";
 import {
   asAppRole,
+  asAppRoleInCompany,
+  currentCompanySetting,
   dbInRollback,
-  provideAppDb,
   type TestDb,
+  withCommitCheck,
   withRollback,
   withRollbackDb,
 } from "@/src/services/__tests__/db/test-db";
-import {
-  memberSkills,
-  skills,
-  teamAssignments,
-  teams,
-} from "../drizzle/schema";
-import { withCompanyScope } from "../scoped";
+import * as schema from "../drizzle/schema";
+import { companyFilter, withCompanyScope } from "../scoped";
 
-const scopedTables = { teams, skills, teamAssignments, memberSkills };
+const SEED = `
+  A/開発: 設計
+  A/開発/u_1: 設計=2
+  B/他社: 設計
+  B/他社/u_2: 設計=1
+`;
 
-const seedCompany = async (tx: TestDb, companyId: CompanyId) => {
-  const [team] = await tx
-    .insert(teams)
-    .values({ companyId, name: `${companyId} のチーム` })
-    .returning();
-  const [skill] = await tx
-    .insert(skills)
-    .values({ companyId, teamId: team.id, name: "設計" })
-    .returning();
-  await tx
-    .insert(teamAssignments)
-    .values({ companyId, teamId: team.id, userId: `u_${companyId}` });
-  await tx.insert(memberSkills).values({
-    companyId,
-    teamId: team.id,
-    skillId: skill.id,
-    userId: `u_${companyId}`,
-    level: 2,
-    wantsToLearn: false,
-  });
-  return team;
+type As = "owner" | "app" | "ownerDb" | "A" | "commit";
+
+const COUNTS =
+  "select (select count(*)::int from teams) as t, (select count(*)::int from skills) as s, (select count(*)::int from team_assignments) as a, (select count(*)::int from member_skills) as l";
+
+const errorOf = (error: unknown) => {
+  const { cause } = error as {
+    cause: { code: string; routine: string; message: string };
+  };
+  const unbumped = /bump していない事業所: ([^。]*)/.exec(cause.message)?.[1];
+  return `落ちる ${unbumped ?? `${cause.code} ${cause.routine}`}`;
 };
 
-const countRows = async (tx: Pick<TestDb, "select">) => {
-  const counts: Record<string, number> = {};
-  for (const [name, table] of Object.entries(scopedTables)) {
-    const [{ value }] = await tx.select({ value: count() }).from(table);
-    counts[name] = value;
+const outcomeOf = async (
+  tx: TestDb,
+  as: As,
+  statements: readonly string[],
+  rlsOnly: readonly string[],
+) => {
+  const ids = new Map<string, string>(Object.entries(COMPANIES));
+  await seedWorld(tx, SEED, ids);
+  for (const name of rlsOnly) {
+    const { rows } = await tx.execute<{ definition: string }>(
+      sql`select pg_get_functiondef(${name}::regproc) as definition`,
+    );
+    const filter = /\b\w+\.company_id = p_company_id\b/g;
+    expect(rows[0].definition).toMatch(filter);
+    await tx.execute(sql.raw(rows[0].definition.replace(filter, "TRUE")));
   }
-  return counts;
+  const runAll = async (db: Pick<TestDb, "execute">) => {
+    let rows: Record<string, unknown>[] = [];
+    for (const statement of statements) {
+      const written = statement.replace(
+        /\{([^{}"]+)\}/g,
+        (_, name: string) => `'${ids.get(name)}'`,
+      );
+      ({ rows } = await db.execute(sql.raw(written)));
+    }
+    return rows
+      .map((row) =>
+        Object.values(row)
+          .map((value) =>
+            typeof value === "object" ? JSON.stringify(value) : String(value),
+          )
+          .join(" "),
+      )
+      .join("\n");
+  };
+  const roles: Record<As, () => Promise<string>> = {
+    owner: () => runAll(tx),
+    app: () => asAppRole(tx, runAll),
+    ownerDb: () => runAll(dbInRollback),
+    A: () => asAppRoleInCompany(tx, COMPANIES.A, runAll),
+    commit: () =>
+      tx.transaction(async (savepoint) => {
+        await withCommitCheck(savepoint, runAll);
+        return "commit できる";
+      }),
+  };
+  return withNames(await roles[as]().catch(errorOf), ids);
 };
 
-const oneRowPerTable = {
-  teams: 1,
-  skills: 1,
-  teamAssignments: 1,
-  memberSkills: 1,
-};
-const noRowsPerTable = {
-  teams: 0,
-  skills: 0,
-  teamAssignments: 0,
-  memberSkills: 0,
-};
+const SCRIPT = `
+company_id を持つ表は、どれも company_isolation の policy を持つ
+owner
+select c.table_name, p.policyname from information_schema.columns c left join pg_policies p on p.schemaname = c.table_schema and p.tablename = c.table_name where c.table_schema = 'public' and c.column_name = 'company_id' order by 1
+=> company_team_list_versions company_isolation
+=> member_skills company_isolation
+=> skills company_isolation
+=> team_assignments company_isolation
+=> teams company_isolation
 
-it("company_id を持つ表はすべて company_isolation の policy を持つ", () =>
-  withRollback(async (tx) => {
-    const { rows } = await tx.execute<{
-      table_name: string;
-      policy: string | null;
-    }>(sql`
-      select c.table_name, p.policyname as policy
-      from information_schema.columns c
-      left join pg_policies p
-        on p.schemaname = c.table_schema and p.tablename = c.table_name and p.policyname = 'company_isolation'
-      where c.table_schema = 'public' and c.column_name = 'company_id'
-      order by c.table_name`);
+company_id の列は、どの表も長さの上限を持たない text
+owner
+select distinct data_type from information_schema.columns where table_schema = 'public' and column_name = 'company_id'
+=> text
 
-    expect(rows).toEqual(
-      [
-        "company_team_list_versions",
-        "member_skills",
-        "skills",
-        "team_assignments",
-        "teams",
-      ].map((table_name) => ({
-        table_name,
-        policy: "company_isolation",
-      })),
-    );
-  }));
+server の試験が使う db は RLS の掛かる role で、事業所を設定しないと 0 行
+ownerDb
+select count(*)::int from teams
+=> 0
 
-it("アプリのコードが試験で使う db は RLS を bypass しない role で、事業所を設定しない読み取りは 0 行を返す", () =>
+事業所を設定しないと、アプリの role はどの表の行も見えない
+app
+${COUNTS}
+=> 0 0 0 0
+
+事業所の中では、どの表もその事業所の行だけが見える
+A
+select *, (select string_agg(distinct company_id, ',') from teams) as c from (${COUNTS}) as counts
+=> 1 1 1 1 {A}
+
+他社の行は INSERT できない
+A
+insert into teams (company_id, name) values ({B}, '新')
+=> 落ちる 42501 ExecWithCheckOptions
+
+他社の行は UPDATE できない
+A
+update teams set name = '書き換え' where company_id = {B} returning 1
+=>
+
+他社の行は DELETE できない
+A
+delete from teams where company_id = {B} returning 1
+=>
+
+自社のチームを消すと、スキル・割り当て・記入も消える
+A
+delete from teams
+${COUNTS}
+=> 0 0 0 0
+
+他社のチームを指すスキルは、DB が単独で拒む
+owner
+insert into skills (company_id, team_id, name) values ({B}, {開発}, '新')
+=> 落ちる 23503 ri_ReportViolation
+
+他社のチームを指す割り当ては、DB が単独で拒む
+owner
+insert into team_assignments (company_id, team_id, user_id) values ({B}, {開発}, 'u_2')
+=> 落ちる 23503 ri_ReportViolation
+
+ほかのチームのスキルを指す記入は、DB が単独で拒む
+owner
+insert into teams (id, company_id, name) values ('00000000-0000-4000-8000-000000000001', {A}, '別')
+update skills set team_id = '00000000-0000-4000-8000-000000000001' where id = {開発.設計}
+=> 落ちる 23503 ri_ReportViolation
+
+他社の company_id で自社のチームとスキルを指す記入は、DB が単独で拒む
+owner
+update member_skills set company_id = {B} where user_id = 'u_1'
+=> 落ちる 23503 ri_ReportViolation
+
+チームに割り当てられていない人の記入は、DB が単独で拒む
+owner
+insert into member_skills (company_id, team_id, skill_id, user_id, level, wants_to_learn) values ({A}, {開発}, {開発.設計}, 'u_9', 1, false)
+=> 落ちる 23503 ri_ReportViolation
+
+0〜3 でないレベルは、DB が単独で拒む
+owner
+update member_skills set level = 4 where user_id = 'u_1'
+=> 落ちる 23514 ExecConstraints
+
+company_ids_with_teams() は、事業所を設定しなくても全事業所の id を返す
+app
+select c from company_ids_with_teams() as c order by c = {B}
+=> {A}
+=> {B}
+
+team_matrix は、明示の絞り込みが無くても他社のチームを null にする
+app team_matrix team_visible_to
+select team_matrix({A}, {他社}, 'u_1', true) is null as other, team_matrix({A}, {開発}, 'u_1', true) is null as own
+=> true false
+
+team_list は、明示の絞り込みが無くても自社のチームだけを返す
+app team_list team_visible_to
+select json_array_elements(team_list({A}, 'u_1', true)) ->> 'name'
+=> 開発
+
+company_team_list と bump_company_team_list は、明示の絞り込みが無くても自社のチームだけを返す
+app company_team_list
+select json_array_elements(company_team_list({A}) -> 'teams') ->> 'name' union all select json_array_elements(bump_company_team_list({A}) -> 'teams') ->> 'name'
+=> 開発
+=> 開発
+
+版の行が無い事業所の一覧は版 0 で、全チームを作成の古い順に、割り当てた人を id の順に並べて返す
+A
+insert into team_assignments (company_id, team_id, user_id) values ({A}, {開発}, 'u_0')
+insert into teams (id, company_id, name, created_at) values ('00000000-0000-4000-8000-000000000001', {A}, '先', '2020-01-01')
+select company_team_list({A})
+=> {"version":0,"teams":[{"id":"00000000-0000-4000-8000-000000000001","name":"先","assignedUserIds":[]},{"id":"{開発}","name":"開発","assignedUserIds":["u_0","u_1"]}]}
+
+チームの無い事業所の一覧は版 0 と空
+owner
+select company_team_list('org_none')
+=> {"version":0,"teams":[]}
+
+bump_company_team_list は版の行を作って 1 ずつ増やし、同じ transaction で書いたチームを含む一覧を返す
+A
+select bump_company_team_list({A})
+insert into teams (company_id, name) values ({A}, '新')
+select bump_company_team_list({A})
+select l ->> 'version' as version, json_array_length(l -> 'teams') as teams from company_team_list({A}) as l
+=> 2 2
+
+事業所のデータを読む関数は、呼んだ role の権限で動き、事業所を自分で設定する (全事業所を列挙する関数・呼ぶ側が設定する関数・行を読まない trigger を除く)
+owner
+select proname, prosecdef, position('set_config(''app.company_id'', p_company_id, true)' in pg_get_functiondef(oid)) > 0 from pg_proc where pronamespace = 'public'::regnamespace order by 1
+=> bump_company_team_list false true
+=> company_ids_with_teams true false
+=> company_team_list false true
+=> mark_team_list_unbumped false false
+=> require_team_list_bumped false false
+=> team_list false true
+=> team_matrix false true
+=> team_visible_to false false
+
+管理者の印を受ける関数は、チームが見える範囲を team_visible_to だけで決める
+owner
+select proname, pg_get_functiondef(oid) like '%team_visible_to(%' as calls, pg_get_functiondef(oid) ~* 'p_is_manager\\s+OR\\y|\\yOR\\s+p_is_manager\\y' as ors from pg_proc where pronamespace = 'public'::regnamespace and proname <> 'team_visible_to' and pg_get_function_arguments(oid) like '%p_is_manager%' order by 1
+=> team_list true false
+=> team_matrix true false
+
+teams を INSERT して bump しないと commit できない
+commit
+insert into teams (company_id, name) values ({A}, '新')
+=> 落ちる {A}
+
+teams を UPDATE して bump しないと commit できない
+commit
+update teams set name = '新' where id = {開発}
+=> 落ちる {A}
+
+teams を DELETE して bump しないと commit できない
+commit
+delete from teams where id = {開発}
+=> 落ちる {A}
+
+team_assignments を INSERT して bump しないと commit できない
+commit
+insert into team_assignments (company_id, team_id, user_id) values ({A}, {開発}, 'u_new')
+=> 落ちる {A}
+
+team_assignments を DELETE して bump しないと commit できない
+commit
+delete from team_assignments where user_id = 'u_1'
+=> 落ちる {A}
+
+savepoint の中で書いた事業所も、bump しないと commit できない
+commit
+savepoint s
+insert into teams (company_id, name) values ({A}, '新')
+release savepoint s
+=> 落ちる {A}
+
+書いた後に bump すれば commit できる
+commit
+insert into teams (company_id, name) values ({A}, '新')
+select bump_company_team_list({A})
+=> commit できる
+
+bump の後に書くと commit できない
+commit
+select bump_company_team_list({A})
+insert into teams (company_id, name) values ({A}, '新')
+=> 落ちる {A}
+
+書いた事業所と違う事業所を bump しても commit できない
+commit
+insert into teams (company_id, name) values ({A}, '新')
+select bump_company_team_list({B})
+=> 落ちる {A}
+
+2 つの事業所を書いて両方を bump すれば commit できる
+commit
+insert into teams (company_id, name) values ({A}, '新'), ({B}, '新')
+select bump_company_team_list({A})
+select bump_company_team_list({B})
+=> commit できる
+
+skills と member_skills だけの書き込みは、bump せずに commit できる
+commit
+update skills set name = '新'
+update member_skills set level = 3
+=> commit できる
+
+該当の行の無い teams の DELETE は、bump せずに commit できる
+commit
+delete from teams where name = '無いチーム'
+=> commit できる
+`;
+
+it.each(
+  SCRIPT.trim()
+    .split("\n\n")
+    .map((scene) => {
+      const [title, header = "", ...lines] = scene.split("\n");
+      const [as, ...rlsOnly] = header.split(" ");
+      const statements = lines.filter((line) => !line.startsWith("=>"));
+      const rows = lines
+        .filter((line) => line.startsWith("=>"))
+        .map((line) => line.slice(3))
+        .join("\n");
+      return [title, as as As, statements, rows, rlsOnly] as const;
+    }),
+)("%s", (_, as, statements, rows, rlsOnly) =>
   withRollbackDb(async (tx) => {
-    await seedCompany(tx, COMPANY_A);
+    expect(await outcomeOf(tx, as, statements, rlsOnly)).toBe(rows);
+  }),
+);
 
-    const { rows } = await dbInRollback.execute<{ value: number }>(
-      sql`select count(*)::int as value from ${teams}`,
+it("違反の名前で引く schema の定数は、DB の名前付きの unique と FK (FK の参照先の unique を除く) と一致する", () =>
+  withRollback(async (tx) => {
+    const { rows } = await tx.execute<{ name: string }>(
+      sql`select conname as name from pg_constraint where connamespace = 'public'::regnamespace and contype in ('u', 'f') and conname not in ('teams_id_company_id_unique', 'skills_id_team_id_company_id_unique')`,
     );
 
-    expect(rows).toEqual([{ value: 0 }]);
+    expect(rows.map(({ name }) => name).sort()).toEqual(
+      [
+        schema.MEMBER_SKILLS_ASSIGNMENT_FK,
+        schema.MEMBER_SKILLS_SKILL_FK,
+        schema.SKILLS_NAME_UNIQUE,
+        schema.SKILLS_TEAM_FK,
+        schema.TEAM_ASSIGNMENTS_TEAM_FK,
+        schema.TEAMS_NAME_UNIQUE,
+      ].sort(),
+    );
   }));
 
-describe("RLS (BYPASSRLS の無い role)", () => {
-  it("app.company_id が無いと、4 つの表のどの行も見えない", () =>
-    withRollback(async (tx) => {
-      await seedCompany(tx, COMPANY_A);
-      await seedCompany(tx, COMPANY_B);
-      expect(await countRows(tx)).toEqual({
-        teams: 2,
-        skills: 2,
-        teamAssignments: 2,
-        memberSkills: 2,
-      });
-
-      expect(await asAppRole(tx, countRows)).toEqual(noRowsPerTable);
-    }));
-
-  it("withCompanyScope の中では、4 つの表でその事業所の行だけが見える", () =>
-    withRollback(async (tx) => {
-      await seedCompany(tx, COMPANY_A);
-      await seedCompany(tx, COMPANY_B);
-
-      const seen = await asAppRole(tx, (app) =>
-        withCompanyScope(app, COMPANY_A, async (scoped) => ({
-          rows: await countRows(scoped),
-          companies: await scoped
-            .selectDistinct({ companyId: teams.companyId })
-            .from(teams),
-        })),
-      );
-
-      expect(seen).toEqual({
-        rows: oneRowPerTable,
-        companies: [{ companyId: COMPANY_A }],
-      });
-    }));
-
-  it("withCompanyScope の中から、他社の行は INSERT できない (RLS の policy の違反は制約名を持たず、権限の不足と同じ 42501 で返り、routine の ExecWithCheckOptions だけが分かれる)", () =>
-    withRollback(async (tx) => {
-      const insertOtherCompany = asAppRole(tx, (app) =>
-        withCompanyScope(app, COMPANY_A, (scoped) =>
-          scoped.insert(teams).values({
-            companyId: COMPANY_B,
-            name: "他社のチーム",
-          }),
-        ),
-      );
-
-      await expect(insertOtherCompany).rejects.toMatchObject({
-        cause: {
-          code: "42501",
-          routine: "ExecWithCheckOptions",
-          constraint: undefined,
-        },
-      });
-    }));
-
-  it("withCompanyScope の中から、他社の行は UPDATE も DELETE もできない", () =>
-    withRollback(async (tx) => {
-      const other = await seedCompany(tx, COMPANY_B);
-
-      const changed = await asAppRole(tx, (app) =>
-        withCompanyScope(app, COMPANY_A, async (scoped) => ({
-          updated: await scoped
-            .update(teams)
-            .set({ name: "書き換え" })
-            .where(eq(teams.id, other.id))
-            .returning(),
-          deleted: await scoped
-            .delete(teams)
-            .where(eq(teams.id, other.id))
-            .returning(),
-        })),
-      );
-
-      expect(changed).toEqual({ updated: [], deleted: [] });
-      expect(await tx.select().from(teams)).toEqual([other]);
-    }));
-
-  it("withCompanyScope の中から自社のチームを消すと、スキル・割り当て・評価も消える", () =>
-    withRollback(async (tx) => {
-      const own = await seedCompany(tx, COMPANY_A);
-      expect(await countRows(tx)).toEqual(oneRowPerTable);
-
-      const deleted = await asAppRole(tx, (app) =>
-        withCompanyScope(app, COMPANY_A, (scoped) =>
-          scoped.delete(teams).where(eq(teams.id, own.id)).returning(),
-        ),
-      );
-
-      expect(deleted).toHaveLength(1);
-      expect(await countRows(tx)).toEqual(noRowsPerTable);
-    }));
-
-  it("company_ids_with_teams() は、どの事業所も設定しないまま全事業所の id を返す", () =>
-    withRollback(async (tx) => {
-      await seedCompany(tx, COMPANY_A);
-      await seedCompany(tx, COMPANY_B);
-      const { rows } = await asAppRole(tx, async (app) => {
-        expect(await countRows(app)).toEqual(noRowsPerTable);
-        return app.execute<{ company_id: string }>(
-          sql`select company_id from company_ids_with_teams() as company_id`,
-        );
-      });
-
-      expect(rows.map((row) => row.company_id).sort()).toEqual(
-        [COMPANY_A, COMPANY_B].sort(),
-      );
-    }));
-});
-
-it("Service に渡す試験の db は、asAppRole か asAppRoleInCompany が渡す db だけが型で通る (superuser の tx は RLS を通らない)", () =>
+it("companyFilter は、RLS の掛からない接続でも渡した事業所の行だけに絞る", () =>
   withRollback(async (tx) => {
-    // @ts-expect-error tx は taimei_app の role を通っていない
-    expect(provideAppDb(tx)).toBeTypeOf("function");
+    await seedWorld(tx, SEED, new Map());
+
+    const rows = await tx
+      .select({ name: schema.teams.name })
+      .from(schema.teams)
+      .where(companyFilter(schema.teams, COMPANIES.A));
+
+    expect(rows).toEqual([{ name: "開発" }]);
   }));
+
+it.each<[string, SQL?]>([
+  ["withCompanyScope"],
+  [
+    "team_matrix",
+    sql`select team_matrix(${COMPANIES.A}, ${crypto.randomUUID()}, 'u', true)`,
+  ],
+  ["team_list", sql`select team_list(${COMPANIES.A}, 'u', true)`],
+  ["company_team_list", sql`select company_team_list(${COMPANIES.A})`],
+])("%s が設定した事業所は、同じ接続の次の文に残らない", async (_, call) => {
+  const client = new Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    const db = drizzle(client, { schema });
+    await (call
+      ? db.execute(call)
+      : withCompanyScope(db, COMPANIES.A, async () => {}));
+    expect(await currentCompanySetting(db)).toBeFalsy();
+  } finally {
+    await client.end();
+  }
+});
