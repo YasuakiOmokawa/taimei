@@ -31,7 +31,7 @@ const run = (check: Check) =>
       console.log(`${passed ? "✓" : "✗"} ${check} ${seconds}s`);
       const text = Buffer.concat(output).toString();
       console.log(
-        passed
+        passed && !text.includes(" flaky")
           ? text
               .split("\n")
               .filter((line) => KEPT.test(line))

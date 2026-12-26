@@ -8,6 +8,7 @@ process.env.APP_DATABASE_URL = APP_OWNER_DATABASE_URL;
 export default defineConfig({
   testDir: "../e2e/tests",
   testMatch: "*.spec.ts",
+  outputDir: "../e2e/test-results",
   fullyParallel: true,
   forbidOnly: true,
   retries: 2,
