@@ -43,8 +43,15 @@ const branchDeletingMergesIn = (command: string) =>
     ),
   );
 
+const executableOf = (binary: string) => {
+  if (binary !== "gh" && !/^~?\//.test(binary)) {
+    throw new Error(`${binary} はどの file か決まらないので実行しない`);
+  }
+  return binary.replace(/^~/, process.env.HOME ?? "~");
+};
+
 const ghOf = (binary: string) => (args: readonly string[]) =>
-  execFileSync(binary.replace(/^~(?=\/)/, process.env.HOME ?? "~"), args, {
+  execFileSync(executableOf(binary), args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();

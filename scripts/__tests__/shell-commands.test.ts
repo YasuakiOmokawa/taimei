@@ -37,7 +37,12 @@ it.each<[script: string, commands: string[][]]>([
   ["a <<E\nE) b\nE\nc", [["a"], ["c"]]],
   ["bash <<E\na\nE", [["bash"], ["a"]]],
   ["bash <<<'a; b'", [["bash"], ["a"], ["b"]]],
-  ["a <(b) c", [["a"], ["b"], ["c"]]],
+  ["a <(b) c", [["b"], ["a", "<(b)", "c"]]],
+  [
+    "a 'b; c' | bash",
+    [["a", "b; c"], ["bash"], ["a", "b"], ["c"], ["a", "b"], ["c"]],
+  ],
+  ["a 'b; c' | d", [["a", "b; c"], ["d"]]],
   ["a >b 2>&1 <c >>d &>e f <<<g", [["a", "f"]]],
   ["a <<E b\nit's c\nE\nd", [["a", "b"], ["d"]]],
   ["a <<'E'\nEE\nE\nb", [["a"], ["b"]]],
