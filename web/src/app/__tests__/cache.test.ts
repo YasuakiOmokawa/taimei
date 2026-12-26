@@ -255,3 +255,41 @@ for (const [result, answer] of [
     },
   );
 }
+
+it(
+  "名前を変える応答を待つ間に一覧へ移っていれば、成功した時に前の一覧を出したまま取り直して替える",
+  [TEAM_A, { "PATCH /api/teams/A": HELD }],
+  function* (d) {
+    yield* d.type("チーム名", "新しい名前");
+    yield* d.press("名前を変える");
+    yield* d.go(TEAMS);
+    d.look();
+    d.on(LIST, HELD);
+    yield* d.answer("PATCH /api/teams/A", {});
+    d.sees(`
+      → GET /api/teams
+      → GET /api/teams/A
+    `);
+    yield* d.answer(LIST, teams({ A: "新しい名前", B: "営業" }));
+    d.sees(`
+      - - [開発](/dashboard/teams/A)
+      + - [新しい名前](/dashboard/teams/A)
+    `);
+  },
+);
+
+it(
+  "チームを消す応答を待つ間に一覧へ移っていれば、成功した時に一覧を取り直して、消したチームを消す",
+  [TEAM_A, { "DELETE /api/teams/A": HELD }],
+  function* (d) {
+    yield* d.press("チームを削除");
+    yield* d.go(TEAMS);
+    d.look();
+    d.on(LIST, teams({ B: "営業" }));
+    yield* d.answer("DELETE /api/teams/A", {});
+    d.sees(`
+      → GET /api/teams
+      - - [開発](/dashboard/teams/A)
+    `);
+  },
+);
