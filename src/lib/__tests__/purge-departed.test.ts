@@ -36,6 +36,7 @@ type Scene = {
   arrange?: string[];
   startedAt?: Date;
   unreachableList?: "A";
+  unclearableListOnRun?: 0;
   runs?: 2;
 };
 
@@ -55,6 +56,7 @@ const purge = async (tx: TestDb, scene: Scene) => {
   captureReports().mockImplementation(({ message, cause }: Error) => {
     events.push(named(`報告 ${message} ← ${whyOf(cause as Error)}`));
   });
+  let currentRun = 0;
   const getByName = (companyId: string): TeamListStub => {
     const name = nameOf.get(companyId);
     return {
@@ -72,6 +74,9 @@ const purge = async (tx: TestDb, scene: Scene) => {
       },
       clear: () => {
         events.push(`${name} の DO を消す`);
+        if (name === "A" && scene.unclearableListOnRun === currentRun) {
+          throw new Error("DO に届かない");
+        }
       },
     };
   };
@@ -79,6 +84,7 @@ const purge = async (tx: TestDb, scene: Scene) => {
   let lines: string[] = [];
   let before: string[] = [];
   for (let run = 0; run < (scene.runs ?? 1); run++) {
+    currentRun = run;
     events.length = 0;
     before = await worldLinesOf(tx, ids);
     report = await purgeDeparted({
@@ -135,6 +141,7 @@ B を照合する: u_3`,
     { A: deleted },
     `削除 [A] 外した割り当て 0 飛ばした []
 A を照合する: u_1 u_2
+A の DO を消す
 A の DO を w1 の版 1 にする: 
 B を照合する: u_3${A_REMOVED}`,
   ],
@@ -179,6 +186,7 @@ B を照合する: u_3`,
 A を照合する: u_1 u_2
 報告 checkMemberships failed: A ← auth に届かない
 B を照合する: u_3
+B の DO を消す
 B の DO を w1 の版 1 にする: 
 - B/他社: 設計
 - B/他社/u_3: 設計=3`,
@@ -207,6 +215,7 @@ B の DO を w1 の版 1 にする: 他社[]
     `削除 [] 外した割り当て 0 飛ばした [A]
 A を照合する: u_1 u_2
 A の DO を消す
+A の DO を消す
 報告 purgeDeparted failed: A ← DbUnavailable (connection terminated)
 B を照合する: u_3`,
   ],
@@ -216,9 +225,30 @@ B を照合する: u_3`,
     `削除 [A] 外した割り当て 0 飛ばした []
 報告 An error occurred in Effect.tryPromise ← DO に届かない
 A を照合する: u_1 u_2
+A の DO を消す
 A の DO を w1 の版 1 にする: 
 A の DO を w1 の版 1 にする: 
 A の DO を消す
+B を照合する: u_3${A_REMOVED}`,
+  ],
+  [
+    "削除済みの事業所の DO を消せない間は、行も消さずに飛ばす",
+    { A: deleted, unclearableListOnRun: 0 },
+    `削除 [] 外した割り当て 0 飛ばした [A]
+報告 An error occurred in Effect.tryPromise ← DO に届かない
+A を照合する: u_1 u_2
+A の DO を消す
+A の DO を消す
+報告 purgeDeparted failed: A ← DO の一覧を消せないので、行を消さずに次の回を待つ
+B を照合する: u_3`,
+  ],
+  [
+    "DO を消せなかった削除済みの事業所は、消せるようになった次の回で消す",
+    { A: deleted, unclearableListOnRun: 0, runs: 2 },
+    `削除 [A] 外した割り当て 0 飛ばした []
+A を照合する: u_1 u_2
+A の DO を消す
+A の DO を w1 の版 1 にする: 
 B を照合する: u_3${A_REMOVED}`,
   ],
   [
@@ -238,6 +268,7 @@ B を照合する:`,
     `削除 [A] 外した割り当て 0 飛ばした [not-a-company]
 報告 purgeDeparted failed: not-a-company ← Schema validation failed
 A を照合する: u_1 u_2
+A の DO を消す
 A の DO を w1 の版 1 にする: 
 B を照合する: u_3${A_REMOVED}`,
   ],
