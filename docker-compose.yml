@@ -16,7 +16,7 @@ services:
         source: "./dump"
         target: "/dump"
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     environment:
       - POSTGRES_DATABASE=postgres
       - POSTGRES_USER=postgres
@@ -29,9 +29,9 @@ services:
       retries: 5
 
   test_db:
-    image: postgres:16.8-alpine3.21
+    image: postgres:18.7-alpine3.23
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
     environment:
       - POSTGRES_DB=taimei_test
       - POSTGRES_USER=postgres

@@ -50,7 +50,7 @@ const PAGES = [
 ];
 
 if (import.meta.main) {
-  const dist = path.join(import.meta.dirname, "dist");
+  const [, , dist = path.join(import.meta.dirname, "dist")] = process.argv;
   const template = await readFile(path.join(dist, "index.html"), "utf8");
   for (const { url, file } of PAGES) {
     await writeFile(

@@ -66,7 +66,7 @@ stop_started_unless_served() {
 
 serve() {
   if [ ! -f "$NON_PRODUCTION/compose.yml" ]; then
-    echo "taimei-auth の compose の断片が無い。root で bun install する (e2e/README.md の前提)" >&2
+    echo "taimei-auth の compose の断片が無い。root で bun install する (README.md の前提)" >&2
     exit 1
   fi
   for port in "${PORTS[@]}"; do
@@ -78,7 +78,7 @@ serve() {
   mkdir -p "$STATE"
   trap stop_started_unless_served EXIT
 
-  docker run -d --name "$PG" -e POSTGRES_PASSWORD=password -p 5446:5432 postgres:16.8-alpine3.21 >/dev/null
+  docker run -d --name "$PG" -e POSTGRES_PASSWORD=password -p 127.0.0.1:5446:5432 postgres:16.8-alpine3.21 >/dev/null
   pg_started=1
   auth_compose up -d --wait >"$STATE/auth-compose.log" 2>&1 &
   auth_pid=$!
@@ -88,7 +88,7 @@ serve() {
   docker exec -i "$PG" psql -qU postgres -d taimei -v ON_ERROR_STOP=1 <"$ROOT/db/local-app-role.sql"
 
   bun run build >"$STATE/app.log" 2>&1
-  wait "$auth_pid" || { echo "auth が起動しない ($STATE/auth-compose.log を見る。ghcr.io に docker login していない時は e2e/README.md の前提)" >&2; exit 1; }
+  wait "$auth_pid" || { echo "auth が起動しない ($STATE/auth-compose.log を見る。ghcr.io に docker login していない時は README.md の前提)" >&2; exit 1; }
   set -m
   PORT=3000 AUTH_URL=$AUTH_ORIGIN AUTH_SERVICE_URL=$AUTH_ORIGIN DATABASE_URL=postgres://taimei_app:taimei_app@localhost:5446/taimei \
     nohup bun run start >>"$STATE/app.log" 2>&1 &
