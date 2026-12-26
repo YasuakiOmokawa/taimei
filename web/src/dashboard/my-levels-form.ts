@@ -62,37 +62,48 @@ const shownWantsToLearnOf = (draft: MyLevelsDraft, cell: Cell) =>
 
 const NOTHING_DRAFTED: MyLevelsDraft = {};
 
+const draftApartFrom = (
+  savedCells: ReadonlyArray<Cell>,
+  draftedOn: (cell: Cell) => typeof LevelDraft.Type | undefined,
+): MyLevelsDraft =>
+  Object.fromEntries(
+    savedCells.map((cell) => {
+      const { level, wantsToLearn } = draftedOn(cell) ?? {};
+      return [
+        cell.skill.id,
+        {
+          ...(level !== undefined &&
+            level !== shownLevelOf(NOTHING_DRAFTED, cell) && { level }),
+          ...(wantsToLearn !== undefined &&
+            wantsToLearn !== shownWantsToLearnOf(NOTHING_DRAFTED, cell) && {
+              wantsToLearn,
+            }),
+        },
+      ];
+    }),
+  );
+
+export const draftLeftAfterSaving = (
+  draft: MyLevelsDraft,
+  savedCells: ReadonlyArray<Cell>,
+) => draftApartFrom(savedCells, ({ skill }) => draft[skill.id]);
+
 const isLevelLeftUnchosen = (cell: Cell, { level, wantsToLearn }: SkillLevel) =>
   !isRecorded(cell) && level === LEVEL_SENT_WHEN_UNCHOSEN && wantsToLearn;
 
 export const draftOfSentLevels = (
   entries: ReadonlyArray<SkillLevel>,
   savedCells: ReadonlyArray<Cell>,
-): MyLevelsDraft =>
-  Object.fromEntries(
-    savedCells.flatMap((cell) => {
-      const sent = entries.find(({ skillId }) => skillId === cell.skill.id);
-      if (sent === undefined) {
-        return [];
+) =>
+  draftApartFrom(savedCells, (cell) => {
+    const sent = entries.find(({ skillId }) => skillId === cell.skill.id);
+    return (
+      sent && {
+        ...(!isLevelLeftUnchosen(cell, sent) && { level: String(sent.level) }),
+        wantsToLearn: sent.wantsToLearn,
       }
-      const level = String(sent.level);
-      const { wantsToLearn } = sent;
-      return [
-        [
-          cell.skill.id,
-          {
-            ...(isLevelLeftUnchosen(cell, sent) ||
-            level === shownLevelOf(NOTHING_DRAFTED, cell)
-              ? {}
-              : { level }),
-            ...(wantsToLearn === shownWantsToLearnOf(NOTHING_DRAFTED, cell)
-              ? {}
-              : { wantsToLearn }),
-          },
-        ],
-      ];
-    }),
-  );
+    );
+  });
 
 export const shownEntriesOf = (
   draft: MyLevelsDraft,

@@ -240,6 +240,30 @@ for (const [name, button, request, question, after] of [
 }
 
 it(
+  "名前を変えた後に、別の管理者が元の名前に戻すと、入力も元の名前を出し、押してもその名前を送る",
+  [TEAM_A, { "PATCH /api/teams/A": {} }],
+  function* (d) {
+    d.on("GET /api/teams/A", team({ name: "新しい名前" }));
+    yield* d.type("チーム名", "新しい名前");
+    yield* d.press("名前を変える");
+    d.look();
+    d.on("GET /api/teams/A", team());
+    yield* d.press("名前を変える");
+    yield* d.press("名前を変える");
+    d.sees(`
+      → PATCH /api/teams/A {"name":"新しい名前"}
+      → GET /api/teams/A
+      → PATCH /api/teams/A {"name":"開発"}
+      → GET /api/teams/A
+      - # 新しい名前
+      + # 開発
+      - チーム名*=「新しい名前」 ‹名前を変える›
+      + チーム名*=「開発」 ‹名前を変える›
+    `);
+  },
+);
+
+it(
   "失敗の後にもう一度押して確認を取り消すと、前の失敗の文言に戻す",
   [TEAM_A, { "DELETE /api/teams/A": BROKEN }],
   function* (d) {

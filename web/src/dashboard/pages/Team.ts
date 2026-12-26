@@ -18,6 +18,7 @@ import * as Mutation from "../mutation";
 import { Mutations, mutationAt, type TeamMutation } from "../mutations";
 import {
   draftedWith,
+  draftLeftAfterSaving,
   draftOfSentLevels,
   LevelDraft,
   MyLevelsDraft,
@@ -49,18 +50,6 @@ type TeamPageProps = typeof TeamPageProps.Type;
 const mutationOf = ({ mutations, teamId }: TeamPageProps, _tag: TeamMutation) =>
   mutationAt(mutations, { _tag, teamId });
 
-const RenameDraft = Schema.Struct({
-  value: Schema.String,
-  editedFrom: Schema.String,
-});
-
-const DRAFT_BY_ADDITION = {
-  AddSkill: { skillNameDraft: "" },
-  AssignMember: { assigneeDraft: null },
-} as const;
-
-const Addition = Schema.Literals(Struct.keys(DRAFT_BY_ADDITION));
-
 const SENT_FROM_FORM = {
   SaveMyLevels: ({ teamId, myUserId }, { myLevelsDraft }, { myCells }) =>
     Mutation.Sent.SaveMyLevels({
@@ -87,14 +76,31 @@ const SENT_FROM_FORM = {
   ) => Extract<Mutation.Sent, { _tag: Form }> | undefined;
 };
 
+const Form = Schema.Literals(Struct.keys(SENT_FROM_FORM));
+type Form = typeof Form.Type;
+
+const DRAFT_ONCE_SAVED = {
+  SaveMyLevels: ({ myLevelsDraft }, props) => ({
+    myLevelsDraft: draftLeftAfterSaving(myLevelsDraft, savedCellsOf(props)),
+  }),
+  RenameTeam: () => ({ renameDraft: null }),
+  AddSkill: () => ({ skillNameDraft: "" }),
+  AssignMember: () => ({ assigneeDraft: null }),
+} satisfies Readonly<
+  Record<
+    Form,
+    (model: TeamPageModel, props: TeamPageProps) => Partial<TeamPageModel>
+  >
+>;
+
 const TeamPageMessage = UiSchema.TaggedEnum({
   EditedMyLevel: { skillId: Schema.String, edited: LevelDraft },
-  EditedTeamName: RenameDraft.fields,
+  EditedTeamName: { value: Schema.String },
   EditedSkillName: { value: Schema.String },
   SelectedAssignee: { userId: Schema.String },
-  SubmittedForm: { form: Schema.Literals(Struct.keys(SENT_FROM_FORM)) },
+  SubmittedForm: { form: Form },
   ClickedRemoval: { sent: Mutation.Sent },
-  SucceededAdditions: { additions: Schema.Array(Addition) },
+  SavedForms: { forms: Schema.Array(Form) },
 });
 type TeamPageMessage = typeof TeamPageMessage.Type;
 
@@ -104,7 +110,7 @@ export const TeamPageEvents = UiSchema.TaggedEnum({
 
 const TeamPageModel = Schema.Struct({
   myLevelsDraft: MyLevelsDraft,
-  renameDraft: Schema.NullOr(RenameDraft),
+  renameDraft: Schema.NullOr(Schema.String),
   skillNameDraft: Schema.String,
   assigneeDraft: Schema.NullOr(Schema.String),
 });
@@ -150,26 +156,23 @@ const loadedTeamFrom = (
   return { team, ...teamSkillMatrix(team, members, props.myUserId) };
 };
 
+const savedCellsOf = ({ team, myUserId }: TeamPageProps) =>
+  Option.match(Cache.valueOf(team), {
+    onNone: () => [],
+    onSome: ({ team: saved, members }) =>
+      teamSkillMatrix(saved, members, myUserId).myCells,
+  });
+
 const myLevelsDraftBeingSent = (props: TeamPageProps): MyLevelsDraft =>
-  Option.match(
-    Option.all({
-      entries: Mutation.sentLevelsOf(mutationOf(props, "SaveMyLevels")),
-      saved: Cache.valueOf(props.team),
-    }),
-    {
-      onNone: () => ({}),
-      onSome: ({ entries, saved }) =>
-        draftOfSentLevels(
-          entries,
-          teamSkillMatrix(saved.team, saved.members, props.myUserId).myCells,
-        ),
-    },
-  );
+  Option.match(Mutation.sentLevelsOf(mutationOf(props, "SaveMyLevels")), {
+    onNone: () => ({}),
+    onSome: (entries) => draftOfSentLevels(entries, savedCellsOf(props)),
+  });
 
 const shownTeamNameOf = (
   { renameDraft }: TeamPageModel,
   { name }: TeamDetail,
-) => (renameDraft?.editedFrom === name ? renameDraft.value : name);
+) => renameDraft ?? name;
 
 const assigneeOf = ({ assigneeDraft }: TeamPageModel, { candidates }: Roster) =>
   candidates.find(({ userId }) => userId === assigneeDraft) ?? candidates[0];
@@ -407,8 +410,7 @@ const teamNameSectionView = (shown: Shown, team: TeamDetail) => {
           id: "rename-team-name",
           label: "チーム名",
           value: shownTeamNameOf(model, team),
-          onInput: (value) =>
-            TeamPageMessage.EditedTeamName({ value, editedFrom: team.name }),
+          onInput: (value) => TeamPageMessage.EditedTeamName({ value }),
         }),
         submitLabel: "名前を変える",
         submission: mutationOf(props, "RenameTeam"),
@@ -450,14 +452,15 @@ const loadedTeamView = (
   );
 };
 
-const additionsSucceededBetween = (
-  previous: TeamPageProps,
-  props: TeamPageProps,
-) =>
-  Struct.keys(DRAFT_BY_ADDITION).filter(
-    (addition) =>
-      Mutation.Model.is("Submitting")(mutationOf(previous, addition)) &&
-      Mutation.Model.is("Idle")(mutationOf(props, addition)),
+const savedNameOf = ({ team }: TeamPageProps) =>
+  Option.getOrUndefined(Cache.valueOf(team))?.team.name;
+
+const formsSavedBetween = (previous: TeamPageProps, props: TeamPageProps) =>
+  Form.literals.filter((form) =>
+    form === "RenameTeam"
+      ? savedNameOf(previous) !== savedNameOf(props)
+      : Mutation.Model.is("Submitting")(mutationOf(previous, form)) &&
+        Mutation.Model.is("Idle")(mutationOf(props, form)),
   );
 
 export const TeamPage = Html.component({
@@ -472,15 +475,7 @@ export const TeamPage = Html.component({
       Mutation.sentNameOf(mutationOf(props, _tag));
     return {
       myLevelsDraft: myLevelsDraftBeingSent(props),
-      renameDraft: Option.getOrNull(
-        Option.all({
-          value: sentName("RenameTeam"),
-          editedFrom: Option.map(
-            Cache.valueOf(props.team),
-            ({ team }) => team.name,
-          ),
-        }),
-      ),
+      renameDraft: Option.getOrNull(sentName("RenameTeam")),
       skillNameDraft: Option.getOrElse(sentName("AddSkill"), () => ""),
       assigneeDraft: Option.getOrNull(
         Mutation.sentUserIdOf(mutationOf(props, "AssignMember")),
@@ -488,18 +483,15 @@ export const TeamPage = Html.component({
     };
   },
   onPropsChange: (props, previous) => {
-    const additions = additionsSucceededBetween(previous, props);
-    return additions.length > 0
-      ? TeamPageMessage.SucceededAdditions({ additions })
-      : undefined;
+    const forms = formsSavedBetween(previous, props);
+    return forms.length > 0 ? TeamPageMessage.SavedForms({ forms }) : undefined;
   },
   update: {
     EditedMyLevel: ($, { skillId, edited }) =>
       $.evolve({
         myLevelsDraft: (draft) => draftedWith(draft, skillId, edited),
       }),
-    EditedTeamName: ($, { value, editedFrom }) =>
-      $.evolve({ renameDraft: { value, editedFrom } }),
+    EditedTeamName: ($, { value }) => $.evolve({ renameDraft: value }),
     EditedSkillName: ($, { value }) => $.evolve({ skillNameDraft: value }),
     SelectedAssignee: ($, { userId }) => $.evolve({ assigneeDraft: userId }),
     SubmittedForm: ($, { form }) =>
@@ -517,10 +509,13 @@ export const TeamPage = Html.component({
         },
       ),
     ClickedRemoval: ($, { sent }) => $.emit(TeamPageEvents.Submitted({ sent })),
-    SucceededAdditions: ($, { additions }) =>
+    SavedForms: ($, { forms }) =>
       $.set(
-        additions.reduce(
-          (model, addition) => ({ ...model, ...DRAFT_BY_ADDITION[addition] }),
+        forms.reduce<TeamPageModel>(
+          (model, form) => ({
+            ...model,
+            ...DRAFT_ONCE_SAVED[form](model, $.props),
+          }),
           $.model,
         ),
       ),
