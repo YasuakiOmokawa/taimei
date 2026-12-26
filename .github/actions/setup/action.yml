@@ -1,5 +1,5 @@
 name: Setup
-description: Install bun of package.json and the dependencies, and start a throwaway PostgreSQL from the runner image
+description: Install the bun that package.json pins and the dependencies
 
 inputs:
   npm-token:
@@ -22,7 +22,3 @@ runs:
       env:
         NPM_TOKEN: ${{ inputs.npm-token }}
       run: timeout 20 bun install --frozen-lockfile --ignore-scripts || bun install --frozen-lockfile --ignore-scripts
-
-    - name: Start PostgreSQL
-      shell: bash
-      run: bash testing/postgres.sh

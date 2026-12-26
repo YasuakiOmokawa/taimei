@@ -64,15 +64,31 @@ it("どの workflow も、定義を通らない wrangler の deploy と、資源
   ).toEqual([]);
 });
 
-it("検査の表のどの job にも、その検査を全部流す workflow がある (無いと、手元だけで流れて CI では流れない)", () => {
-  const run = readdirSync(WORKFLOWS).flatMap((name) =>
-    [
-      ...workflow(name).matchAll(/^ {6}- run: bun run check --job (\S+)$/gm),
-    ].map(([, job]) => job),
-  );
-  expect(run.toSorted()).toEqual(
+const CI = workflow("ci.yml");
+
+it("ci.yml の matrix は検査の表の job と一致し、どの job も表の検査を流す (片方だけに足すと、CI で流れない検査か、流すものの無い job ができる)", () => {
+  const matrix = /^ {8}job: \[(.*)\]$/m.exec(CI)?.[1]?.split(", ") ?? [];
+  expect(matrix.toSorted()).toEqual(
     [...new Set(Object.values(CHECKS).map(({ job }) => job))].toSorted(),
   );
+  expect(CI).toMatch(/^ {4}name: \$\{\{ matrix\.job \}\}$/m);
+  expect(CI).toMatch(
+    /^ {6}- run: bun run check --job \$\{\{ matrix\.job \}\}$/m,
+  );
+  expect(CI).toMatch(/^ {2}pull_request:$/m);
+});
+
+it("CI の NPM_TOKEN は setup に渡し、setup の中では依存の install だけが受け取る", () => {
+  const setup = readFileSync(".github/actions/setup/action.yml", "utf8");
+  const receiving = setup
+    .split(/^(?= {4}- )/m)
+    .filter((step) => step.includes("inputs.npm-token"));
+
+  expect(CI.match(/.*secrets\..*/g)).toEqual([
+    "          npm-token: ${{ secrets.NPM_TOKEN }}",
+  ]);
+  expect(receiving).toHaveLength(1);
+  expect(receiving[0]).toMatch(/^ {6}run: timeout 20 bun install /m);
 });
 
 it("検査の表の lint の job は、本番の bundle を build する (build できない変更を merge の前に止める)", () => {
