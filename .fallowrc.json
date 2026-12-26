@@ -20,7 +20,7 @@
     "poc/auth-server.mjs",
     "poc/migrate.mjs",
     "poc/bundle-auth.mjs",
-    "poc/ci-wait.ts"
+    "poc/measure/ci-wait.ts"
   ],
   "ignoreDependencies": [
     "@effect/tsgo",
