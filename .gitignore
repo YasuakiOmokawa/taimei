@@ -5,15 +5,9 @@
 /.pnp
 .pnp.js
 
-# testing
-/coverage
-
 # wrangler・vite
 /.wrangler/
 /web/dist/
-
-# production
-/build
 
 # misc
 /.build/
@@ -32,16 +26,12 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
+/web/domain-projects/*
+!/web/domain-projects/base.json
+!/web/domain-projects/core.json
 
 # dump
 /dump
-
-# playwright auth data file
-playwright/.auth
 
 certs/*.pem
 

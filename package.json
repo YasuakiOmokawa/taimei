@@ -17,7 +17,7 @@
     "qa:down": "bash scripts/qa-serve.sh down",
     "lint": "oxlint --disable-nested-config --deny-warnings --report-unused-disable-directives && biome check . && fallow audit",
     "lint:fix": "oxlint --disable-nested-config --fix && biome check --write .",
-    "format": "biome format --write .",
+    "db:generate": "bash scripts/db-generate.sh",
     "typecheck": "bash scripts/typecheck.sh",
     "audit:high": "bun audit --audit-level=high"
   },
