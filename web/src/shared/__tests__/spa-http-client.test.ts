@@ -1,128 +1,110 @@
-import { Exit, ManagedRuntime, Option } from "effect";
+import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { SESSION_HEADER } from "../../../../src/spa-contract";
 import { SpaHttpClient } from "../spa-http-client";
 
-const ORIGIN = "http://app.example";
 const ME = { userId: "u_1", name: "山田", canManage: false };
-const TEAMS = { teams: [] };
+
+const marked = (mark: string | undefined, body: unknown = ME) =>
+  Response.json(body, {
+    headers: mark === undefined ? {} : { [SESSION_HEADER]: mark },
+  });
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const markedResponse = (body: unknown, mark: string) =>
-  Response.json(body, { headers: { [SESSION_HEADER]: mark } });
-
-const stubFetch = (respond: () => Response) => {
-  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-    respond(),
+const documentAnswering = (...responses: readonly Response[]) => {
+  const waiting = [...responses];
+  const sent: Request[] = [];
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Request(input, init));
+      return waiting.shift() ?? Response.error();
+    },
   );
-  vi.stubGlobal("fetch", fetch);
-  return fetch;
+  const run = <A>(
+    use: (
+      client: SpaHttpClient["Service"],
+    ) => Effect.Effect<A, { _tag: string }>,
+  ) =>
+    SpaHttpClient.use(use).pipe(
+      Effect.as("成功"),
+      Effect.catch(({ _tag }) => Effect.succeed(_tag)),
+    );
+  return {
+    sent,
+    outcomes: (count: number) =>
+      Effect.runPromise(
+        Effect.all(
+          Array.from({ length: count }, () => run((client) => client.me.get())),
+        ).pipe(Effect.provide(SpaHttpClient.layer("http://app.example"))),
+      ),
+    create: () =>
+      Effect.runPromise(
+        run((client) =>
+          client.teamManagement.create({ payload: { name: "開発" } }),
+        ).pipe(Effect.provide(SpaHttpClient.layer("http://app.example"))),
+      ),
+  };
 };
 
-const startClient = () => ManagedRuntime.make(SpaHttpClient.layer(ORIGIN));
+const stubEarlyFetches = (response: Response, path = "/api/me") => {
+  const early = new Map([[path, Promise.resolve(response)]]);
+  vi.stubGlobal("taimeiEarlyFetches", early);
+  return early;
+};
 
-const getMe = (runtime: ReturnType<typeof startClient>) =>
-  runtime.runPromiseExit(SpaHttpClient.use((client) => client.me.get()));
-
-const failureTagOf = <A, E extends { readonly _tag: string }>(
-  exit: Exit.Exit<A, E>,
-) =>
-  Option.getOrUndefined(
-    Option.map(Exit.findErrorOption(exit), ({ _tag }) => _tag),
+it("最初に受けた session の印を後の要求に付け、違う印の応答は SessionChanged の失敗にする", async () => {
+  const { sent, outcomes } = documentAnswering(
+    marked(undefined),
+    marked("m1"),
+    marked("m1"),
+    marked("m2"),
   );
 
-it("先読みがあっても、同じ path への GET でない要求は fetch し、先読みを残す", async () => {
-  const fetch = stubFetch(() => Response.json({ id: "t_1" }));
-  const earlyFetches = new Map([
-    ["/api/teams", Promise.resolve(Response.json(TEAMS))],
+  expect(await outcomes(4)).toEqual(["成功", "成功", "成功", "SessionChanged"]);
+  expect(sent.map(({ headers }) => headers.get(SESSION_HEADER))).toEqual([
+    null,
+    null,
+    "m1",
+    "m1",
   ]);
-  vi.stubGlobal("taimeiEarlyFetches", earlyFetches);
-
-  const created = await startClient().runPromiseExit(
-    SpaHttpClient.use((client) =>
-      client.teamManagement.create({ payload: { name: "開発" } }),
-    ),
-  );
-
-  expect({
-    created: Exit.isSuccess(created),
-    fetchCalls: fetch.mock.calls.length,
-    earlyFetchesLeft: [...earlyFetches.keys()],
-  }).toEqual({
-    created: true,
-    fetchCalls: 1,
-    earlyFetchesLeft: ["/api/teams"],
-  });
 });
 
-it("先読みの応答の印も最初の印として覚え、後の応答の印が違うと SessionChanged の失敗になる", async () => {
-  stubFetch(() => markedResponse(ME, "m2"));
-  vi.stubGlobal(
-    "taimeiEarlyFetches",
-    new Map([["/api/me", Promise.resolve(markedResponse(ME, "m1"))]]),
-  );
-  const runtime = startClient();
+it("JS の前に始めた取得は、同じ path の GET が 1 回だけ使い、その印も最初の印として覚える", async () => {
+  const early = stubEarlyFetches(marked("m1"));
+  const { sent, outcomes } = documentAnswering(marked("m2"));
 
-  const early = await getMe(runtime);
-  const fetched = await getMe(runtime);
-
-  expect({
-    early: Exit.isSuccess(early),
-    fetched: failureTagOf(fetched),
-  }).toEqual({ early: true, fetched: "SessionChanged" });
+  expect(await outcomes(2)).toEqual(["成功", "SessionChanged"]);
+  expect(sent).toHaveLength(1);
+  expect(early.size).toBe(0);
 });
 
-it("印の無い応答は、失敗にせず、印として覚えない", async () => {
-  const responses = [
-    Response.json(ME),
-    markedResponse(ME, "m1"),
-    markedResponse(ME, "m1"),
-  ];
-  const fetch = stubFetch(() => responses.shift() ?? Response.error());
-  const runtime = startClient();
+it("同じ path でも GET でない要求は、JS の前に始めた取得を使わずに残す", async () => {
+  const early = stubEarlyFetches(marked("m1", { teams: [] }), "/api/teams");
+  const { sent, create } = documentAnswering(marked("m1", { id: "t_1" }));
 
-  const exits = [
-    await getMe(runtime),
-    await getMe(runtime),
-    await getMe(runtime),
-  ];
-
-  expect({
-    succeeded: exits.map(Exit.isSuccess),
-    sentMarks: fetch.mock.calls.map(([input, init]) =>
-      new Request(input, init).headers.get(SESSION_HEADER),
-    ),
-  }).toEqual({
-    succeeded: [true, true, true],
-    sentMarks: [null, null, "m1"],
-  });
+  expect(await create()).toBe("成功");
+  expect(sent).toHaveLength(1);
+  expect(early.size).toBe(1);
 });
 
 it("client を組み直すと (別の document)、前の印を持ち越さない", async () => {
-  const marks = ["m1", "m2"];
-  stubFetch(() => markedResponse(ME, marks.shift() ?? "m3"));
+  const { outcomes } = documentAnswering(marked("m1"), marked("m2"));
 
-  const inFirstDocument = await getMe(startClient());
-  const inSecondDocument = await getMe(startClient());
-
-  expect([inFirstDocument, inSecondDocument].map(Exit.isSuccess)).toEqual([
-    true,
-    true,
-  ]);
+  expect([await outcomes(1), await outcomes(1)]).toEqual([["成功"], ["成功"]]);
 });
 
-it("要求に、trace を伝える header (traceparent と b3) を付けない", async () => {
-  const fetch = stubFetch(() => Response.json(ME));
+it("要求に、trace を伝える header を付けない", async () => {
+  const { sent, outcomes } = documentAnswering(marked("m1"));
 
-  await getMe(startClient());
+  await outcomes(1);
 
   expect(
-    fetch.mock.calls.map(([input, init]) => {
-      const { headers } = new Request(input, init);
-      return ["traceparent", "b3"].filter((name) => headers.has(name));
-    }),
-  ).toEqual([[]]);
+    [...(sent[0]?.headers.keys() ?? [])].filter((name) =>
+      /trace|b3/.test(name),
+    ),
+  ).toEqual([]);
 });
