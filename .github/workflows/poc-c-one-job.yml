@@ -30,7 +30,9 @@ jobs:
       - uses: ./.github/actions/poc-setup
         with:
           npm-token: ${{ secrets.NPM_TOKEN }}
-      - run: lscpu | sed -n 's/^Model name: *//p'
+      - name: Print the CPU model, which differs between runners
+        run: |
+          lscpu | grep 'Model name'
       - run: bun poc/check.ts ${{ matrix.checks }}
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
