@@ -19,7 +19,7 @@ taimei は全ての事業所のデータを 1 つの DB に置く。事業所の
 
 - 要求ごとに確かめた session の `currentCompany` から取る (`src/auth.ts`)。handler と画面は渡さない
 - Service の実行口 (`src/services/index.ts`) が `CompanyContext` を provide する。`CompanyContext` を要求する処理は実行口を通さないと型エラーになる
-- 事業所 id か、id を持つ一覧を引数で受ける `withCompanyScope`・`writeInCompanyScope`・`writeTeamList` を使うのは、実行口の側と定期処理 (`src/lib/purge-departed.ts`) だけにする。定期処理は session を持たないので、DB の関数 `company_ids_with_teams()` で事業所を読む
+- 事業所 id か、id を持つ一覧を引数で受ける `withCompanyScope`・`writeInCompanyScope`・`writeTeamList`・`deleteCompanyTeams` を使うのは、実行口の側と定期処理 (`src/lib/purge-departed.ts`) だけにする。定期処理は session を持たないので、DB の関数 `company_ids_with_teams()` で事業所を読む
 - 事業所 id を session と DB の外で作る書き方は lint (`lint/oxlint-plugin.mts`) が止める。DB の接続 (`db/drizzle/client`) を import できる file も lint が限る
 
 ### 絞り込みと応答

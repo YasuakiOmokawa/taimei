@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import {
   COMPANIES,
@@ -13,7 +14,10 @@ import {
   withRollbackDb,
 } from "@/src/services/__tests__/db/test-db";
 import { captureReports } from "@/src/services/__tests__/request";
-import { CompanyTeamList } from "@/src/services/company-team-list";
+import {
+  CompanyTeamList,
+  deleteCompanyTeams,
+} from "@/src/services/company-team-list";
 import type { TeamListStub } from "@/src/services/team-list-store";
 import { MembershipCheck } from "../membership-answer";
 import { type PurgeReport, purgeDeparted } from "../purge-departed";
@@ -137,12 +141,12 @@ A を照合する: u_1 u_2
 B を照合する: u_3`,
   ],
   [
-    "削除済みの事業所は、チーム・スキル・割り当て・記入がすべて消え、版を上げた空の一覧を DO に置く",
+    "削除済みの事業所は、チーム・スキル・割り当て・記入がすべて消え、DO の一覧は書き直さずに消す",
     { A: deleted },
     `削除 [A] 外した割り当て 0 飛ばした []
 A を照合する: u_1 u_2
 A の DO を消す
-A の DO を w1 の版 1 にする: 
+A の DO を消す
 B を照合する: u_3${A_REMOVED}`,
   ],
   [
@@ -187,7 +191,7 @@ A を照合する: u_1 u_2
 報告 checkMemberships failed: A ← auth に届かない
 B を照合する: u_3
 B の DO を消す
-B の DO を w1 の版 1 にする: 
+B の DO を消す
 - B/他社: 設計
 - B/他社/u_3: 設計=3`,
   ],
@@ -220,16 +224,16 @@ A の DO を消す
 B を照合する: u_3`,
   ],
   [
-    "DO に置けなくても、消した事業所に数えて 1 回報告し、DO の一覧を消す",
-    { A: deleted, unreachableList: "A" },
-    `削除 [A] 外した割り当て 0 飛ばした []
+    "DO に置けなくても、外した割り当てを数えて 1 回報告し、DO の一覧を消す",
+    { A: active("u_1"), unreachableList: "A" },
+    `削除 [] 外した割り当て 1 飛ばした []
 報告 An error occurred in Effect.tryPromise ← DO に届かない
 A を照合する: u_1 u_2
+A の DO を w1 の版 1 にする: 開発[u_1]
+A の DO を w1 の版 1 にする: 開発[u_1]
 A の DO を消す
-A の DO を w1 の版 1 にする: 
-A の DO を w1 の版 1 にする: 
-A の DO を消す
-B を照合する: u_3${A_REMOVED}`,
+B を照合する: u_3
+- A/開発/u_2: 設計=1`,
   ],
   [
     "削除済みの事業所の DO を消せない間は、行も消さずに飛ばす",
@@ -248,7 +252,7 @@ B を照合する: u_3`,
     `削除 [A] 外した割り当て 0 飛ばした []
 A を照合する: u_1 u_2
 A の DO を消す
-A の DO を w1 の版 1 にする: 
+A の DO を消す
 B を照合する: u_3${A_REMOVED}`,
   ],
   [
@@ -269,7 +273,7 @@ B を照合する:`,
 報告 purgeDeparted failed: not-a-company ← Schema validation failed
 A を照合する: u_1 u_2
 A の DO を消す
-A の DO を w1 の版 1 にする: 
+A の DO を消す
 B を照合する: u_3${A_REMOVED}`,
   ],
 ])("%s", (_, scene, outcome) =>
@@ -277,3 +281,62 @@ B を照合する: u_3${A_REMOVED}`,
     expect(await purge(tx, scene)).toBe(outcome);
   }),
 );
+
+it("削除済みの事業所の行は、company_id を持つどの表にも残らず、ほかの事業所の版は残る", () =>
+  withRollbackDb(async (tx) => {
+    await purge(tx, {
+      A: deleted,
+      arrange: [
+        `insert into company_team_list_versions (company_id, version) values ('${COMPANIES.A}', 4), ('${COMPANIES.B}', 5)`,
+      ],
+    });
+
+    const { rows: tables } = await tx.execute<{ name: string }>(
+      sql`select table_name as name from information_schema.columns where table_schema = 'public' and column_name = 'company_id' order by 1`,
+    );
+    const tablesHolding = async (companyId: string) => {
+      const holding: string[] = [];
+      for (const { name } of tables) {
+        const { rows } = await tx.execute(
+          sql`select 1 from ${sql.identifier(name)} where company_id = ${companyId}`,
+        );
+        if (rows.length > 0) {
+          holding.push(name);
+        }
+      }
+      return holding;
+    };
+    expect(await tablesHolding(COMPANIES.A)).toEqual([]);
+    expect(await tablesHolding(COMPANIES.B)).toEqual(
+      tables.map(({ name }) => name),
+    );
+  }));
+
+it("事業所の行を消す前と、commit した後に、DO の一覧を消す", () =>
+  withRollbackDb(async (tx) => {
+    await seedWorld(
+      tx,
+      SEED,
+      new Map<string, string>(Object.entries(COMPANIES)),
+    );
+    const events: string[] = [];
+    const stub: TeamListStub = {
+      read: () => undefined,
+      replace: () => {},
+      clear: () => {
+        events.push("DO を消す");
+      },
+    };
+    const transaction: typeof dbInRollback.transaction = async (run) => {
+      const written = await dbInRollback.transaction(run);
+      events.push("commit");
+      return written;
+    };
+    await Effect.runPromise(
+      deleteCompanyTeams(
+        { transaction, execute: dbInRollback.execute },
+        CompanyTeamList.from({ getByName: () => stub }, COMPANIES.A, "w1"),
+      ),
+    );
+    expect(events).toEqual(["DO を消す", "commit", "DO を消す"]);
+  }));
