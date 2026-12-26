@@ -23,7 +23,8 @@
         "allowedUnstableApis": [
           "effect/http-api",
           "effect/http",
-          "effect/ErrorReporter"
+          "effect/ErrorReporter",
+          "effect/Arbitrary"
         ],
         "diagnosticSeverity": {
           "schemaClassMissingBrand": "error"
