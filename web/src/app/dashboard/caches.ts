@@ -6,7 +6,7 @@ import {
   TeamPage,
 } from "../../../../src/spa-contract";
 import * as Cache from "../../dashboard/cache-slot";
-import { Changed } from "../../dashboard/mutation";
+import { Changed, type Sent } from "../../dashboard/mutation";
 import { withMyLevels } from "../../dashboard/skill-matrix";
 import { LoadTarget, SettledLoad } from "./load";
 import { DashboardRoute } from "./route";
@@ -163,3 +163,6 @@ export const reflectChange = (changed: Changed) =>
         })),
       ),
   });
+
+export const reflectFailure = (sent: Sent) =>
+  "teamId" in sent ? stepSlot(teamSlot(sent.teamId), Cache.refetch) : unchanged;

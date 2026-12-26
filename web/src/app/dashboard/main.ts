@@ -27,6 +27,7 @@ import {
   enterRoute,
   prefetchRoute,
   reflectChange,
+  reflectFailure,
   settleLoad,
   teamCacheOf,
 } from "./caches";
@@ -164,7 +165,12 @@ export const DashboardApp = Html.component({
               .evolve({ caches: step.caches })
               .run(...loadsOf(step), ...goAfterChange(changed, route));
           },
-          Failed: () => settled,
+          Failed: () => {
+            const step = reflectFailure(sent)(caches);
+            return settled
+              .evolve({ caches: step.caches })
+              .run(...loadsOf(step));
+          },
           Canceled: () => settled,
           RequiredSignIn: () => settled.run(leaveToSignIn),
           ChangedSession: () => settled.run(reloadDocument),

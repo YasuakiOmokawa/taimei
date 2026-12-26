@@ -67,6 +67,7 @@ it(
     yield* fillAndSave(d);
     d.sees(`
       → PUT /api/teams/A/my-levels {"levels":[{"skillId":"設計","level":3,"wantsToLearn":false},{"skillId":"実装","level":0,"wantsToLearn":true}]}
+      → GET /api/teams/A
       - - 設計 設計 のレベル=「○: 一人でできる」▾4 [ ] 設計 を学びたい 学びたい
       - - 実装 実装 のレベル=「—: 未記入」▾5 [ ] 実装 を学びたい 学びたい
       + - 設計 設計 のレベル=「◎: 教えられる」▾4 [ ] 設計 を学びたい 学びたい
@@ -155,6 +156,7 @@ it(
     yield* d.enter("設計 のレベル");
     yield* d.answer(SAVE, refused("NotAssigned"));
     d.sees(`
+      → GET /api/teams/A
       - | 山田 | ◎教えられる | 学未経験、学びたい |
       + | 山田 | ○一人でできる | —未記入 |
       - | 学びたい | 0 | 1 |
@@ -234,7 +236,7 @@ it(
     yield* d.go(TEAM_B);
     d.look();
     yield* d.answer(SAVE, refused("NotAssigned"));
-    d.sees("");
+    d.sees("→ GET /api/teams/A");
     yield* d.go(TEAM_A);
     expect(d.screen()).toEqual(before);
   },
@@ -304,6 +306,24 @@ it(
     yield* d.press("保存");
     d.sees(`
       → PUT /api/teams/A/my-levels {"levels":[{"skillId":"設計","level":2,"wantsToLearn":false},{"skillId":"実装","level":3,"wantsToLearn":false}]}
+    `);
+  },
+);
+
+it(
+  "ほかの人がスキルを消した後の保存が失敗すると、スキルを取り直し、書いた値のままもう一度保存できる",
+  [TEAM_A, { ...PAGE, [SAVE]: refused("SkillNotFound") }],
+  function* (d) {
+    yield* d.choose("実装 のレベル", "2");
+    d.on("GET /api/teams/A", team({ skills: ["実装"], levels: {} }));
+    yield* d.press("保存");
+    expect(d.screen()).toContain("⚠ スキルが見つかりません");
+    d.on(SAVE, {});
+    yield* d.press("保存");
+    d.sends(`
+      → PUT /api/teams/A/my-levels {"levels":[{"skillId":"設計","level":2,"wantsToLearn":false},{"skillId":"実装","level":2,"wantsToLearn":false}]}
+      → GET /api/teams/A
+      → PUT /api/teams/A/my-levels {"levels":[{"skillId":"実装","level":2,"wantsToLearn":false}]}
     `);
   },
 );
