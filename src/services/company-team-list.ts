@@ -65,6 +65,7 @@ const teamListFrom = (
         Effect.asVoid,
       ),
     clear: Effect.asVoid(clear),
+    cleared: Effect.map(clear, Option.isSome),
   };
 };
 

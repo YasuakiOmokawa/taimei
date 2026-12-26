@@ -66,6 +66,9 @@ export const purgeDeparted = async ({
       Unknown: async ({ cause }) => skip(cause),
       NotFound: async () => skip(new Error("checkMemberships: NotFound")),
       Deleted: async () => {
+        if (!(await Effect.runPromise(teamListOf(companyId).cleared))) {
+          throw new Error("DO の一覧を消せないので、行を消さずに次の回を待つ");
+        }
         await writeList(companyId, (tx) =>
           tx.delete(teams).where(companyFilter(teams, companyId)),
         );
