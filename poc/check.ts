@@ -9,7 +9,7 @@ const CHECKS = {
   e2e: "bun poc/e2e.ts",
 } as const;
 
-const KEPT = /^\s*(Tests|Duration|\d+ (passed|flaky))\b/;
+const KEPT = /^\s*(TIME|Tests|Duration|\d+ (passed|flaky))\b/;
 
 type Check = keyof typeof CHECKS;
 

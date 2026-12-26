@@ -12,9 +12,18 @@ const exitCodeOf = async (args: readonly string[]) => {
   return Number(code ?? 1);
 };
 
+const timed = async <T>(name: string, work: Promise<T>) => {
+  const started = performance.now();
+  const result = await work;
+  console.log(
+    `TIME ${name} ${((performance.now() - started) / 1000).toFixed(1)}s`,
+  );
+  return result;
+};
+
 const [stopServers, installed] = await Promise.all([
-  startServers(),
-  exitCodeOf(["install", "chromium-headless-shell"]),
+  timed("servers", startServers()),
+  timed("browser-install", exitCodeOf(["install", "chromium-headless-shell"])),
 ]);
 const code =
   installed ||

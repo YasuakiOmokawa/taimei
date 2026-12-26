@@ -32,6 +32,14 @@ const screenshotAfterFontsAndImagesLoad = async (page: Page) => {
   return page.screenshot({ fullPage: true, animations: "disabled" });
 };
 
+const timeAfterFrames = (page: Page, frames: number) =>
+  page.evaluate(async (count) => {
+    for (let frame = 0; frame < count; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return performance.now();
+  }, frames);
+
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
 for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
@@ -96,17 +104,19 @@ for (const [path, title] of Object.entries(TITLE_BY_PUBLIC_PATH)) {
     await waitUntilScriptReplacedPrerenderedRoot(page);
 
     await expect(page).toHaveTitle(title);
+    const fullPageScreenshotShiftsLayoutFrom = await timeAfterFrames(page, 20);
     expect(
       (await screenshotAfterFontsAndImagesLoad(page)).equals(prerendered),
       "JS が動いた後の screenshot が、JS を止めた時の screenshot と同じ",
     ).toBe(true);
     expect(
       await page.evaluate(
-        (since) =>
+        ([since, until]) =>
           Reflect.get(window, "taimeiLayoutShifts").filter(
-            (shift: { startTime: number }) => shift.startTime >= since,
+            ({ startTime }: { startTime: number }) =>
+              since <= startTime && startTime < until,
           ),
-        fontSwapPaintedAt,
+        [fontSwapPaintedAt, fullPageScreenshotShiftsLayoutFrom] as const,
       ),
       "font の差し替えを paint した後、JS の起動で layout がずれない",
     ).toEqual([]);
