@@ -2,8 +2,8 @@
 
 ## 確かめ方
 
-- 終える前に `bun run check` を通す (型・lint・DB のテストをまとめて流す)。
-- e2e は `bun run e2e` (前提と spec の絞り方は `e2e/README.md`)、手元で taimei-auth と一緒に配信して画面を確かめるのは `bun run qa:serve` (ログインと止め方は、起動の後の出力に出る)。
+- 終える前に `bun run check` を通す。CI と同じ検査 (`scripts/checks.ts` の表) を並べて流す。1 つだけなら `bun run check unit` のように名前を渡す。
+- e2e だけを spec を絞って流すのは `bun run e2e` (前提は `e2e/README.md`)、手元で taimei-auth と一緒に配信して画面を確かめるのは `bun run qa:serve` (ログインと止め方は、起動の後の出力に出る)。
 
 ## staging と本番
 

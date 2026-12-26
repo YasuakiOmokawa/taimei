@@ -32,14 +32,4 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Security audit
-        run: bun run audit:high
-
-      - name: oxlint + Biome (format と import の並び) + fallow audit
-        run: bun run lint
-
-      - name: Type check
-        run: bun run typecheck
-
-      - name: Build the production bundle, so a PR that breaks it stops before the merge
-        run: bash scripts/build-bundle.sh production
+      - run: bun run check --job lint

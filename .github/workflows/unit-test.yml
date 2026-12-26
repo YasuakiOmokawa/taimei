@@ -29,12 +29,4 @@ jobs:
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Start test database
-        run: docker compose up -d test_db --wait
-
-      - name: Run all tests
-        run: bun run test
-
-      - name: Stop test database
-        if: always()
-        run: docker compose stop test_db
+      - run: bun run check --job test
