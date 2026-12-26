@@ -43,6 +43,11 @@ const STATEMENTS_ALLOWED_WITH_REASON: Readonly<
       'DROP TABLE IF EXISTS "_prisma_migrations"',
     ],
   },
+  "0019_drop_company_ids_with_teams.sql": {
+    reason:
+      "呼ぶ Worker は、company_ids_with_data() に替えた #873 の deploy で staging と本番から無くなった",
+    statements: ['DROP FUNCTION "company_ids_with_teams"()'],
+  },
 };
 
 const DELETES_ROWS_OR_COLUMNS =

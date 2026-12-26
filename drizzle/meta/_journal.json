@@ -134,6 +134,13 @@
       "when": 1798311087629,
       "tag": "0018_company_ids_with_data",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798312029333,
+      "tag": "0019_drop_company_ids_with_teams",
+      "breakpoints": true
     }
   ]
 }

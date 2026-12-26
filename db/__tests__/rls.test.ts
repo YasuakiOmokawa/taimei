@@ -168,12 +168,6 @@ owner
 update member_skills set level = 4 where user_id = 'u_1'
 => 落ちる 23514 ExecConstraints
 
-company_ids_with_teams() は、事業所を設定しなくても全事業所の id を返す
-app
-select c from company_ids_with_teams() as c order by c = {B}
-=> {A}
-=> {B}
-
 company_ids_with_data() は、事業所を設定しなくても、チームか一覧の版を持つ全事業所の id を、チームのある事業所から先に 1 回ずつ返す
 owner
 insert into company_team_list_versions (company_id, version) values ({A}, 1), ('0_teamless', 1)
@@ -230,13 +224,17 @@ owner
 select proname, prosecdef, position('set_config(''app.company_id'', p_company_id, true)' in pg_get_functiondef(oid)) > 0 from pg_proc where pronamespace = 'public'::regnamespace order by 1
 => bump_company_team_list false true
 => company_ids_with_data true false
-=> company_ids_with_teams true false
 => company_team_list false true
 => mark_team_list_unbumped false false
 => require_team_list_bumped false false
 => team_list false true
 => team_matrix false true
 => team_visible_to false false
+
+owner の権限で動く関数は、呼ぶ側の一時の表を最後に探す
+owner
+select proname, proconfig::text from pg_proc where pronamespace = 'public'::regnamespace and prosecdef order by 1
+=> company_ids_with_data {"search_path=public, pg_temp"}
 
 管理者の印を受ける関数は、チームが見える範囲を team_visible_to だけで決める
 owner
