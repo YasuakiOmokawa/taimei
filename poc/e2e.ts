@@ -4,13 +4,19 @@ import { startServers } from "./servers";
 
 const PLAYWRIGHT = "node_modules/.bin/playwright";
 
-const exitCodeOf = async (args: readonly string[]) => {
+const exitCodeOf = async (args: readonly string[], timeout?: number) => {
   const [code] = await once(
-    spawn(PLAYWRIGHT, args, { stdio: "inherit" }),
+    spawn(PLAYWRIGHT, args, { stdio: "inherit", timeout }),
     "close",
   );
   return Number(code ?? 1);
 };
+
+const STALLED_DOWNLOAD_MS = 20_000;
+const BROWSER = ["install", "chromium-headless-shell"];
+
+const installBrowser = async () =>
+  (await exitCodeOf(BROWSER, STALLED_DOWNLOAD_MS)) && exitCodeOf(BROWSER);
 
 const timed = async <T>(name: string, work: Promise<T>) => {
   const started = performance.now();
@@ -23,7 +29,7 @@ const timed = async <T>(name: string, work: Promise<T>) => {
 
 const [stopServers, installed] = await Promise.all([
   timed("servers", startServers()),
-  timed("browser-install", exitCodeOf(["install", "chromium-headless-shell"])),
+  timed("browser-install", installBrowser()),
 ]);
 const code =
   installed ||

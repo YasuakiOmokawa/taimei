@@ -37,8 +37,10 @@ const SERVERS: readonly Server[] = [
   },
 ];
 
+const READY_WITHIN_MS = 30_000;
+
 const responds = (url: string) =>
-  fetch(url, { redirect: "manual" }).then(
+  fetch(url, { redirect: "manual", signal: AbortSignal.timeout(2_000) }).then(
     ({ ok }) => ok,
     () => false,
   );
@@ -58,24 +60,36 @@ const start = async ({
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk: Buffer) => log.push(chunk));
   }
-  while (!(await responds(ready))) {
-    if (child.exitCode !== null) {
-      throw new Error(`${name} が起動しない\n${Buffer.concat(log)}`);
-    }
-    await setTimeout(50);
-  }
-  return () => {
+  const stop = () => {
     if (child.pid !== undefined && child.exitCode === null) {
       process.kill(-child.pid, "SIGKILL");
     }
   };
+  const deadline = Date.now() + READY_WITHIN_MS;
+  while (!(await responds(ready))) {
+    if (child.exitCode !== null || Date.now() > deadline) {
+      stop();
+      throw new Error(`${name} が起動しない\n${Buffer.concat(log)}`);
+    }
+    await setTimeout(50);
+  }
+  return stop;
 };
 
 export const startServers = async () => {
-  const stops = await Promise.all(SERVERS.map(start));
-  return () => {
-    for (const stop of stops) {
-      stop();
+  const servers = await Promise.allSettled(SERVERS.map(start));
+  const stopServers = () => {
+    for (const server of servers) {
+      if (server.status === "fulfilled") {
+        server.value();
+      }
     }
   };
+  for (const server of servers) {
+    if (server.status === "rejected") {
+      stopServers();
+      throw server.reason;
+    }
+  }
+  return stopServers;
 };
