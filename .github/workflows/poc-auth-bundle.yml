@@ -1,0 +1,43 @@
+name: PoC auth bundle
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  auth-bundle:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Look for the auth server bundle that the package will ship
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.taimei-auth
+          key: auth-bundle-6887ec5e8463b6c43394f374cd8aa3911135d3e7-2
+          enableCrossOsArchive: true
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: taimei
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: taimei-code/taimei-auth
+          ref: 6887ec5e8463b6c43394f374cd8aa3911135d3e7
+          path: taimei-auth
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          bun-version: "1.4"
+      - name: Bundle taimei-auth at the commit of the SDK 8.0.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd taimei-auth
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build:packages
+          bun run build:web:non-production
+          bun ../taimei/poc/bundle-auth.mjs . ../node_modules/.taimei-auth

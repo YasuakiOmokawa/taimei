@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
@@ -17,12 +18,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 2,
-  workers: Number(process.env.E2E_WORKERS ?? 1),
+  workers: 1,
   reporter: [["list"]],
   webServer: [
     {
       name: "auth",
-      command: "bun poc/auth-server.ts",
+      command: "bun poc/auth-server.mjs",
       url: "http://127.0.0.1:3100/health",
       cwd,
       env: { DATABASE_URL: `${OWNER}/e2e_auth` },
@@ -48,7 +49,7 @@ export default defineConfig({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
-        ...(process.env.E2E_CHANNEL && { channel: process.env.E2E_CHANNEL }),
+        ...(existsSync("/opt/google/chrome/chrome") && { channel: "chrome" }),
         launchOptions: {
           args: [
             `--host-resolver-rules=MAP ${new URL(APP_URL).hostname} 127.0.0.1, MAP * ~NOTFOUND`,

@@ -6,9 +6,11 @@ const [source = "", output = ""] = process.argv
   .map((dir) => path.resolve(dir));
 
 const built = await Bun.build({
-  entrypoints: ["testing/server.ts", "db/migrate.ts", "db/migrate-manual.ts"].map(
-    (file) => path.join(source, file),
-  ),
+  entrypoints: [
+    "testing/server.ts",
+    "db/migrate.ts",
+    "db/migrate-manual.ts",
+  ].map((file) => path.join(source, file)),
   root: source,
   outdir: output,
   target: "bun",
