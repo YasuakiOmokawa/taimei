@@ -4,6 +4,7 @@ import {
   it,
   itOpening,
   MEMBERS,
+  refused,
   TEAM_A,
   TEAMS,
   team,
@@ -230,3 +231,27 @@ it(
     `);
   },
 );
+
+for (const [result, answer] of [
+  ["成功しても", {}],
+  ["失敗しても", refused("TeamNotFound")],
+] as const) {
+  it(
+    `チームを消した後に、待っていた名前の変更が${result}、消したチームへ戻ると前の画面を出さない`,
+    [TEAM_A, { "PATCH /api/teams/A": HELD, "DELETE /api/teams/A": {} }],
+    function* (d) {
+      yield* d.press("名前を変える");
+      yield* d.press("チームを削除");
+      d.on(DETAIL, refused("TeamNotFound"));
+      yield* d.answer("PATCH /api/teams/A", answer);
+      d.look();
+      yield* d.go(TEAM_A);
+      d.shows(`
+        → GET /api/me
+        → GET /api/teams/A
+        [チーム](/dashboard/teams)
+        チームが見つかりません
+      `);
+    },
+  );
+}

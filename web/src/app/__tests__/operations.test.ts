@@ -191,11 +191,12 @@ for (const [name, operation] of Object.entries(OPERATIONS)) {
       ),
     ] as const) {
       it(
-        `失敗すると、もう一度押せるまま「${message}」と出す`,
+        `失敗すると、もう一度押せるまま「${message}」と出し、チームの操作ならそのチームを取り直す`,
         [at, { [request]: answer }],
         function* (d) {
           yield* start(d);
-          d.sees(`${sends}\n+ ⚠ ${message}`);
+          const refetch = at === TEAM_A ? "\n→ GET /api/teams/A" : "";
+          d.sees(`${sends}${refetch}\n+ ⚠ ${message}`);
         },
       );
     }

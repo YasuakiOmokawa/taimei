@@ -46,7 +46,13 @@ export const match = <Value, Empty, Failed, Shown>(
     : handlers.onEmpty();
 };
 
+const awaitsReload = <Value>(slot: CacheSlot<Value>) =>
+  "onEnter" in slot && slot.onEnter === "reload";
+
 export const refetch = <Value>(slot: CacheSlot<Value>): CacheSlot<Value> => {
+  if (awaitsReload(slot)) {
+    return slot;
+  }
   const request = slot.request + 1;
   return "value" in slot
     ? { _tag: "Refreshing", request, onEnter: "refresh", value: slot.value }
@@ -57,7 +63,7 @@ export const enter = <Value>(slot: CacheSlot<Value>): CacheSlot<Value> => {
   if ("onEnter" in slot && slot.onEnter === "keep") {
     return { ...slot, onEnter: "refresh" };
   }
-  if ("onEnter" in slot && slot.onEnter === "reload") {
+  if (awaitsReload(slot)) {
     return { _tag: "Loading", request: slot.request + 1, onEnter: "refresh" };
   }
   return isPending(slot) ? slot : refetch(slot);
@@ -90,7 +96,7 @@ export const settle = <Value>(
 };
 
 export const outdate = <Value>(slot: CacheSlot<Value>): CacheSlot<Value> =>
-  "onEnter" in slot && slot.onEnter !== "reload"
+  "onEnter" in slot && !awaitsReload(slot)
     ? { ...slot, onEnter: "reload" }
     : slot;
 
