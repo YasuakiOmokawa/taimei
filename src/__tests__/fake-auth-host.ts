@@ -7,60 +7,39 @@ import {
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import {
-  type HttpApi,
   HttpApiBuilder,
   type HttpApiEndpoint,
   type HttpApiGroup,
 } from "effect/http-api";
 import { onTestFinished, vi } from "vitest";
 
-type ConsumerEndpoints =
-  typeof ConsumerApi extends HttpApi.HttpApi<string, infer Groups>
-    ? HttpApiGroup.Endpoints<Groups>
-    : never;
-
-type EndpointName = HttpApiEndpoint.Identifier<ConsumerEndpoints>;
-
-type Answer<Endpoint> = (
-  request: HttpApiEndpoint.Request<Endpoint>,
-) =>
-  | HttpApiEndpoint.Success<Endpoint>["Type"]
-  | Effect.Effect<
-      HttpApiEndpoint.Success<Endpoint>["Type"],
-      HttpApiEndpoint.Error<Endpoint>["Type"]
-    >;
-
-export const unreachable: unique symbol = Symbol("unreachable");
+type ConsumerEndpoints = HttpApiGroup.Endpoints<
+  typeof ConsumerApi.groups.consumer
+>;
 
 type Answers = {
-  readonly [Name in EndpointName]:
-    | Answer<Extract<ConsumerEndpoints, { readonly identifier: Name }>>
-    | typeof unreachable;
+  readonly [Endpoint in ConsumerEndpoints as HttpApiEndpoint.Identifier<Endpoint>]: (
+    request: HttpApiEndpoint.Request<Endpoint>,
+  ) => Effect.Effect<
+    HttpApiEndpoint.Success<Endpoint>["Type"],
+    HttpApiEndpoint.Error<Endpoint>["Type"]
+  >;
 };
 
-export const fakeAuthHost = (answers: Answers) => {
-  const unexpected: EndpointName[] = [];
-  const answering =
-    <Name extends EndpointName>(name: Name) =>
-    (
-      request: HttpApiEndpoint.Request<
-        Extract<ConsumerEndpoints, { readonly identifier: Name }>
-      >,
-    ) => {
-      const answer = answers[name];
-      if (answer === unreachable) {
-        unexpected.push(name);
-        return Effect.die(name);
-      }
-      const result = answer(request);
-      return Effect.isEffect(result) ? result : Effect.succeed(result);
-    };
+export const fakeAuthHost = (answers: Partial<Answers>) => {
+  const unexpected: string[] = [];
+  const unreachable = (name: string) => () => {
+    unexpected.push(name);
+    return Effect.die(name);
+  };
   const live = HttpApiBuilder.layer(ConsumerApi).pipe(
     Layer.provide(
-      HttpApiBuilder.group(ConsumerApi, "consumer", (handlers) =>
-        handlers
-          .handle("session", answering("session"))
-          .handle("checkMemberships", answering("checkMemberships")),
+      HttpApiBuilder.group(ConsumerApi, "consumer", (group) =>
+        group.handleAll({
+          session: unreachable("session"),
+          checkMemberships: unreachable("checkMemberships"),
+          ...answers,
+        }),
       ),
     ),
     Layer.provide(HttpServer.layerServices),
@@ -72,7 +51,7 @@ export const fakeAuthHost = (answers: Answers) => {
     await dispose();
     if (unexpected.length > 0) {
       throw new Error(
-        `偽の auth ホストに、unreachable とした問い合わせが届いた: ${unexpected.join(", ")}`,
+        `偽の auth ホストに、答えを決めていない問い合わせが届いた: ${unexpected.join(", ")}`,
       );
     }
   });
@@ -91,17 +70,16 @@ export const sessionAnswerOf = (companyId: CompanyId): SessionAnswer => ({
 });
 
 export const signedInHost = (answer: SessionAnswer) =>
-  fakeAuthHost({ session: () => answer, checkMemberships: unreachable });
+  fakeAuthHost({ session: () => Effect.succeed(answer) });
 
 export const membershipAnsweringHost = (
   respond: (userIds: readonly string[]) => MembershipAnswer,
 ) => {
   const sent: (readonly string[])[] = [];
   const fetch = fakeAuthHost({
-    session: unreachable,
     checkMemberships: ({ payload: { userIds } }) => {
       sent.push(userIds);
-      return respond(userIds);
+      return Effect.succeed(respond(userIds));
     },
   });
   return { fetch, sent };

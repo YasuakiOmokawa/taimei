@@ -6,9 +6,13 @@ import {
   currentCompanySetting,
   type TestDb,
 } from "@/src/services/__tests__/db/test-db";
+import { MAX_LEVEL_ENTRIES_PER_SAVE } from "@/src/spa-contract";
 import { withCompanyScope } from "../scoped";
 
-const urlWithApplicationName = (applicationName: string) => {
+const COMPANY = fixtureCompanyId("client_test");
+const NO_POOL = "runWithRequestPool の Pool も DATABASE_URL の Pool も無い";
+
+const urlNamed = (applicationName: string) => {
   const url = new URL(TEST_DATABASE_URL);
   url.searchParams.set("application_name", applicationName);
   return url.toString();
@@ -19,37 +23,26 @@ const applicationNameOf = async (db: Pick<TestDb, "execute">) =>
     await db.execute<{ name: string }>(
       sql`select current_setting('application_name') as name`,
     )
-  ).rows[0];
+  ).rows[0]?.name;
 
-const importClientWithDatabaseUrl = async (databaseUrl: string | undefined) => {
+const importClient = async (databaseUrl: string | undefined) => {
   vi.stubEnv("DATABASE_URL", databaseUrl);
-  const client = await import("../drizzle/client");
+  const { db } = await import("../drizzle/client");
   const pools = await import("../drizzle/pool");
-  const insideRequestPool = async <T>(
-    applicationName: string,
-    fn: () => Promise<T>,
-  ) => {
-    const closing: Promise<unknown>[] = [];
-    const result = await pools.runWithRequestPool(
-      urlWithApplicationName(applicationName),
-      (promise) => closing.push(promise),
-      fn,
-    );
-    await Promise.all(closing);
-    return result;
+  const closing: Promise<unknown>[] = [];
+  const inRequestPool = async <T>(name: string, fn: () => Promise<T>) => {
+    try {
+      return await pools.runWithRequestPool(
+        urlNamed(name),
+        (promise) => closing.push(promise),
+        fn,
+      );
+    } finally {
+      await Promise.all(closing);
+    }
   };
-  return { ...client, ...pools, insideRequestPool };
+  return { db, ...pools, closing, inRequestPool };
 };
-
-const COMPANY = fixtureCompanyId("client_test");
-
-// transaction が接続を専有しないと、途中で外から流した文が同じ接続で実行され、事業所の設定が見える
-const companyScopeSeenBy = (db: Parameters<typeof withCompanyScope>[0]) =>
-  withCompanyScope(db, COMPANY, async (tx) => ({
-    applicationName: (await applicationNameOf(tx))?.name,
-    companySetting: await currentCompanySetting(tx),
-    companySettingOutsideTransaction: await currentCompanySetting(db),
-  }));
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -58,150 +51,95 @@ afterEach(() => {
   vi.resetModules();
 });
 
-it("runWithRequestPool の外では DATABASE_URL の Pool に繋ぐ", async () => {
-  const { db } = await importClientWithDatabaseUrl(
-    urlWithApplicationName("database_url"),
-  );
+it.each([
+  [
+    "DATABASE_URL の Pool",
+    "要求の外",
+    "node",
+    "database_url",
+    "database_url 中=事業所 外=なし",
+  ],
+  [
+    "要求の Pool",
+    "要求の中",
+    "node",
+    "database_url",
+    "request 中=事業所 外=なし",
+  ],
+  ["要求の Pool", "要求の中", "node", undefined, "request 中=事業所 外=なし"],
+  ["明示的なエラー", "要求の外", "node", undefined, NO_POOL],
+  [
+    "明示的なエラー (workerd は Worker の環境変数を process.env にも入れるが、その Pool を作らない)",
+    "要求の外",
+    "Cloudflare-Workers",
+    "database_url",
+    NO_POOL,
+  ],
+])(
+  "query は %s に流れ、事業所の transaction は 1 本の接続を専有する (%s、%s、DATABASE_URL=%s)",
+  async (_, place, userAgent, name, expected) => {
+    vi.stubGlobal("navigator", { userAgent });
+    const { db, inRequestPool } = await importClient(name && urlNamed(name));
+    const seen = () =>
+      withCompanyScope(db, COMPANY, async (tx) => {
+        const application = await applicationNameOf(tx);
+        const inside = await currentCompanySetting(tx);
+        const outside = await currentCompanySetting(db);
+        return `${application} 中=${inside === COMPANY ? "事業所" : inside} 外=${outside === COMPANY ? "事業所" : "なし"}`;
+      });
 
-  expect(await applicationNameOf(db)).toEqual({ name: "database_url" });
-});
+    const outcome = await (place === "要求の中"
+      ? inRequestPool("request", seen)
+      : seen()
+    ).catch((error: Error) => error.message);
 
-it("DATABASE_URL も runWithRequestPool の Pool も無ければ、query は明示的なエラーで失敗する", async () => {
-  const { db } = await importClientWithDatabaseUrl(undefined);
+    expect(outcome).toBe(expected);
+  },
+);
 
-  await expect(applicationNameOf(db)).rejects.toHaveProperty(
-    "cause.message",
-    "runWithRequestPool の Pool も DATABASE_URL の Pool も無い",
-  );
-});
+it.each(["成功", "失敗"])(
+  "要求の Pool は max 5 で作り (Workers の同時接続 6 本のうち 1 本を Service Binding に残す)、fn が%sした後に閉じて waitUntil に渡す",
+  async (result) => {
+    const { currentPool, closing, inRequestPool } =
+      await importClient(undefined);
+    let pool: ReturnType<typeof currentPool> | undefined;
 
-it("workerd は Worker の環境変数を process.env にも入れるので、DATABASE_URL があっても Pool を作らず、runWithRequestPool の外の query は明示的なエラーで失敗する", async () => {
-  vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
-  const { db } = await importClientWithDatabaseUrl(
-    urlWithApplicationName("database_url"),
-  );
-
-  await expect(applicationNameOf(db)).rejects.toHaveProperty(
-    "cause.message",
-    "runWithRequestPool の Pool も DATABASE_URL の Pool も無い",
-  );
-});
-
-it("runWithRequestPool の中では要求の Pool に繋ぐ", async () => {
-  const { db, insideRequestPool } = await importClientWithDatabaseUrl(
-    urlWithApplicationName("database_url"),
-  );
-
-  expect(
-    await insideRequestPool("request", () => applicationNameOf(db)),
-  ).toEqual({ name: "request" });
-});
-
-it("runWithRequestPool の外では、事業所スコープの transaction を DATABASE_URL の Pool の 1 本の接続に流す (drizzle は Pool として扱える client のときだけ、transaction の接続を connect() で取る)", async () => {
-  const { db } = await importClientWithDatabaseUrl(
-    urlWithApplicationName("database_url"),
-  );
-
-  expect(await companyScopeSeenBy(db)).toEqual({
-    applicationName: "database_url",
-    companySetting: COMPANY,
-    companySettingOutsideTransaction: expect.not.stringMatching(COMPANY),
-  });
-});
-
-it("runWithRequestPool の中では、事業所スコープの transaction を要求の Pool の 1 本の接続に流す (drizzle は Pool として扱える client のときだけ、transaction の接続を connect() で取る)", async () => {
-  const { db, insideRequestPool } = await importClientWithDatabaseUrl(
-    urlWithApplicationName("database_url"),
-  );
-
-  expect(
-    await insideRequestPool("request", () => companyScopeSeenBy(db)),
-  ).toEqual({
-    applicationName: "request",
-    companySetting: COMPANY,
-    companySettingOutsideTransaction: expect.not.stringMatching(COMPANY),
-  });
-});
-
-it("DATABASE_URL が無くても、runWithRequestPool の中では要求の Pool に繋ぐ", async () => {
-  const { db, insideRequestPool } =
-    await importClientWithDatabaseUrl(undefined);
-
-  expect(
-    await insideRequestPool("request", () => applicationNameOf(db)),
-  ).toEqual({ name: "request" });
-});
-
-it("要求の Pool は max 5 で作る (Workers の同時接続は 6 本までで、Service Binding の呼び出しも同じ枠なので 1 本を残す)", async () => {
-  const { currentPool, insideRequestPool } =
-    await importClientWithDatabaseUrl(undefined);
-
-  expect(
-    await insideRequestPool("request", async () => currentPool().options.max),
-  ).toBe(5);
-});
-
-it("runWithRequestPool は fn が終わった後に要求の Pool を閉じ、閉じる処理を waitUntil に渡す", async () => {
-  const { currentPool, runWithRequestPool } =
-    await importClientWithDatabaseUrl(undefined);
-  const closing: Promise<unknown>[] = [];
-
-  const requestPool = await runWithRequestPool(
-    urlWithApplicationName("request"),
-    (promise) => closing.push(promise),
-    async () => currentPool(),
-  );
-  await Promise.all(closing);
-
-  expect(closing).toHaveLength(1);
-  expect(requestPool.ended).toBe(true);
-});
-
-it("fn が失敗しても、runWithRequestPool は要求の Pool を閉じる", async () => {
-  const { currentPool, runWithRequestPool } =
-    await importClientWithDatabaseUrl(undefined);
-  const closing: Promise<unknown>[] = [];
-  let requestPool: ReturnType<typeof currentPool> | undefined;
-
-  await expect(
-    runWithRequestPool(
-      urlWithApplicationName("request"),
-      (promise) => closing.push(promise),
-      async () => {
-        requestPool = currentPool();
+    const outcome = await inRequestPool("request", async () => {
+      pool = currentPool();
+      if (result === "失敗") {
         throw new Error("handler failed");
-      },
-    ),
-  ).rejects.toThrow("handler failed");
-  await Promise.all(closing);
+      }
+      return "成功";
+    }).catch(() => "失敗");
 
-  expect(requestPool?.ended).toBe(true);
-});
+    expect([outcome, pool?.options.max, closing.length, pool?.ended]).toEqual([
+      result,
+      5,
+      1,
+      true,
+    ]);
+  },
+);
 
-it("idle の接続が切れて Pool が 'error' を出しても投げず、console.error に出す (listener の無い 'error' は uncaught exception になり、process が終了する)", async () => {
-  const consoleError = vi
-    .spyOn(console, "error")
-    .mockImplementation(() => undefined);
-  const { currentPool, insideRequestPool } = await importClientWithDatabaseUrl(
-    urlWithApplicationName("database_url"),
-  );
-  const idleClientError = new Error("idle client error");
+it("idle の接続が切れて Pool が 'error' を出しても投げず、console.error に出す (listener の無い 'error' は process を終了させる)", async () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { currentPool, inRequestPool } = await importClient(TEST_DATABASE_URL);
+  const failure = new Error("idle client error");
 
-  currentPool().emit("error", idleClientError);
-  await insideRequestPool("request", async () =>
-    currentPool().emit("error", idleClientError),
+  currentPool().emit("error", failure);
+  await inRequestPool("request", async () =>
+    currentPool().emit("error", failure),
   );
 
   expect(consoleError).toHaveBeenCalledTimes(2);
 });
 
-it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋ぐ (workerd は別の request で開いた socket を使い回せない: taimei-auth #91)", async () => {
-  const { db, insideRequestPool } =
-    await importClientWithDatabaseUrl(undefined);
+it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋ぐ (workerd は別の要求で開いた socket を使い回せない: taimei-auth #91)", async () => {
+  const { db, inRequestPool } = await importClient(undefined);
   const bothEntered = Promise.withResolvers<void>();
   let entered = 0;
-  const queryAfterBothEntered = (applicationName: string) =>
-    insideRequestPool(applicationName, async () => {
+  const queryAfterBothEntered = (name: string) =>
+    inRequestPool(name, async () => {
       if (++entered === 2) {
         bothEntered.resolve();
       }
@@ -211,5 +149,9 @@ it("並行に走る runWithRequestPool は、それぞれ自分の Pool に繋�
 
   expect(
     await Promise.all([queryAfterBothEntered("a"), queryAfterBothEntered("b")]),
-  ).toEqual([{ name: "a" }, { name: "b" }]);
+  ).toEqual(["a", "b"]);
+});
+
+it("レベルの保存の上限の件数は、1 文の INSERT の bind parameter (1 件に 6 個) が PostgreSQL の上限 65535 個に収まる", () => {
+  expect(MAX_LEVEL_ENTRIES_PER_SAVE * 6).toBeLessThanOrEqual(65_535);
 });

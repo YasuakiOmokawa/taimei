@@ -10,7 +10,7 @@ const MIGRATIONS_DIR = path.join(REPO_ROOT, "drizzle");
 const filesOf = (dir: string) =>
   readdirSync(dir, { recursive: true, encoding: "utf8" }).sort();
 
-it("db/drizzle/schema.ts の変更は、どれも drizzle/ の migration に載っている (載っていなければ bunx drizzle-kit generate --name <slug> で作る。schema で表せない SQL は --custom で空の migration を作って書く。生成した文の順と CASCADE は手で直してよい)", () => {
+it("db/drizzle/schema.ts の変更は、どれも drizzle/ の migration に載っている (載っていなければ bun run db:generate --name <slug> で作る。schema で表せない SQL は --custom で空の migration を作って書く。生成した文の順と CASCADE は手で直してよい)", () => {
   const scratch = mkdtempSync(path.join(tmpdir(), "drizzle-drift-"));
   try {
     cpSync(MIGRATIONS_DIR, scratch, {
