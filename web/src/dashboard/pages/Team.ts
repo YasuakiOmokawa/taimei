@@ -84,12 +84,22 @@ const DRAFT_ONCE_SAVED = {
     myLevelsDraft: draftLeftAfterSaving(myLevelsDraft, savedCellsOf(props)),
   }),
   RenameTeam: () => ({ renameDraft: null }),
-  AddSkill: () => ({ skillNameDraft: "" }),
-  AssignMember: () => ({ assigneeDraft: null }),
+  AddSkill: ({ skillNameDraft }, _, sent) =>
+    Option.contains(Mutation.sentNameOf(sent), skillNameDraft)
+      ? { skillNameDraft: "" }
+      : {},
+  AssignMember: ({ assigneeDraft }, _, sent) =>
+    Option.contains(Mutation.sentUserIdOf(sent), assigneeDraft)
+      ? { assigneeDraft: null }
+      : {},
 } satisfies Readonly<
   Record<
     Form,
-    (model: TeamPageModel, props: TeamPageProps) => Partial<TeamPageModel>
+    (
+      model: TeamPageModel,
+      props: TeamPageProps,
+      sent: Mutation.Model,
+    ) => Partial<TeamPageModel>
   >
 >;
 
@@ -100,7 +110,9 @@ const TeamPageMessage = UiSchema.TaggedEnum({
   SelectedAssignee: { userId: Schema.String },
   SubmittedForm: { form: Form },
   ClickedRemoval: { sent: Mutation.Sent },
-  SavedForms: { forms: Schema.Array(Form) },
+  SavedForms: {
+    forms: Schema.Array(Schema.Struct({ form: Form, sent: Mutation.Model })),
+  },
 });
 type TeamPageMessage = typeof TeamPageMessage.Type;
 
@@ -484,7 +496,14 @@ export const TeamPage = Html.component({
   },
   onPropsChange: (props, previous) => {
     const forms = formsSavedBetween(previous, props);
-    return forms.length > 0 ? TeamPageMessage.SavedForms({ forms }) : undefined;
+    return forms.length > 0
+      ? TeamPageMessage.SavedForms({
+          forms: forms.map((form) => ({
+            form,
+            sent: mutationOf(previous, form),
+          })),
+        })
+      : undefined;
   },
   update: {
     EditedMyLevel: ($, { skillId, edited }) =>
@@ -505,16 +524,20 @@ export const TeamPage = Html.component({
         ),
         {
           onNone: () => $,
-          onSome: (sent) => $.emit(TeamPageEvents.Submitted({ sent })),
+          onSome: (sent) =>
+            $.evolve({
+              assigneeDraft: (draft) =>
+                sent._tag === "AssignMember" ? sent.userId : draft,
+            }).emit(TeamPageEvents.Submitted({ sent })),
         },
       ),
     ClickedRemoval: ($, { sent }) => $.emit(TeamPageEvents.Submitted({ sent })),
     SavedForms: ($, { forms }) =>
       $.set(
         forms.reduce<TeamPageModel>(
-          (model, form) => ({
+          (model, { form, sent }) => ({
             ...model,
-            ...DRAFT_ONCE_SAVED[form](model, $.props),
+            ...DRAFT_ONCE_SAVED[form](model, $.props, sent),
           }),
           $.model,
         ),
