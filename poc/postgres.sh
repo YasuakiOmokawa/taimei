@@ -12,7 +12,5 @@ else
   "$bin/initdb" -D "$data" -U postgres -A trust -E UTF8 --locale=C.UTF-8 --no-sync >/dev/null
   "$bin/pg_ctl" -D "$data" -l "$data/server.log" -w -o "-p 5436 -k /tmp ${fast[*]}" start >/dev/null
 fi
-for database in taimei_test e2e_app e2e_auth; do
-  "$bin/createdb" -h 127.0.0.1 -p 5436 -U postgres "$database"
-done
+"$bin/createdb" -h 127.0.0.1 -p 5436 -U postgres taimei_test
 "$bin/psql" -h 127.0.0.1 -p 5436 -U postgres -Atc 'show server_version'

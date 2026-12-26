@@ -5,7 +5,10 @@ import { parseEnv } from "node:util";
 const NON_PRODUCTION = "node_modules/@taimei-code/auth-client-non-production";
 const SERVER = path.resolve("node_modules/.taimei-auth");
 
-const given = parseEnv(readFileSync("e2e/taimei-auth.env", "utf8"));
+const given = {
+  ...parseEnv(readFileSync("e2e/taimei-auth.env", "utf8")),
+  ...process.env,
+};
 
 const withGivenValues = (template) =>
   String(template).replace(
