@@ -160,7 +160,7 @@ export const DashboardApp = Html.component({
         });
         return Mutation.Outcome.match(outcome, {
           Succeeded: ({ changed }) => {
-            const step = reflectChange(changed)(caches);
+            const step = reflectChange(changed, route)(caches);
             return settled
               .evolve({ caches: step.caches })
               .run(...loadsOf(step), ...goAfterChange(changed, route));

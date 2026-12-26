@@ -142,19 +142,16 @@ export const settleLoad = (load: SettledLoad) =>
     Members: (settled) => settleSlot(membersSlot, settled),
   });
 
-export const reflectChange = (changed: Changed) =>
+const renewTeams = (route: DashboardRoute) =>
+  stepSlot(teamsSlot, route._tag === "Teams" ? Cache.refetch : Cache.outdate);
+
+export const reflectChange = (changed: Changed, route: DashboardRoute) =>
   Changed.match(changed, {
     TeamCreated: () => stepSlot(teamsSlot, Cache.outdate),
     Team: ({ teamId }) =>
-      inOrder(
-        stepSlot(teamsSlot, Cache.outdate),
-        stepSlot(teamSlot(teamId), Cache.refetch),
-      ),
+      inOrder(renewTeams(route), stepSlot(teamSlot(teamId), Cache.refetch)),
     TeamDeleted: ({ teamId }) =>
-      inOrder(
-        stepSlot(teamsSlot, Cache.outdate),
-        stepSlot(teamSlot(teamId), Cache.outdate),
-      ),
+      inOrder(renewTeams(route), stepSlot(teamSlot(teamId), Cache.outdate)),
     MyLevels: ({ teamId, myUserId, entries }) =>
       stepSlot(teamSlot(teamId), (cached) =>
         Cache.rewrite(cached, (page) => ({
