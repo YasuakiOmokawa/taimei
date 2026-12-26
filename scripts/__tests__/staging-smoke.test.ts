@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Schema } from "effect";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { SessionUnverified, Unauthenticated } from "@/src/spa-contract";
 
 const STAGING_SMOKE = path.resolve(import.meta.dirname, "../staging-smoke.sh");
@@ -37,25 +37,20 @@ const UNREACHABLE_AUTH_HOST: Answer = {
   body: Schema.encodeSync(SessionUnverified)(new SessionUnverified()),
 };
 
+const BROKEN_FLAG_BINDING: Answer = {
+  status: 200,
+  body: { value: false, reason: "ERROR", errorCode: "GENERAL" },
+};
 const NO_ANSWER: Answer = { status: 404, body: null };
 
 const flagAnswerFor = (companyId: string | null, inOrder: Answer[]) =>
   companyId ? (inOrder.shift() ?? NO_ANSWER) : { status: 400, body: null };
 
-let server: Server | undefined;
-afterEach(async () => {
-  const started = server;
-  server = undefined;
-  if (started === undefined) {
-    return;
-  }
-  await new Promise((resolve) => started.close(resolve));
-});
-
 const serveStagingWhere = async (
   answerForCookie: Answer,
-  flagAnswersInOrder: Answer[] = [HEALTHY_FLAG_BINDING],
+  flagAnswers: Answer[],
 ) => {
+  const flagAnswersInOrder = [...flagAnswers];
   const listening = createServer((request, response) => {
     const hasAccessToken =
       request.headers["cf-access-client-id"] === ACCESS_CLIENT_ID &&
@@ -97,7 +92,9 @@ const serveStagingWhere = async (
     }
     response.writeHead(404).end();
   });
-  server = listening;
+  onTestFinished(() => {
+    listening.close();
+  });
   await new Promise<void>((resolve) =>
     listening.listen(0, "127.0.0.1", resolve),
   );
@@ -128,81 +125,57 @@ const runSmoke = (base: string) =>
     },
   );
 
-it("staging の smoke は、捨ての Cookie つきの /api/teams が auth ホストに届いて 401 Unauthenticated で、観測の route が事業所の評価に FLAG_NOT_FOUND を返すなら通る", async () => {
-  const base = await serveStagingWhere(HEALTHY_AUTH_HOST);
-
-  const { status, output } = await runSmoke(base);
-
-  expect({ status, output }).toEqual({
-    status: 0,
-    output: expect.stringContaining("staging smoke: OK"),
-  });
-});
-
-it("staging の smoke は、auth ホストに届かず /api/teams が 503 SessionUnverified なら、auth ホストが session を確かめられなかったと出して落ちる", async () => {
-  const base = await serveStagingWhere(UNREACHABLE_AUTH_HOST);
-
-  const { status, output } = await runSmoke(base);
-
-  expect({ status, output }).toEqual({
-    status: 1,
-    output: expect.stringMatching(
-      /503 \{"_tag":"SessionUnverified"\}: the auth host could not verify the session/,
-    ),
-  });
-});
-
-it.each<[string, Answer, RegExp]>([
+it.each<[string, Answer, Answer[], number, RegExp]>([
   [
-    "観測の route が 200 を返さない",
-    { ...HEALTHY_FLAG_BINDING, status: 500 },
+    "捨ての Cookie つきの /api/teams が auth ホストに届いて 401 で、観測の route が FLAG_NOT_FOUND を返すなら通る",
+    HEALTHY_AUTH_HOST,
+    [HEALTHY_FLAG_BINDING],
+    0,
+    /staging smoke: OK/,
+  ],
+  [
+    "auth ホストに届かず /api/teams が 503 なら、session を確かめられなかったと出して落ちる",
+    UNREACHABLE_AUTH_HOST,
+    [HEALTHY_FLAG_BINDING],
+    1,
+    /503 \{"_tag":"SessionUnverified"\}: the auth host could not verify the session/,
+  ],
+  [
+    "観測の route が 200 を返さないなら落ちる",
+    HEALTHY_AUTH_HOST,
+    [{ ...HEALTHY_FLAG_BINDING, status: 500 }],
+    1,
     /feature flag binding -> 500 .*expected 200 with "errorCode":"FLAG_NOT_FOUND"/,
   ],
   [
-    "binding が別の errorCode を返す",
-    {
-      status: 200,
-      body: { value: false, reason: "ERROR", errorCode: "GENERAL" },
-    },
+    "binding が別の errorCode を返すなら落ちる",
+    HEALTHY_AUTH_HOST,
+    [BROKEN_FLAG_BINDING],
+    1,
     /feature flag binding -> 200 .*"errorCode":"GENERAL".*expected 200 with "errorCode":"FLAG_NOT_FOUND"/,
   ],
+  [
+    "前の version が観測の route を持たず 404 を返しても、新しい version の答えを待って通る",
+    HEALTHY_AUTH_HOST,
+    [{ ...NO_ANSWER, version: "previous" }, HEALTHY_FLAG_BINDING],
+    0,
+    /staging smoke: OK/,
+  ],
+  [
+    "前の version が FLAG_NOT_FOUND を返しても、新しい version の binding が答えなければ落ちる",
+    HEALTHY_AUTH_HOST,
+    [{ ...HEALTHY_FLAG_BINDING, version: "previous" }, BROKEN_FLAG_BINDING],
+    1,
+    /feature flag binding -> 200 .*"errorCode":"GENERAL"/,
+  ],
 ])(
-  "staging の smoke は、%s なら、feature flag の binding が答えていないと出して落ちる",
-  async (_, flagAnswer, message) => {
-    const base = await serveStagingWhere(HEALTHY_AUTH_HOST, [flagAnswer]);
+  "staging の smoke は、%s",
+  async (_, cookieAnswer, flagAnswers, status, message) => {
+    const base = await serveStagingWhere(cookieAnswer, flagAnswers);
 
-    const { status, output } = await runSmoke(base);
-
-    expect({ status, output }).toEqual({
-      status: 1,
+    expect(await runSmoke(base)).toEqual({
+      status,
       output: expect.stringMatching(message),
     });
   },
 );
-
-it.each<[string, Answer, Answer, number]>([
-  [
-    "前の version が観測の route を持たず 404 を返しても、新しい version の答えを待って通る",
-    NO_ANSWER,
-    HEALTHY_FLAG_BINDING,
-    0,
-  ],
-  [
-    "前の version が FLAG_NOT_FOUND を返しても、新しい version の binding が答えなければ落ちる",
-    HEALTHY_FLAG_BINDING,
-    { status: 200, body: { value: false, errorCode: "GENERAL" } },
-    1,
-  ],
-])("staging の smoke は、%s", async (_, previous, current, expected) => {
-  const base = await serveStagingWhere(HEALTHY_AUTH_HOST, [
-    { ...previous, version: "previous-version" },
-    current,
-  ]);
-
-  const { status, output } = await runSmoke(base);
-
-  expect({ status, output }).toEqual({
-    status: expected,
-    output: expect.any(String),
-  });
-});

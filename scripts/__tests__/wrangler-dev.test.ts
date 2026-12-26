@@ -1,36 +1,26 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync } from "node:fs";
+import path from "node:path";
 import { expect, it } from "vitest";
+import { stubCommands } from "./stub-commands";
 
-const lineStartingWith = (path: string, prefix: string) => {
-  const line = readFileSync(path, "utf8")
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l.startsWith(prefix));
-  if (line === undefined) {
-    throw new Error(`${path} に ${prefix} の行が無い`);
-  }
-  return line;
-};
+const WRANGLER_DEV = path.resolve(import.meta.dirname, "../wrangler-dev.sh");
 
-const wranglerDev = lineStartingWith("scripts/wrangler-dev.sh", "exec ");
-
-it("wrangler dev は bun の上では要求に応答せず、bunx は node が無いと bun で動かすので、node で wrangler.js を直に起動する", () => {
-  expect(wranglerDev).toMatch(
-    /^exec node node_modules\/wrangler\/bin\/wrangler\.js dev /,
+it("wrangler dev は node で wrangler.js を直に起こし (bun の上では要求に応答しない)、入口は testing/local-worker.ts、--local-upstream を手元の URL にし (無いと request.url と Origin が本番の host になる)、値を複数とる --env-file は最後に置く", () => {
+  const { dir: repo, PATH } = stubCommands(
+    Object.fromEntries(
+      ["node", "bun", "bunx"].map((name) => [name, `echo "${name} $*"`]),
+    ),
   );
-});
+  cpSync(WRANGLER_DEV, path.join(repo, "scripts/wrangler-dev.sh"));
 
-it("wrangler dev は、AUTH_SERVICE_URL を扱う入口 testing/local-worker.ts で起動し、ほかの入口では起動しない", () => {
-  expect(wranglerDev).toMatch(/ dev testing\/local-worker\.ts /);
-  expect(wranglerDev.match(/testing\/[\w-]+\.ts/g)).toEqual([
-    "testing/local-worker.ts",
-  ]);
-});
+  const { stdout } = spawnSync("bash", ["scripts/wrangler-dev.sh", "--extra"], {
+    cwd: repo,
+    encoding: "utf8",
+    env: { PATH, PORT: "3999" },
+  });
 
-it("wrangler dev に --local-upstream を渡す (無いと routes の host app.taimei-code.com が request.url と Origin になり、手元の URL と食い違う)", () => {
-  expect(wranglerDev).toContain("--local-upstream ");
-});
-
-it("--env-file は値を複数とり後ろの引数も env file として読むので、wrangler dev の最後の引数に置く", () => {
-  expect(wranglerDev).toMatch(/ --env-file "\$env_file"$/);
+  expect(stdout).toBe(
+    "node node_modules/wrangler/bin/wrangler.js dev testing/local-worker.ts --extra --ip 0.0.0.0 --port 3999 --local-upstream localhost:3999 --env-file .wrangler/dev.env\n",
+  );
 });

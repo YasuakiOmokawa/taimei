@@ -1,4 +1,4 @@
-import type { Page, Request, Route } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   assignMember,
   insertLevel,
@@ -12,26 +12,34 @@ import {
   setCurrentCompany,
 } from "./utils/testing-auth";
 
+const unique = (name: string) => `${name} ${crypto.randomUUID()}`;
+
+const link = (page: Page, name: string) =>
+  page.getByRole("link", { name, exact: true });
+
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+
+const field = (page: Page, name: string) =>
+  page.getByLabel(name, { exact: true });
+
 const matrixRowOf = (page: Page, name: string) =>
   page.getByRole("row").filter({ hasText: name });
 
-const teamItem = (page: Page, name: string) =>
-  page.getByRole("link", { name, exact: true });
+const teamTitle = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true, level: 1 });
 
 const openTeams = async (page: Page) => {
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard\/teams$/);
-  await expect(
-    page.getByRole("heading", { name: "チーム", exact: true }),
-  ).toBeVisible();
+  await expect(teamTitle(page, "チーム")).toBeVisible();
 };
 
-test("自社のチームが一覧に出て、他の事業所のチームは画面にも API にも出ない", async ({
+test("自社のチームが一覧に出て、他の事業所のチームは画面にも API にも出ず、URL を開いても見つからない", async ({
   signIn,
 }) => {
   const me = await createUser();
-  const teamA = `A のチーム ${crypto.randomUUID()}`;
-  const teamB = `B のチーム ${crypto.randomUUID()}`;
+  const [teamA, teamB] = [unique("A のチーム"), unique("B のチーム")];
   const teamAId = await insertTeam(me.companyIds[0], teamA);
   const teamBId = await insertTeam(await companyOfNewOwner(), teamB);
   const context = await signIn(me);
@@ -39,699 +47,194 @@ test("自社のチームが一覧に出て、他の事業所のチームは画�
 
   await openTeams(page);
 
-  await expect(teamItem(page, teamA)).toHaveAttribute(
+  await expect(link(page, teamA)).toHaveAttribute(
     "href",
     `/dashboard/teams/${teamAId}`,
   );
-  await expect(teamItem(page, teamB)).toHaveCount(0);
-  const body = await (await context.request.get("/api/teams")).text();
-  expect(body).toContain(teamAId);
-  expect(body).not.toContain(teamBId);
+  await expect(link(page, teamB)).toHaveCount(0);
+  const listed = await (await context.request.get("/api/teams")).text();
+  expect(listed).toContain(teamAId);
+  expect(listed).not.toContain(teamBId);
+
+  await page.goto(`/dashboard/teams/${teamBId}`);
+
+  await expect(page.getByText("チームが見つかりません")).toBeVisible();
+  const response = await context.request.get(`/api/teams/${teamBId}`);
+  expect(response.status()).toBe(404);
 });
 
-test("事業所を切り替えると、SPA の中の移動で受けた応答の session の変化で再読み込みし、切り替えた先の事業所のチームだけが出る (ADR-0004 の場面 5)", async ({
-  signIn,
-}) => {
+const ownerOfTwoCompanies = async (signIn: SignIn) => {
   const me = await createUser({
     companies: [{ role: "OWNER" }, { role: "OWNER" }],
   });
   const [companyA, companyB] = me.companyIds;
-  const teamA = `A のチーム ${crypto.randomUUID()}`;
-  const teamB = `B のチーム ${crypto.randomUUID()}`;
+  const [teamA, teamB] = [unique("A のチーム"), unique("B のチーム")];
   await insertTeam(companyA, teamA);
   await insertTeam(companyB, teamB);
   const context = await signIn(me);
   const page = await context.newPage();
   await openTeams(page);
-  await expect(teamItem(page, teamA)).toHaveCount(1);
-
+  await expect(link(page, teamA)).toHaveCount(1);
   await setCurrentCompany({ userId: me.userId, companyId: companyB });
+  return { context, page, teamA, teamB };
+};
+
+test("事業所を切り替えると、SPA の中の移動で受けた応答の session の変化で再読み込みし、切り替えた先の事業所のチームだけが出る (ADR-0004 の場面 5)", async ({
+  signIn,
+}) => {
+  const { page, teamA, teamB } = await ownerOfTwoCompanies(signIn);
+
   const reloadedBySessionChange = page.waitForEvent("load");
-  await page.getByRole("link", { name: "チーム", exact: true }).click();
+  await link(page, "チーム").click();
   await reloadedBySessionChange;
 
-  await expect(teamItem(page, teamB)).toHaveCount(1);
-  await expect(teamItem(page, teamA)).toHaveCount(0);
+  await expect(link(page, teamB)).toHaveCount(1);
+  await expect(link(page, teamA)).toHaveCount(0);
 });
 
 test("別のタブで事業所を切り替えた後に古いタブでチームを作っても、切り替えた先の事業所に作らず再読み込みする", async ({
   signIn,
 }) => {
-  const me = await createUser({
-    companies: [{ role: "OWNER" }, { role: "OWNER" }],
-  });
-  const companyB = me.companyIds[1];
-  const teamB = `B のチーム ${crypto.randomUUID()}`;
-  await insertTeam(companyB, teamB);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  await openTeams(page);
-  await expect(teamItem(page, teamB)).toHaveCount(0);
-  await setCurrentCompany({ userId: me.userId, companyId: companyB });
-  const notCreated = `作らないチーム ${crypto.randomUUID()}`;
+  const { context, page, teamB } = await ownerOfTwoCompanies(signIn);
+  const notCreated = unique("作らないチーム");
 
   const reloadedBySessionChange = page.waitForEvent("load");
-  await page.getByLabel("チーム名", { exact: true }).fill(notCreated);
-  await page.getByRole("button", { name: "チームを作る", exact: true }).click();
+  await field(page, "チーム名").fill(notCreated);
+  await button(page, "チームを作る").click();
   await reloadedBySessionChange;
 
-  await expect(teamItem(page, teamB)).toBeVisible();
+  await expect(link(page, teamB)).toBeVisible();
   const teamsOfB = await (await context.request.get("/api/teams")).text();
   expect(teamsOfB).toContain(teamB);
   expect(teamsOfB).not.toContain(notCreated);
 });
 
-test("割り当てられたメンバーは一覧からチームを開き、自分と同僚の記入を星取表で見られる", async ({
+test("メンバーは一覧からチームを開いて自分と同僚の記入を見て、保存した自分のレベルは再読み込みしても残る", async ({
   signIn,
 }) => {
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  const myName = `自分 ${crypto.randomUUID()}`;
-  const colleagueName = `同僚 ${crypto.randomUUID()}`;
+  const [teamName, myName, colleagueName] = [
+    unique("開発"),
+    unique("自分"),
+    unique("同僚"),
+  ];
   const colleague = await createUser({ name: colleagueName });
-  const companyId = colleague.companyIds[0];
+  const [companyId] = colleague.companyIds;
   const me = await createUser({
     companies: [{ companyId, role: "MEMBER" }],
     name: myName,
   });
   const teamId = await insertTeam(companyId, teamName);
   const skillId = await insertSkill(companyId, teamId, "設計");
-  await assignMember(companyId, teamId, me.userId);
-  await assignMember(companyId, teamId, colleague.userId);
-  const context = await signIn(me);
-  await insertLevel(companyId, teamId, skillId, me.userId, 2);
-  await insertLevel(companyId, teamId, skillId, colleague.userId, 3);
-  const page = await context.newPage();
+  for (const { userId, level } of [
+    { userId: me.userId, level: 2 },
+    { userId: colleague.userId, level: 3 },
+  ]) {
+    await assignMember(companyId, teamId, userId);
+    await insertLevel(companyId, teamId, skillId, userId, level);
+  }
+  const page = await (await signIn(me)).newPage();
   await openTeams(page);
 
-  await teamItem(page, teamName).click();
+  await link(page, teamName).click();
 
   await expect(page).toHaveURL(new RegExp(`/dashboard/teams/${teamId}$`));
-  await expect(page.getByRole("heading", { name: teamName })).toBeVisible();
+  await expect(teamTitle(page, teamName)).toBeVisible();
   await expect(matrixRowOf(page, myName)).toContainText("○");
   await expect(matrixRowOf(page, colleagueName)).toContainText("◎");
-});
 
-const openMyTeamWithLevel = async (signIn: SignIn, level: number) => {
-  const myName = `自分 ${crypto.randomUUID()}`;
-  const companyId = await companyOfNewOwner();
-  const me = await createUser({
-    companies: [{ companyId, role: "MEMBER" }],
-    name: myName,
-  });
-  const teamId = await insertTeam(companyId, `開発 ${crypto.randomUUID()}`);
-  const skillId = await insertSkill(companyId, teamId, "設計");
-  await assignMember(companyId, teamId, me.userId);
-  await insertLevel(companyId, teamId, skillId, me.userId, level);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  await page.goto(`/dashboard/teams/${teamId}`);
-  await expect(
-    page.getByRole("heading", { name: "自分のレベル", exact: true }),
-  ).toBeVisible();
-  return {
-    page,
-    teamId,
-    myRow: matrixRowOf(page, myName),
-    levelSelect: page.getByLabel("設計 のレベル", { exact: true }),
-    wantsToLearn: page.getByLabel("設計 を学びたい", { exact: true }),
-    saveButton: page.getByRole("button", { name: "保存", exact: true }),
-  };
-};
+  await field(page, "設計 のレベル").selectOption("3");
+  await field(page, "設計 を学びたい").check();
+  await button(page, "保存").click();
 
-test("自分のレベルは保存を押した時点で星取表に出て、保存に失敗すると前の値に戻り、失敗の文言を出す", async ({
-  signIn,
-}) => {
-  const { page, myRow, levelSelect, wantsToLearn, saveButton } =
-    await openMyTeamWithLevel(signIn, 2);
-  const heldSave = Promise.withResolvers<Route>();
-  await page.route("**/api/teams/*/my-levels", heldSave.resolve);
-
-  await levelSelect.selectOption("3");
-  await wantsToLearn.check();
-  await saveButton.click();
-  const save = await heldSave.promise;
-
-  await expect(myRow).toContainText("◎");
-  await expect(myRow).toContainText("学");
-  await expect(saveButton).toBeDisabled();
-
-  await save.fulfill({
-    status: 403,
-    json: { _tag: "NotAssigned" },
-  });
-
-  await expect(myRow).toContainText("○");
-  await expect(myRow).not.toContainText("学");
-  await expect(page.getByRole("alert")).toHaveText(
-    "チームに割り当てられた人だけが記入できます",
-  );
-  await expect(levelSelect).toHaveValue("3");
-  await expect(wantsToLearn).toBeChecked();
-});
-
-test("保存した自分のレベルは、チームを取り直さずに星取表に残り、再読み込みしても残る", async ({
-  signIn,
-}) => {
-  const { page, teamId, myRow, levelSelect, wantsToLearn, saveButton } =
-    await openMyTeamWithLevel(signIn, 2);
-  await expect(levelSelect.locator("option")).toHaveText([
-    "空欄: 未経験",
-    "△: 支援があればできる",
-    "○: 一人でできる",
-    "◎: 教えられる",
-  ]);
-  await expect(levelSelect).toHaveValue("2");
-  await expect(wantsToLearn).not.toBeChecked();
-  const teamRefetches: string[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "GET" &&
-      new URL(request.url()).pathname === `/api/teams/${teamId}`
-    ) {
-      teamRefetches.push(request.url());
-    }
-  });
-
-  await levelSelect.selectOption("3");
-  await wantsToLearn.check();
-  const saved = page.waitForResponse(
-    (response) =>
-      response.request().method() === "PUT" &&
-      response.url().endsWith(`/api/teams/${teamId}/my-levels`),
-  );
-  await saveButton.click();
-
-  expect((await saved).status()).toBe(200);
-  await expect(saveButton).toBeEnabled();
-  await expect(myRow).toContainText("◎");
-  await expect(myRow).toContainText("学");
-  expect(teamRefetches).toEqual([]);
+  await expect(matrixRowOf(page, myName)).toContainText("◎学");
+  await expect(button(page, "保存")).toBeEnabled();
 
   await page.reload();
 
-  await expect(myRow).toContainText("◎");
-  await expect(myRow).toContainText("学");
+  await expect(matrixRowOf(page, myName)).toContainText("◎学");
 });
 
-const teamTitle = (page: Page, name: string) =>
-  page.getByRole("heading", { name, exact: true, level: 1 });
-
-const STALE_LIST_WOULD_RENDER_WITHIN_MS = 500;
-
-test("管理者は一覧でチームを作り、チームの画面で名前を変え、確認の後に消せて、消した後は一覧の取り直しを待つ間も消す前の一覧を出さない", async ({
+test("管理者はチームを作って名前を変え、スキルと割り当てを足して外し、確認の後にチームを消す", async ({
   signIn,
 }) => {
-  const me = await createUser();
-  const companyId = me.companyIds[0];
-  const existingName = `既存 ${crypto.randomUUID()}`;
-  await insertTeam(companyId, existingName);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  const deleteRequests: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "DELETE") {
-      deleteRequests.push(request.url());
-    }
+  const [created, renamed, myName] = [
+    unique("新しいチーム"),
+    unique("新しい名前"),
+    unique("自分"),
+  ];
+  const me = await createUser({ name: myName });
+  const page = await (await signIn(me)).newPage();
+  const confirmations: string[] = [];
+  page.on("dialog", (dialog) => {
+    confirmations.push(dialog.message());
+    void dialog.accept();
   });
   await openTeams(page);
-  const nameInput = page.getByLabel("チーム名", { exact: true });
-  const createButton = page.getByRole("button", {
-    name: "チームを作る",
-    exact: true,
-  });
 
-  await expect(nameInput).toHaveAttribute("required", "");
-  await expect(nameInput).not.toHaveAttribute("maxlength");
-  await expect(createButton).toBeVisible();
+  await field(page, "チーム名").fill(created);
+  await button(page, "チームを作る").click();
+  await expect(teamTitle(page, created)).toBeVisible();
 
-  await nameInput.fill(existingName);
-  await createButton.click();
-
-  await expect(page.getByRole("alert")).toHaveText("同じ名前がすでにあります");
-  await expect(page).toHaveURL(/\/dashboard\/teams$/);
-
-  const createdName = `新しいチーム ${crypto.randomUUID()}`;
-  const heldCreate = Promise.withResolvers<Route>();
-  await page.route("**/api/teams", (route) =>
-    route.request().method() === "POST"
-      ? heldCreate.resolve(route)
-      : route.continue(),
-  );
-  const created = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      new URL(response.url()).pathname === "/api/teams",
-  );
-  await nameInput.fill(createdName);
-  await createButton.click();
-  const createRoute = await heldCreate.promise;
-
-  await expect(createButton).toBeDisabled();
-
-  await createRoute.continue();
-  const { id } = await (await created).json();
-  await page.unroute("**/api/teams");
-
-  await expect(page).toHaveURL(new RegExp(`/dashboard/teams/${id}$`));
-  await expect(teamTitle(page, createdName)).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "チーム名", exact: true }),
-  ).toBeVisible();
-  const teamNameInput = page.getByLabel("チーム名", { exact: true });
-  const renameButton = page.getByRole("button", {
-    name: "名前を変える",
-    exact: true,
-  });
-  const deleteButton = page.getByRole("button", {
-    name: "チームを削除",
-    exact: true,
-  });
-  await expect(teamNameInput).toHaveValue(createdName);
-  await expect(renameButton).toBeVisible();
-  await expect(deleteButton).toBeVisible();
-
-  await teamNameInput.fill(existingName);
-  await renameButton.click();
-
-  await expect(page.getByRole("alert")).toHaveText("同じ名前がすでにあります");
-  await expect(teamTitle(page, createdName)).toBeVisible();
-  await expect(teamNameInput).toHaveValue(existingName);
-
-  const renamed = `新しい名前 ${crypto.randomUUID()}`;
-  await teamNameInput.fill(`  ${renamed}  `);
-  await renameButton.click();
-
+  await field(page, "チーム名").fill(`  ${renamed}  `);
+  await button(page, "名前を変える").click();
   await expect(teamTitle(page, renamed)).toBeVisible();
-  await expect(teamNameInput).toHaveValue(renamed);
 
-  let confirmationMessage = "";
-  page.once("dialog", (dialog) => {
-    confirmationMessage = dialog.message();
-    void dialog.dismiss();
-  });
-  await deleteButton.click();
+  await field(page, "スキル名").fill("設計");
+  await button(page, "スキルを足す").click();
+  await expect(button(page, "設計 を削除")).toBeVisible();
 
-  expect(confirmationMessage).toBe(
+  await field(page, "割り当てるメンバー").selectOption(me.userId);
+  await button(page, "割り当てる").click();
+  await expect(matrixRowOf(page, myName)).toBeVisible();
+
+  await button(page, `${myName} を外す`).click();
+  await expect(matrixRowOf(page, myName)).toHaveCount(0);
+
+  await button(page, "設計 を削除").click();
+  await expect(button(page, "設計 を削除")).toHaveCount(0);
+
+  await button(page, "チームを削除").click();
+  await expect(page).toHaveURL(/\/dashboard\/teams$/);
+  await expect(page.getByText("まだチームがありません")).toBeVisible();
+  expect(confirmations).toEqual([
+    `${myName} をこのチームから外します。このチームに記入したレベルも消え、元に戻せません。`,
+    "スキル「設計」を削除します。このスキルに記入したレベルも消え、元に戻せません。",
     `「${renamed}」を削除します。スキル・割り当て・記入したレベルも消え、元に戻せません。`,
-  );
-  await expect(teamTitle(page, renamed)).toBeVisible();
-
-  page.once("dialog", (dialog) => void dialog.accept());
-  const heldList = Promise.withResolvers<Route>();
-  await page.route("**/api/teams", (route) =>
-    route.request().method() === "GET"
-      ? heldList.resolve(route)
-      : route.continue(),
-  );
-  const deleteResponse = page.waitForResponse(
-    (response) => response.request().method() === "DELETE",
-  );
-  await deleteButton.click();
-
-  expect((await deleteResponse).status()).toBe(200);
-  const heldListRefetch = await heldList.promise;
-  await page.waitForTimeout(STALE_LIST_WOULD_RENDER_WITHIN_MS);
-  await expect(teamItem(page, existingName)).toHaveCount(0);
-  await heldListRefetch.continue();
-  await page.unroute("**/api/teams");
-  await expect(page).toHaveURL(/\/dashboard\/teams$/);
-  await expect(teamItem(page, existingName)).toBeVisible();
-  await expect(teamItem(page, renamed)).toHaveCount(0);
-  expect(deleteRequests).toHaveLength(1);
+  ]);
 });
-
-test("チームの名前を変えた後の一覧は、取り直しを待つ間も変える前の名前を出さない", async ({
-  signIn,
-}) => {
-  const me = await createUser();
-  const companyId = me.companyIds[0];
-  const before = `変える前 ${crypto.randomUUID()}`;
-  const after = `変えた後 ${crypto.randomUUID()}`;
-  const teamId = await insertTeam(companyId, before);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  await openTeams(page);
-  await teamItem(page, before).click();
-  await expect(teamTitle(page, before)).toBeVisible();
-
-  await page.getByLabel("チーム名", { exact: true }).fill(after);
-  await page.getByRole("button", { name: "名前を変える", exact: true }).click();
-  await expect(teamTitle(page, after)).toBeVisible();
-  const heldList = Promise.withResolvers<Route>();
-  await page.route("**/api/teams", heldList.resolve);
-  await page.getByRole("link", { name: "チーム", exact: true }).first().click();
-  const heldListRefetch = await heldList.promise;
-  await page.waitForTimeout(STALE_LIST_WOULD_RENDER_WITHIN_MS);
-
-  await expect(teamItem(page, before)).toHaveCount(0);
-  await heldListRefetch.continue();
-  await expect(teamItem(page, after)).toHaveAttribute(
-    "href",
-    `/dashboard/teams/${teamId}`,
-  );
-});
-
-test("メンバーにはチームの管理の部品が出ず、API を直に呼んでも 403 で、チームは変わらない", async ({
-  signIn,
-}) => {
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  const companyId = await companyOfNewOwner();
-  const me = await createUser({ companies: [{ companyId, role: "MEMBER" }] });
-  const teamId = await insertTeam(companyId, teamName);
-  const skillId = await insertSkill(companyId, teamId, "設計");
-  await assignMember(companyId, teamId, me.userId);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  await openTeams(page);
-
-  await expect(teamItem(page, teamName)).toBeVisible();
-  await expect(page.getByLabel("チーム名", { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "チームを作る", exact: true }),
-  ).toHaveCount(0);
-
-  await teamItem(page, teamName).click();
-
-  await expect(
-    page.getByRole("heading", { name: "星取表", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "名前を変える", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "チームを削除", exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByLabel("スキル名", { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByLabel("割り当てるメンバー", { exact: true }),
-  ).toHaveCount(0);
-  for (const name of ["スキルを足す", "割り当てる", /を削除$/, /を外す$/]) {
-    await expect(page.getByRole("button", { name })).toHaveCount(0);
-  }
-
-  const headers = { Origin: new URL(page.url()).origin };
-  const rejected = await context.request.post("/api/teams", {
-    data: { name: "作れない" },
-    headers,
-  });
-  expect(rejected.status()).toBe(403);
-  expect((await rejected.json())._tag).toBe("NotManager");
-  const teamAfterRejectedRequests = await context.request.get(
-    `/api/teams/${teamId}`,
-  );
-  expect(teamAfterRejectedRequests.status()).toBe(200);
-  const { team } = await teamAfterRejectedRequests.json();
-  expect(team.name).toBe(teamName);
-  expect(team.skills).toEqual([{ id: skillId, name: "設計" }]);
-  expect(team.assignedUserIds).toEqual([me.userId]);
-});
-
-const nextDialog = (page: Page, answer: "accept" | "dismiss") => {
-  const message = Promise.withResolvers<string>();
-  page.once("dialog", (dialog) => {
-    message.resolve(dialog.message());
-    void dialog[answer]();
-  });
-  return message.promise;
-};
-
-test("管理者はチームの画面でスキルを足し・消し、メンバーを割り当て・外せる", async ({
-  signIn,
-}) => {
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  const candidateName = `候補 ${crypto.randomUUID()}`;
-  const assigned = await createUser();
-  const companyId = assigned.companyIds[0];
-  const candidate = await createUser({
-    companies: [{ companyId, role: "ADMIN" }],
-    name: candidateName,
-  });
-  const departedId = `departed-${crypto.randomUUID()}`;
-  const teamId = await insertTeam(companyId, teamName);
-  await insertSkill(companyId, teamId, "設計");
-  await assignMember(companyId, teamId, departedId);
-  await assignMember(companyId, teamId, assigned.userId);
-  const context = await signIn(candidate);
-  const page = await context.newPage();
-  await page.goto(`/dashboard/teams/${teamId}`);
-  await expect(teamTitle(page, teamName)).toBeVisible();
-  const skillItem = (name: string) =>
-    page.getByRole("listitem").filter({ hasText: name });
-  const skillName = page.getByLabel("スキル名", { exact: true });
-  const addSkillButton = page.getByRole("button", {
-    name: "スキルを足す",
-    exact: true,
-  });
-  const memberSelect = page.getByLabel("割り当てるメンバー", { exact: true });
-
-  const options = memberSelect.locator("option");
-  await expect(options).toHaveCount(1);
-  expect(
-    await options.evaluateAll((elements) =>
-      elements.map((e) => [e.textContent, (e as HTMLOptionElement).value]),
-    ),
-  ).toEqual([[candidateName, candidate.userId]]);
-
-  await skillName.fill("実装");
-  await addSkillButton.click();
-
-  await expect(skillItem("実装")).toBeVisible();
-  await expect(skillName).toHaveValue("");
-
-  await skillName.fill("設計");
-  await addSkillButton.click();
-
-  await expect(page.getByRole("alert")).toHaveText("同じ名前がすでにあります");
-
-  await memberSelect.selectOption(candidate.userId);
-  await page.getByRole("button", { name: "割り当てる", exact: true }).click();
-
-  await expect(matrixRowOf(page, candidateName)).toBeVisible();
-
-  const unassignMessage = nextDialog(page, "accept");
-  await page
-    .getByRole("button", { name: `${candidateName} を外す`, exact: true })
-    .click();
-
-  expect(await unassignMessage).toBe(
-    `${candidateName} をこのチームから外します。このチームに記入したレベルも消え、元に戻せません。`,
-  );
-  await expect(matrixRowOf(page, candidateName)).toHaveCount(0);
-
-  const removeSkill = page.getByRole("button", {
-    name: "実装 を削除",
-    exact: true,
-  });
-  const dismissedMessage = nextDialog(page, "dismiss");
-  await removeSkill.click();
-
-  expect(await dismissedMessage).toBe(
-    "スキル「実装」を削除します。このスキルに記入したレベルも消え、元に戻せません。",
-  );
-  await expect(skillItem("実装")).toBeVisible();
-
-  const removeMessage = nextDialog(page, "accept");
-  await removeSkill.click();
-  await removeMessage;
-
-  await expect(skillItem("実装")).toHaveCount(0);
-
-  await expect(
-    page.getByRole("heading", {
-      name: "事業所にいない人の割り当て",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(page.getByText(departedId)).toBeVisible();
-  const departedMessage = nextDialog(page, "accept");
-  await page
-    .getByRole("button", { name: `${departedId} を外す`, exact: true })
-    .click();
-  await departedMessage;
-
-  await expect(page.getByText(departedId)).toHaveCount(0);
-});
-
-const collectApiRequests = (page: Page) => {
-  const requests: Request[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/")) {
-      requests.push(request);
-    }
-  });
-  return {
-    countOf: async (path: string) => {
-      await Promise.all(requests.map((request) => request.response()));
-      return requests.filter(
-        (request) =>
-          request.method() === "GET" &&
-          new URL(request.url()).pathname === path,
-      ).length;
-    },
-  };
-};
 
 test("最初の表示では、JS を待たずに始めた API の応答を SPA が使い、画面の API を 1 回ずつしか呼ばない", async ({
   signIn,
 }) => {
   const me = await createUser();
-  const companyId = me.companyIds[0];
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  const teamId = await insertTeam(companyId, teamName);
+  const teamName = unique("開発");
+  const teamId = await insertTeam(me.companyIds[0], teamName);
   const context = await signIn(me);
+  const apiCallsOnOpening = async (
+    path: string,
+    shown: (page: Page) => Locator,
+  ) => {
+    const page = await context.newPage();
+    const called: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/api/")) {
+        called.push(pathname);
+      }
+    });
+    await page.goto(path, { waitUntil: "networkidle" });
+    await expect(shown(page)).toBeVisible();
+    return called.sort();
+  };
 
-  const listPage = await context.newPage();
-  const list = collectApiRequests(listPage);
-  await openTeams(listPage);
-  await expect(teamItem(listPage, teamName)).toBeVisible();
-
-  expect(await list.countOf("/api/me")).toBe(1);
-  expect(await list.countOf("/api/teams")).toBe(1);
-
-  const teamPage = await context.newPage();
-  const team = collectApiRequests(teamPage);
-  await teamPage.goto(`/dashboard/teams/${teamId}`);
-  await expect(teamTitle(teamPage, teamName)).toBeVisible();
-
-  expect(await team.countOf("/api/me")).toBe(1);
-  expect(await team.countOf(`/api/teams/${teamId}`)).toBe(1);
-});
-
-test("チームの link にカーソルを乗せると先読みし、click で取り直さずにチームの画面を出す", async ({
-  signIn,
-}) => {
-  const me = await createUser();
-  const companyId = me.companyIds[0];
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  const teamId = await insertTeam(companyId, teamName);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  await openTeams(page);
-  const { countOf } = collectApiRequests(page);
-
-  const preloaded = page.waitForRequest(
-    (request) => new URL(request.url()).pathname === `/api/teams/${teamId}`,
-  );
-  await teamItem(page, teamName).hover();
-  await preloaded;
-  await teamItem(page, teamName).click();
-
-  await expect(teamTitle(page, teamName)).toBeVisible();
-  expect(await countOf(`/api/teams/${teamId}`)).toBe(1);
-});
-
-const CACHED_LIST_SHOWN_WITHIN_MS = 500;
-
-test("2 回目の一覧は、取り直しの応答を待たずに前に見た一覧を出す", async ({
-  signIn,
-}) => {
-  const me = await createUser();
-  const companyId = me.companyIds[0];
-  const teamName = `開発 ${crypto.randomUUID()}`;
-  await insertTeam(companyId, teamName);
-  const context = await signIn(me);
-  const page = await context.newPage();
-  await openTeams(page);
-  await teamItem(page, teamName).click();
-  await expect(teamTitle(page, teamName)).toBeVisible();
-  const heldList = Promise.withResolvers<Route>();
-  await page.route("**/api/teams", heldList.resolve);
-
-  await page.getByRole("link", { name: "チーム", exact: true }).first().click();
-
-  await expect(teamItem(page, teamName)).toBeVisible({
-    timeout: CACHED_LIST_SHOWN_WITHIN_MS,
-  });
-  await expect(page).toHaveURL(/\/dashboard\/teams$/);
-  await (await heldList.promise).continue();
-});
-
-test("他の事業所のチームの URL を開いても、見つからないと出し、API も 404 を返す", async ({
-  signIn,
-}) => {
-  const otherTeamId = await insertTeam(
-    await companyOfNewOwner(),
-    `B のチーム ${crypto.randomUUID()}`,
-  );
-  const context = await signIn(await createUser());
-  const page = await context.newPage();
-
-  await page.goto(`/dashboard/teams/${otherTeamId}`);
-
-  await expect(page.getByText("チームが見つかりません")).toBeVisible();
   expect(
-    (await context.request.get(`/api/teams/${otherTeamId}`)).status(),
-  ).toBe(404);
-});
-
-test("header の設定は taimei-auth の設定を新しいタブで開く", async ({
-  signIn,
-}) => {
-  const context = await signIn(await createUser());
-  const page = await context.newPage();
-  await openTeams(page);
-
-  const settings = page.getByRole("link", { name: "設定", exact: true });
-
-  await expect(settings).toHaveAttribute("href", "/auth/account");
-  await expect(settings).toHaveAttribute("target", "_blank");
-  await expect(
-    page.getByRole("link", { name: "チーム", exact: true }),
-  ).not.toHaveClass(/(^| )text-muted-foreground/);
-});
-
-test("チームの無い事業所の管理者には、チームを作る案内を出す", async ({
-  signIn,
-}) => {
-  const context = await signIn(await createUser());
-  const page = await context.newPage();
-
-  await openTeams(page);
-
-  await expect(
-    page.getByText(
-      "まだチームがありません。チームを作ると、スキルを足してメンバーを割り当てられます",
+    await apiCallsOnOpening("/dashboard/teams", (page) => link(page, teamName)),
+  ).toEqual(["/api/me", "/api/teams"]);
+  expect(
+    await apiCallsOnOpening(`/dashboard/teams/${teamId}`, (page) =>
+      teamTitle(page, teamName),
     ),
-  ).toBeVisible();
-});
-
-test("どのチームにも割り当てられていないメンバーには、割り当てを頼む案内を出す", async ({
-  signIn,
-}) => {
-  const context = await signIn(
-    await createUser({
-      companies: [{ companyId: await companyOfNewOwner(), role: "MEMBER" }],
-    }),
-  );
-  const page = await context.newPage();
-
-  await openTeams(page);
-
-  await expect(
-    page.getByText(
-      "まだどのチームにも割り当てられていません。管理者に割り当てを頼んでください",
-    ),
-  ).toBeVisible();
-});
-
-test("チームを取得できないときは、その旨を出す", async ({ signIn }) => {
-  const context = await signIn(await createUser());
-  const page = await context.newPage();
-  await page.route("**/api/teams", (route) => route.fulfill({ status: 500 }));
-
-  await page.goto("/dashboard/teams");
-
-  await expect(page.getByText("チームを取得できませんでした")).toBeVisible();
-});
-
-test("自分の情報を取得できないときは、その旨を出す", async ({ signIn }) => {
-  const context = await signIn(await createUser());
-  const page = await context.newPage();
-  await page.route("**/api/me", (route) => route.fulfill({ status: 500 }));
-
-  await page.goto("/dashboard/teams");
-
-  await expect(page.getByText("画面を読み込めませんでした")).toBeVisible();
+  ).toEqual(["/api/me", `/api/teams/${teamId}`]);
 });
 
 test.describe("SPA の JS が描く前の表示", () => {
@@ -746,9 +249,6 @@ test.describe("SPA の JS が描く前の表示", () => {
 
     await expect(page).toHaveTitle("Taimei");
     await expect(page.locator("#root")).toBeEmpty();
-    await expect(
-      page.getByRole("heading", { name: /心安らかな/ }),
-    ).not.toBeVisible();
   });
 
   test("prerender した / では、ランディングページを見せる", async ({

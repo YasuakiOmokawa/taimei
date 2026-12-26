@@ -14,12 +14,12 @@ import {
   stageOf,
   WORKER_OBSERVABILITY,
 } from "./stages";
-import { readWorkerRuntime } from "./wrangler-config";
+import { readWranglerConfig } from "./wrangler-config";
 
-const productionWorkerRuntime = readWorkerRuntime();
+const wrangler = readWranglerConfig();
 
 const durableObjectOf = (bindingName: DurableObjectBindingName) => {
-  const declared = productionWorkerRuntime.durable_objects.bindings.find(
+  const declared = wrangler.durable_objects.bindings.find(
     ({ name }) => name === bindingName,
   );
   if (declared) {
@@ -76,15 +76,15 @@ const App = Cloudflare.Worker(
       main: bundleMainOf(entryOf(stage)),
       bundle: false,
       assets: {
-        directory: productionWorkerRuntime.assets.directory,
-        runWorkerFirst: [...productionWorkerRuntime.assets.run_worker_first],
-        notFoundHandling: productionWorkerRuntime.assets.not_found_handling,
+        directory: wrangler.assets.directory,
+        runWorkerFirst: [...wrangler.assets.run_worker_first],
+        notFoundHandling: wrangler.assets.not_found_handling,
       },
       compatibility: {
-        date: productionWorkerRuntime.compatibility_date,
-        flags: [...productionWorkerRuntime.compatibility_flags],
+        date: wrangler.compatibility_date,
+        flags: [...wrangler.compatibility_flags],
       },
-      crons: [...productionWorkerRuntime.triggers.crons],
+      crons: [...wrangler.triggers.crons],
       observability: WORKER_OBSERVABILITY,
       ...servedAtProps(stage),
       env: {

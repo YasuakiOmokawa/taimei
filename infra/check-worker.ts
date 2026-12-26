@@ -84,9 +84,7 @@ const readCloudflare = async <T>(path: string): Promise<T> => {
   return body.result;
 };
 
-const readLiveSettings = async (
-  workerName: string,
-): Promise<Map<string, WorkerSettings>> => {
+const readLiveSettings = async (workerName: string) => {
   const script = `/workers/scripts/${workerName}`;
   const [settings, subdomain, { deployments }] = await Promise.all([
     readCloudflare<{ observability?: { enabled?: boolean } | null }>(
@@ -95,33 +93,26 @@ const readLiveSettings = async (
     readCloudflare<{ enabled: boolean }>(`${script}/subdomain`),
     readCloudflare<{ deployments: Deployment[] }>(`${script}/deployments`),
   ]);
-  const versions = await Promise.all(
-    servingVersionIds(deployments).map(
-      async (versionId) =>
-        [
-          versionId,
-          await readCloudflare<{ resources: { bindings: WorkerBinding[] } }>(
-            `${script}/versions/${versionId}`,
-          ),
-        ] as const,
-    ),
+  return Promise.all(
+    servingVersionIds(deployments).map(async (versionId) => {
+      const { resources } = await readCloudflare<{
+        resources: { bindings: WorkerBinding[] };
+      }>(`${script}/versions/${versionId}`);
+      const live: WorkerSettings = {
+        bindings: resources.bindings,
+        workersDev: subdomain.enabled,
+        observability: settings.observability?.enabled ?? false,
+      };
+      return { versionId, live };
+    }),
   );
-  const live = new Map<string, WorkerSettings>();
-  for (const [versionId, version] of versions) {
-    live.set(versionId, {
-      bindings: version.resources.bindings,
-      workersDev: subdomain.enabled,
-      observability: settings.observability?.enabled ?? false,
-    });
-  }
-  return live;
 };
 
 if (import.meta.main) {
   const stage = stageOf(process.argv[2] ?? "");
   const expected = expectedWorkerSettings(stage);
-  const mismatches = [...(await readLiveSettings(stage.workerName))].flatMap(
-    ([versionId, live]) =>
+  const mismatches = (await readLiveSettings(stage.workerName)).flatMap(
+    ({ versionId, live }) =>
       workerMismatches(live, expected).map(
         (mismatch) => `${versionId}: ${mismatch}`,
       ),
