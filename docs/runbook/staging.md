@@ -69,12 +69,9 @@ bunx wrangler hyperdrive create taimei-staging \
 
 ## 6. 最初の deploy
 
-`deploy.yml` の本番の job が `needs: staging` を持つと、staging が通るまで本番に出せない。次の順で入れる。
+1〜5 を終えてから、main の Deploy を流す。本番の job は `needs: staging` なので、job `staging` が通るまで本番に出ない。
 
-1. 1〜5 を終える
-2. PR-A (staging の job まで。本番の job に `needs: staging` が無い) を merge し、main の Deploy の job `staging` が通ることを確かめる
-3. staging の URL (`https://taimei-staging.taimei-staging.workers.dev/dev-home`) から開発用アカウントでログインし、チームの作成・自分のレベルの記入・メンバーの一覧まで通ることを確かめる
-4. PR-B (本番の job に `needs: staging`) を merge する。以後は main の push ごとに staging、本番の順に進む
+Deploy が通ったら、staging の URL (`https://taimei-staging.taimei-staging.workers.dev/dev-home`) から開発用アカウントでログインし、チームの作成・自分のレベルの記入・メンバーの一覧まで通ることを確かめる。
 
 ## 7. 消して作り直す
 
@@ -82,7 +79,7 @@ bunx wrangler hyperdrive create taimei-staging \
 
 1. 手元で staging の credential を設定し、repo root で `bunx alchemy destroy infra/alchemy.run.ts --stage staging` を流す
 2. 最新の Deploy の run の job `staging` を re-run する (本番は出し直さない)
-3. 6 の 3 の操作が通ることを確かめる
+3. 6 のログインと操作が通ることを確かめる
 
 - 手作業の資源 (Neon project、Hyperdrive、Secrets Store、service token) は消えずに残る。Access の application は Worker と一緒に消え、2 で作り直される
 - taimei-auth の staging も作り直す時は、消すのは taimei が先、作るのは taimei-auth が先にする。taimei-auth を先に消すと、taimei の Service Binding が消えた script を指したまま残る

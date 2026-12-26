@@ -1,29 +1,28 @@
 # ADR-0013: フィーチャーフラグを Cloudflare Flagship に置き、公開中の機能を `GET /api/me` の応答で画面に渡す
 
-- **Status**: Accepted
-- **Date**: 2026-12-25
+- **Status**: Accepted (2026-12-25)
 - **References**: #756 (設計)、#763〜#767、taimei-auth の [ADR-0030](https://github.com/taimei-code/taimei-auth/blob/main/docs/adr/0030-feature-flags-by-flagship.md)、[用語](../../GLOSSARY.md#機能の公開)、[操作の手順](../runbook/production.md#フィーチャーフラグ)
 
 ## Context
 
-画面の framework の移行 (#756) では、新しい画面を事業所ごとに少しずつ公開し、不具合があれば deploy せずにすぐ戻したい。taimei-auth は同じ目的で Cloudflare Flagship を使っている (ADR-0030)。taimei もそれに揃える。画面への渡し方と本番以外での切り替え方は、同じにしない (下の表)。
+新しい機能は事業所ごとに少しずつ公開し、不具合があれば deploy せずにすぐ戻したい (#756)。taimei-auth は同じ目的で Cloudflare Flagship を使っている (ADR-0030)。taimei もそれに揃える。画面への渡し方と本番以外での切り替え方は、同じにしない (下の表)。
 
 ## Decision
 
 ### 置き場は Flagship にする
 
-- app と Worker の binding は `infra/alchemy.run.ts` で宣言する。flag とルールは dashboard で作り、宣言しない。宣言すると、dashboard での切り替えが定義との差として報告される
-- flag の Default は off にし、ルールは「`companyId` が事業所の id のリストのどれか」と「全体に公開 (条件の無いルール)」の 2 つの形に限る。dashboard では全体への公開を、どのルールにも当たらない時の割合を 100 にして作る
+- app と Worker の binding は `infra/alchemy.run.ts` で宣言する。flag とルールは Cloudflare の dashboard で作り、宣言しない。宣言すると、そこでの切り替えが定義との差として報告される
+- flag の Default は off にし、ルールは「`companyId` が事業所の id のリストのどれか」と「全体に公開 (条件の無いルール)」の 2 つの形に限る。Cloudflare の dashboard では全体への公開を、どのルールにも当たらない時の割合を 100 にして作る
 - 途中の割合での公開は使わない。どの事業所に公開したかを、運用者が選べないためである
 - 評価には事業所の id を `companyId` と `targetingKey` の両方で渡す。Flagship は割合の振り分けに既定で `targetingKey` を使い、値が無いと評価のたびに無作為に振り分ける。誤って途中の割合にしても、同じ事業所の結果は要求ごとに変わらない
 - 製品の評価は [`src/feature-flags.ts`](../../src/feature-flags.ts) だけが行い、session の事業所の id を必ず渡す
-- 評価できない時は未公開にする。timeout は taimei-auth の 2 秒より短くする。dashboard の起動が必ず `GET /api/me` を待つためである
+- 評価できない時は未公開にする。timeout は taimei-auth の 2 秒より短くする。画面の `/dashboard` の起動が必ず `GET /api/me` を待つためである
 - 無効にした flag は Default の値に依らず未公開にする。Flagship は無効の flag に Default を返すので、誤って on にしてあると、止めたつもりの機能が公開されたまま残る
 
 ### 公開中の機能は `GET /api/me` の応答に載せる
 
 - 応答の `releasedFeatures` が登録した flag ごとの真偽を持つ。画面は flag を評価しない
-- dashboard の document は JS を待たずに `/api/me` を取り始めるので、起動の時の要求は増えない
+- `/dashboard` の document は JS を待たずに `/api/me` を取り始めるので、起動の時の要求は増えない
 - 事業所を切り替えると SPA は document を読み直すので、切り替えた先の事業所の結果になる
 
 ### 本番以外では要求の header で上書きする
@@ -64,6 +63,6 @@
 
 - flag が隠すのは画面だけである。未公開の機能が使う API も、権限のある利用者は直接呼べる。flag を権限の検査の代わりにしない
 - 登録した flag がある間、`GET /api/me` は全ての flag の評価を待つ
-- dashboard の key を書き間違えても warning は出ない。flag をまだ作っていない時と区別できないためである
-- 切り替えが反映するまで約 1 分かかることがある。Cloudflare の文書は最大 30 秒と書くが、staging では停止に 42〜51 秒かかった (2026-12-25)
+- Cloudflare の dashboard で flag の key を書き間違えても warning は出ない。flag をまだ作っていない時と区別できないためである
+- 切り替えが反映するまで約 1 分かかることがある (Cloudflare の文書の最大 30 秒より長いことを観測した)
 - Flagship は open beta で、料金は公表されていない (2026-12 の時点)。無料の範囲で使えなくなったら、この ADR を見直す
