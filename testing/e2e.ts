@@ -1,16 +1,14 @@
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import path from "node:path";
+import { interruptedBySignal } from "./interruption";
 import { startServers } from "./servers";
 
 const PLAYWRIGHT_REPORTS_INTERRUPTION_WITHIN_MS = 3_000;
 const ALL_RESULTS = path.resolve("e2e/test-results");
 const results = path.join(ALL_RESULTS, `${Date.now()}-${process.pid}`);
 
-const interrupted = new AbortController();
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"] as const) {
-  process.on(signal, () => interrupted.abort());
-}
+const interrupted = interruptedBySignal();
 
 const playwrightExitCode = (env: Readonly<Record<string, string>>) =>
   new Promise<number>((resolve, reject) => {
@@ -19,7 +17,7 @@ const playwrightExitCode = (env: Readonly<Record<string, string>>) =>
       ["test", "-c", "e2e", ...process.argv.slice(2)],
       { stdio: "inherit", env: { ...process.env, ...env } },
     );
-    interrupted.signal.addEventListener("abort", () => {
+    interrupted.addEventListener("abort", () => {
       setTimeout(
         () => playwright.kill(),
         PLAYWRIGHT_REPORTS_INTERRUPTION_WITHIN_MS,
@@ -31,10 +29,10 @@ const playwrightExitCode = (env: Readonly<Record<string, string>>) =>
 
 const { env, stop } = await startServers({
   logDirectory: results,
-  interrupted: interrupted.signal,
+  interrupted,
 });
 try {
-  interrupted.signal.throwIfAborted();
+  interrupted.throwIfAborted();
   process.exitCode = await playwrightExitCode({
     ...env,
     E2E_RESULTS: results,

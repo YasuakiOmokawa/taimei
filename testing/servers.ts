@@ -66,16 +66,24 @@ const buildWeb = async (directory: string) => {
   await run("bun", ["web/prerender.ts", directory]);
 };
 
-const allUnlessOneFails = async (
+const allUnlessOneFails = async <T>(
   interrupted: AbortSignal,
-  tasks: readonly ((giveUp: AbortSignal) => Promise<void>)[],
+  tasks: readonly ((giveUp: AbortSignal) => Promise<T>)[],
 ) => {
   const failed = new AbortController();
   const giveUp = AbortSignal.any([interrupted, failed.signal]);
-  await Promise.all(
-    tasks.map((task) => task(giveUp).catch((error) => failed.abort(error))),
+  const results = await Promise.allSettled(
+    tasks.map((task) =>
+      task(giveUp).catch((error) => {
+        failed.abort(error);
+        throw error;
+      }),
+    ),
   );
   failed.signal.throwIfAborted();
+  return results.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
+  );
 };
 
 export const startServers = async ({
@@ -125,7 +133,7 @@ export const startServers = async ({
 
   const startApp = async (giveUp: AbortSignal) => {
     await Promise.all([migrateAppDatabase(appDatabase), buildWeb(web)]);
-    await startProcess(
+    return startProcess(
       started,
       {
         name: "taimei",
@@ -156,15 +164,18 @@ export const startServers = async ({
     );
   };
 
-  await allUnlessOneFails(interrupted, [startAuth, startApp]);
+  const exits = await allUnlessOneFails(interrupted, [startAuth, startApp]);
 
   const running = started.move();
   return {
+    runId,
+    files,
     env: {
       APP_BASE_URL: appUrl,
       AUTH_BASE_URL: authUrl,
       APP_DATABASE_URL: `${AS_OWNER}/${appDatabase}`,
     },
+    exited: () => Promise.race(exits.map((exit) => exit())),
     stop: () => running.disposeAsync(),
   };
 };
