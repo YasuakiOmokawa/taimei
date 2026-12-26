@@ -68,7 +68,8 @@ const teamRoute = (teamId: string) =>
 
 const goAfterChange = (changed: Mutation.Changed, route: DashboardRoute) =>
   Mutation.Changed.match(changed, {
-    TeamCreated: ({ teamId }) => [goTo(teamRoute(teamId))],
+    TeamCreated: ({ teamId }) =>
+      route._tag === "Teams" ? [goTo(teamRoute(teamId))] : [],
     Team: () => [],
     TeamDeleted: ({ teamId }) =>
       Equal.equals(route, teamRoute(teamId))

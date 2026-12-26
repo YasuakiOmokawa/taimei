@@ -185,3 +185,20 @@ it("指で触れただけの link は、先に取得しない", TEAMS, function*
   yield* d.ignored(d.hover("メンバー", "touch"));
   d.sees("");
 });
+
+it(
+  "作成の応答が届く前に別の画面へ移っていれば、その画面のままで、一覧を開くと作ったチームが出る",
+  [TEAMS, { "POST /api/teams": HELD }],
+  function* (d) {
+    yield* d.type("チーム名", "新しいチーム");
+    yield* d.press("チームを作る");
+    yield* d.go(MEMBERS);
+    d.look();
+    yield* d.answer("POST /api/teams", CREATED);
+    d.sees("");
+    expect(d.history()).toEqual([TEAMS, MEMBERS]);
+    d.on("GET /api/teams", teams({ NEW: "新しいチーム" }));
+    yield* d.go(TEAMS);
+    expect(d.screen()).toContain("- [新しいチーム](/dashboard/teams/NEW)");
+  },
+);
