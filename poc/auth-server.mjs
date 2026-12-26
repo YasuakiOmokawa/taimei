@@ -39,4 +39,5 @@ for (const migration of ["db/migrate.js", "db/migrate-manual.js"]) {
     throw new Error(`${migration} が失敗した`);
   }
 }
+console.log(`AT auth-start ${new Date().toISOString().slice(11, 23)}`);
 process.exit(await run("testing/server.js").exited);

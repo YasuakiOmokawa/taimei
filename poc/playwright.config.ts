@@ -19,10 +19,11 @@ export default defineConfig({
   forbidOnly: true,
   retries: 2,
   workers: 1,
-  reporter: [["list"]],
+  reporter: [["list"], ["./at-reporter.ts"]],
   webServer: [
     {
       name: "auth",
+      stdout: "pipe",
       command: "bun poc/auth-server.mjs",
       url: "http://127.0.0.1:3100/health",
       cwd,
@@ -30,6 +31,7 @@ export default defineConfig({
     },
     {
       name: "app",
+      stdout: "pipe",
       command: "bash poc/app-server.sh",
       url: "http://127.0.0.1:3001/",
       cwd,

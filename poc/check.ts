@@ -8,6 +8,9 @@ const CHECKS = {
   browser: "bash poc/browser.sh",
 } as const;
 
+const KEPT =
+  /^\s*(Tests|Duration|.*\bAT |\d+ (passed|flaky))\b|^\s*✓.*\d(ms|s)\)?$/;
+
 type Check = keyof typeof CHECKS;
 
 const isCheck = (name: string): name is Check => Object.hasOwn(CHECKS, name);
@@ -31,7 +34,7 @@ const run = (check: Check) =>
         passed
           ? text
               .split("\n")
-              .filter((line) => /^\s*(Tests|\d+ (passed|flaky))\b/.test(line))
+              .filter((line) => KEPT.test(line))
               .join("\n")
           : text,
       );

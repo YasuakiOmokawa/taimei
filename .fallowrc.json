@@ -17,7 +17,8 @@
     "poc/vitest.config.ts",
     "poc/auth-server.mjs",
     "poc/bundle-auth.mjs",
-    "poc/ci-wait.ts"
+    "poc/ci-wait.ts",
+    "poc/at-reporter.ts"
   ],
   "ignoreDependencies": [
     "@effect/tsgo",
