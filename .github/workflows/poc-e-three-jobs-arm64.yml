@@ -38,3 +38,4 @@ jobs:
       - run: bun poc/check.ts ${{ matrix.checks }}
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NO_COLOR: "1"
