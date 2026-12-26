@@ -11,6 +11,7 @@
     "infra/check-worker.ts",
     "infra/check-drift.ts",
     "scripts/check.ts",
+    "scripts/ci-wait.ts",
     "scripts/guard-stacked-merge.ts",
     "scripts/restore-timers-after-each-test.ts",
     "scripts/web-domain-projects.ts",

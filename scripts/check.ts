@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import { CHECKS, type Check, PREPARATIONS } from "./checks";
 
-const COUNTS = /^\s*(Tests\s|\d+ (passed|skipped))/;
+const KEPT_WHEN_PASSED = /^\s*(Tests\s|\d+ (passed|skipped)|PostgreSQL \d)/;
 const PASSED_ONLY_AFTER_RETRY = /^\s*\d+ flaky/m;
 
 const running = new Map<string, () => void>();
@@ -28,7 +28,7 @@ const passes = async (name: string, command: string) => {
   const text = stripVTControlCharacters(Buffer.concat(output).toString());
   const shown =
     passed && !PASSED_ONLY_AFTER_RETRY.test(text)
-      ? text.split("\n").filter((line) => COUNTS.test(line))
+      ? text.split("\n").filter((line) => KEPT_WHEN_PASSED.test(line))
       : [text];
   console.log(
     [`${passed ? "✓" : "✗"} ${name} ${seconds}s`, ...shown].join("\n"),
