@@ -63,6 +63,23 @@ describe("gh pr merge の前の hook", () => {
     "echo $((1<<2))\ngh pr merge 41 -d",
     "(( x = 1 << 3 ))\ngh pr merge 41 -d",
     "cat <<EOF\nEOF) it's\nEOF\ngh pr merge 41 -d",
+    "echo 'gh pr merge 41 -d' | bash",
+    "echo gh pr merge 41 -d | bash",
+    "echo 'gh pr merge 41 -d' |\n  bash",
+    "echo 'gh pr merge 41 -d' |& tee log | bash -s",
+    "printf 'cd web\\ngh pr merge 41 -d\\n' | sh",
+    "cat <<'EOF' | bash\ngh pr merge 41 -d\nEOF",
+    "bash <(echo 'gh pr merge 41 -d')",
+    `echo "gh pr merge 41 --body 'A & B' -d" | bash`,
+    `echo 'gh pr merge 7 -d --repo="owner/repo"' | bash`,
+    "cat <(echo 'gh pr merge 41 -d') | bash",
+    "gh pr merge 41 --body-file <(echo hi) -d",
+    "echo 'gh pr merge 41 -d' | /usr/bin/env timeout 60 nohup bash",
+    "echo 'gh pr merge 41 -d' | # run\n\nsudo bash",
+    "printf '%s\\n' '# merge' 'gh pr merge 41 -d' | bash",
+    "echo 'gh pr merge 41 \\\n -d' | bash",
+    "cat <<'EOF' |\ndon't\nEOF\nwc -l\ngh pr merge 41 -d # that's all",
+    `gh pr merge 41 '-d'; echo "it's" | sh`,
   ])(
     "下流の open な PR の base を --delete-branch で消す merge (%s) を止め、下流の番号と直し方を出す",
     (command) => {
@@ -109,6 +126,17 @@ describe("gh pr merge の前の hook", () => {
     expect(stderr).toContain("--delete-branch を外して merge");
   });
 
+  it.each(["./gh", "../bin/gh", "bin/gh", "$HOME/bin/gh", "~x/gh"])(
+    "どの file か決まらない path の gh (%s) は、実行せずに止める",
+    (binary) => {
+      const { status, stderr } = runGuard(`echo ${binary} pr merge 41 -d`);
+
+      expect(status).toBe(2);
+      expect(stderr).toContain("実行しない");
+      expect(stderr).toContain("--delete-branch を外して merge");
+    },
+  );
+
   it.each([
     "gh pr merge 41 --squash",
     "gh pr merge 50 --squash --delete-branch",
@@ -122,6 +150,14 @@ describe("gh pr merge の前の hook", () => {
     "git commit -m 'gh pr merge 41 --delete-branch'",
     "cat > note.md <<'EOF'\n$(gh pr merge 41 -d)\nEOF",
     "grep -c 'gh pr merge 41 -d' note.md",
+    "echo 'gh pr merge 41 -d' | tee note.md; bash x.sh",
+    "echo 'gh pr merge 41 -d' || bash x.sh",
+    `gh pr merge 50 -d; echo "it's done" | ssh host cat`,
+    "bash check.sh | grep -c 'gh pr merge 41 -d'",
+    "grep -rn 'gh pr merge 41 -d' docs | grep -v sh",
+    "cat <<'EOF' |\ngh pr merge 41 -d\nEOF\ntee note.md",
+    "bash <<'EOF'\ngit commit -m 'gh pr merge 41 -d'\nEOF",
+    "diff <(echo 'gh pr merge 41 -d') note.md",
     `echo "it's`,
     "gh pr view 41",
     "echo done",

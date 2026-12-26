@@ -1,15 +1,52 @@
+type Command = Readonly<{ words: string[]; inputs: string[] }>;
 type Heredoc = Readonly<{
   end: string;
   isIndented: boolean;
   isExpanded: boolean;
   isInSubstitution: boolean;
-  reader: readonly string[];
+  reader: Command;
 }>;
 type ReadAs = "commands" | "text";
 type Rule = readonly [pattern: RegExp, read: (taken: string) => void];
 
 const ARITHMETIC = /\(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\)/y;
 const RUNS_ITS_INPUT = /^(?:.*\/)?(?:(?:ba|da|k|z)?sh|su|ssh|eval)$/;
+
+const COMES_BEFORE_COMMAND =
+  /^(?:(?:.*\/)?(?:sudo|env|xargs|command|exec|time|timeout|nohup|nice)|[{!]|-.*|\d.*|\w+=.*)$/;
+
+const runsItsInput = (words: readonly string[]) =>
+  RUNS_ITS_INPUT.test(
+    words.find((word) => !COMES_BEFORE_COMMAND.test(word)) ?? "",
+  );
+
+const roughCommandsIn = (text: string) =>
+  text
+    .replaceAll("\\\n", " ")
+    .split(/\\n|[\n;&|]/)
+    .map((command) =>
+      command.split(/[\s'"`()]+/).filter((word) => word !== ""),
+    );
+
+const readableCommandsIn = (text: string) => {
+  try {
+    return commandsIn(text);
+  } catch {
+    return [];
+  }
+};
+
+const commandsPipedIn = (pipeline: readonly Command[]) =>
+  pipeline
+    .slice(
+      0,
+      Math.max(
+        0,
+        pipeline.findLastIndex(({ words }) => runsItsInput(words)),
+      ),
+    )
+    .flatMap(({ words, inputs }) => [words.join(" "), ...inputs])
+    .flatMap((text) => [...readableCommandsIn(text), ...roughCommandsIn(text)]);
 
 const scriptsRunBy = (words: readonly string[]) => {
   const runner = words.findIndex((word) => RUNS_ITS_INPUT.test(word));
@@ -22,6 +59,7 @@ export const commandsIn = (
 ): string[][] => {
   const commands: string[][] = [];
   const nested: string[][] = [];
+  const pipelines: Command[][] = [];
   const heredocs: Heredoc[] = [];
   let at = 0;
 
@@ -86,7 +124,8 @@ export const commandsIn = (
 
   const readHeredoc = (heredoc: Heredoc) => {
     const body = takeHeredocBody(heredoc);
-    readInput(heredoc.reader, body);
+    readInput(heredoc.reader.words, body);
+    heredoc.reader.inputs.push(body);
     if (heredoc.isExpanded) {
       readInside(body, "text");
     }
@@ -158,11 +197,29 @@ export const commandsIn = (
   };
 
   const readCommands = (end?: ")") => {
-    let words: string[] = [];
+    let command: Command = { words: [], inputs: [] };
+    let pipeline: Command[] = [];
+    let isAfterPipe = false;
     let openParentheses = 0;
     const finish = () => {
-      commands.push(words);
-      words = [];
+      commands.push(command.words);
+      pipeline.push(command);
+      command = { words: [], inputs: [] };
+    };
+    const finishPipeline = () => {
+      finish();
+      pipelines.push(pipeline);
+      pipeline = [];
+    };
+    const readProcessSubstitution = () => {
+      const start = at;
+      readCommands(")");
+      if (runsItsInput(command.words)) {
+        nested.push(...roughCommandsIn(script.slice(start, at)));
+      }
+      takeEnd(/\)/y);
+      command.words.push(script.slice(start - "<(".length, at));
+      isAfterPipe = false;
     };
     const moveInParentheses = (step: 1 | -1) => {
       openParentheses += step;
@@ -173,12 +230,15 @@ export const commandsIn = (
       [
         /\n/y,
         () => {
-          finish();
+          if (!isAfterPipe) {
+            finishPipeline();
+          }
           heredocs.splice(0).forEach(readHeredoc);
         },
       ],
       [ARITHMETIC, (taken) => readInside(taken.slice(2, -2), "text")],
-      [/[<>]?\(/y, () => moveInParentheses(1)],
+      [/[<>]\(/y, readProcessSubstitution],
+      [/\(/y, () => moveInParentheses(1)],
       [/\)/y, () => moveInParentheses(-1)],
       [
         /\d*<<(?!<)-?[ \t]*/y,
@@ -189,21 +249,36 @@ export const commandsIn = (
             isIndented: operator.includes("-"),
             isExpanded: !/['"\\]/.test(script.slice(start, at)),
             isInSubstitution: end !== undefined,
-            reader: words,
+            reader: command,
           });
         },
       ],
-      [/\d*<<<[ \t]*/y, () => readInput(words, readWord() ?? "")],
+      [
+        /\d*<<<[ \t]*/y,
+        () => {
+          const input = readWord() ?? "";
+          readInput(command.words, input);
+          command.inputs.push(input);
+        },
+      ],
       [/(?:\d*(?:>>?|<)|&>>?)[&|]?[ \t]*/y, () => readWord()],
-      [/[;&|]/y, finish],
+      [
+        /\|(?!\|)&?/y,
+        () => {
+          finish();
+          isAfterPipe = true;
+        },
+      ],
+      [/\|\||[;&]/y, finishPipeline],
     ];
     const isAtEnd = () => openParentheses === 0 && script[at] === end;
     while (at < script.length && !isAtEnd()) {
       if (!readBy(rules)) {
-        words.push(readWord() ?? take(/[\s\S]/y) ?? "");
+        command.words.push(readWord() ?? take(/[\s\S]/y) ?? "");
+        isAfterPipe = false;
       }
     }
-    finish();
+    finishPipeline();
   };
 
   if (readAs === "text") {
@@ -214,6 +289,7 @@ export const commandsIn = (
   return [
     ...commands,
     ...nested,
+    ...pipelines.flatMap(commandsPipedIn),
     ...commands.flatMap(scriptsRunBy).flatMap((inner) => commandsIn(inner)),
   ];
 };
