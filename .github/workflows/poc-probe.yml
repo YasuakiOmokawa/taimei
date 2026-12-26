@@ -1,0 +1,72 @@
+name: PoC probe
+
+on:
+  push:
+    branches: [poc/2026-12-26-ci-p99-github-runner]
+
+permissions:
+  contents: read
+
+jobs:
+  auth-bundle:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Restore the auth server bundle that the package will ship
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .auth-bundle
+          key: auth-bundle-6887ec5e8463b6c43394f374cd8aa3911135d3e7-1
+          enableCrossOsArchive: true
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: taimei
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: taimei-code/taimei-auth
+          ref: 6887ec5e8463b6c43394f374cd8aa3911135d3e7
+          path: taimei-auth
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          bun-version: "1.4"
+      - name: Bundle taimei-auth at the commit of the SDK 8.0.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd taimei-auth
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build:packages
+          bun run build:web:non-production
+          bun ../taimei/poc/bundle-auth.ts . ../.auth-bundle
+
+  probe:
+    needs: auth-bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            channel: chrome
+          - runner: ubuntu-26.04-arm
+            channel: ""
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .auth-bundle
+          key: auth-bundle-6887ec5e8463b6c43394f374cd8aa3911135d3e7-1
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - run: bash poc/probe.sh
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RUNNER: ${{ matrix.runner }}
+          E2E_CHANNEL: ${{ matrix.channel }}
