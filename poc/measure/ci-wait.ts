@@ -69,6 +69,7 @@ const waits = attempts.map(({ run_started_at, jobs }) =>
 const failed = attempts.filter(({ conclusion }) => conclusion === "failure");
 console.log(`runs ${attempts.length}  failed ${failed.length}`);
 console.log(`wait     ${summary(waits)}`);
+console.log(`all      ${waits.join(" ")}`);
 
 const byJob = Map.groupBy(
   attempts.flatMap(({ run_started_at, jobs }) =>
