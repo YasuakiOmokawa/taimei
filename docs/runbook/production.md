@@ -99,5 +99,6 @@ app を定義から消しても、alchemy は app を消さない。flag とル�
 | zone `taimei-code.com` の custom domain 以外の DNS | Worker の資源ではなく、taimei-auth と共有している |
 | Flagship の flag とルール | dashboard で切り替える ([ADR-0013](../adr/0013-feature-flags-by-flagship.md)) |
 | GitHub の Environment と Cloudflare の token | token を作る権限を CI に渡さない |
+| GitHub の「Automatically delete head branches」(有効) | repo の設定は alchemy の定義の対象でない。無効にして `--delete-branch` で merge すると、その branch に向けた PR が閉じて開き直せない。有効なら PR の向き先が merge 先に変わる |
 | `wrangler.jsonc` | local の開発 (`wrangler dev`) と bundle の build に使い、定義が本番の値を読む出どころでもある |
 | alchemy の state の置き場 (Worker `alchemy-state-store-taimei` と、Secrets Store の鍵と token) | 最初の deploy が作る。消すと state を失う |
