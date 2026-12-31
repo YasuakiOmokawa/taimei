@@ -154,9 +154,9 @@ it("comment に失敗したら本文を更新しない (更新すると次の回
 it("@scope の package 名を mention にしない", async () => {
   const { writes } = await report(audit(["@scope/a", "GHSA-low", "low"]), []);
 
-  const shown = writes[0]?.body.replace(/<!--.*-->/, "");
-  expect(shown).toContain("scope/a");
-  expect(shown).not.toContain("@scope");
+  const [, ...shown] = writes[0]?.body.split("\n") ?? [];
+  expect(shown.join()).toContain("scope/a");
+  expect(shown.join()).not.toContain("@scope");
 });
 
 it.each([
