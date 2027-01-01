@@ -1,10 +1,11 @@
 import * as Sentry from "@sentry/cloudflare";
 import type { ExecutionContext } from "hono";
-import { db } from "@/db/drizzle/client";
-import { runWithRequestPool } from "@/db/drizzle/pool";
+import { withRequestDb } from "@/db/request-db";
+import type { UnscopedDb } from "@/db/scoped";
 import { purgeDeparted } from "@/src/lib/purge-departed";
 import { sendErrorReportsTo } from "@/src/lib/report-error";
-import { companyTeamListOf, createApp, type Env } from "./app";
+import { runPointsOn } from "@/src/services";
+import { createApp, type Env, teamListsOf } from "./app";
 import { checkMembershipsOf, sessionOf } from "./auth";
 
 export { CompanyTeamListDurableObject } from "./company-team-list-durable-object";
@@ -13,26 +14,32 @@ sendErrorReportsTo(Sentry.captureException);
 
 const app = createApp(sessionOf);
 
-const inRequestPool = <T>(
+const usingDb = <T>(
   env: Env,
   ctx: ExecutionContext,
-  fn: () => Promise<T>,
+  use: (db: UnscopedDb) => Promise<T>,
 ) =>
-  runWithRequestPool(
+  withRequestDb(
     env.HYPERDRIVE.connectionString,
     (promise) => ctx.waitUntil(promise),
-    fn,
+    use,
   );
 
 export const handler = {
   fetch: (request: Request, env: Env, ctx: ExecutionContext) =>
-    inRequestPool(env, ctx, async () => app.fetch(request, env, ctx)),
+    usingDb(env, ctx, async (db) =>
+      app.fetch(
+        request,
+        { ...env, runPointsFor: runPointsOn(db, teamListsOf(env)) },
+        ctx,
+      ),
+    ),
   scheduled: async (_controller: unknown, env: Env, ctx: ExecutionContext) => {
-    const report = await inRequestPool(env, ctx, () =>
+    const report = await usingDb(env, ctx, (db) =>
       purgeDeparted({
         db,
         checkMemberships: checkMembershipsOf(env),
-        teamListOf: (companyId) => companyTeamListOf(env, companyId),
+        teamListOf: teamListsOf(env),
         startedAt: new Date(),
       }),
     );

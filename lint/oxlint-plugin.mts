@@ -372,39 +372,34 @@ export const RULES: Readonly<Record<string, Rule>> = {
     ],
     ok: ["export const withOther = pair(CompanyId, 1);"],
   },
-  "db-client-only-in-run-points": {
+  "request-db-only-in-entries": {
     guards:
-      "事業所の分離。接続を直に持つと、任意の事業所 id で読み取りの関数を呼べる",
+      "事業所の分離。接続を作れると、任意の事業所 id で読み取りの関数を呼べる",
     in: ["**"],
     except: [
       "web/**",
-      "db/__tests__/client.test.ts",
-      "db/drizzle/client.ts",
-      "src/__tests__/worker.test.ts",
-      "src/services/index.ts",
+      "db/__tests__/request-db.test.ts",
       "src/worker.ts",
       "testing/check-staging-database.ts",
-      "testing/non-production-database.ts",
       "testing/staging-worker.ts",
     ],
     message:
-      "接続を持つ db/drizzle/client と db/drizzle/pool は、Service の実行口 (src/services/index.ts)・Worker の入口 (src/worker.ts)・本番以外の入口 (testing/) だけが使う。query は Service の中で Db・ReadDb から書く",
-    imports: /^db\/drizzle\/(client|pool)(\.[jt]s)?$/,
+      "接続を作る db/request-db は、Worker の入口 (src/worker.ts) と本番以外の入口 (testing/) だけが使う。query は Service の中で Db・ReadDb から書く",
+    imports: /^db\/request-db(\.[jt]s)?$/,
     bad: [
-      'import { db } from "@/db/drizzle/client";',
-      'import { currentPool } from "@/db/drizzle/pool";',
-      'import type { Client } from "./db/drizzle/client";',
-      'export { db } from "./db/drizzle/client.js";',
+      'import { withRequestDb } from "@/db/request-db";',
+      'import type { withRequestDb } from "./db/request-db";',
+      'export { withRequestDb } from "./db/request-db.js";',
       {
         at: "db/__tests__/probe.ts",
-        code: 'export const lazy = () => import("../drizzle/client");',
+        code: 'export const lazy = () => import("../request-db");',
       },
       {
-        at: "db/drizzle/probe.ts",
-        code: 'export { currentPool } from "./pool";',
+        at: "db/probe.ts",
+        code: 'export { withRequestDb } from "./request-db";',
       },
     ],
-    ok: ['import { nearClient } from "./client";'],
+    ok: ['import { nearby } from "./request-db";'],
   },
   "effect-http-only-in-contract-adapters": {
     guards:
@@ -549,7 +544,7 @@ export const RULES: Readonly<Record<string, Rule>> = {
       "// eslint-disable-next-line no-var -- 理由\nvar a = 1;",
       "// oxlint-disable-next-line no-var, -- -- 理由\nvar a = 1;",
       "// oxlint-disable-next-line no-var, taimei/no-persistence-in-web -- 理由\nvar a = 1;",
-      "// oxlint-disable-next-line db-client-only-in-run-points -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line request-db-only-in-entries -- 理由\nvar a = 1;",
       "// oxlint-disable-next-line taimei/disable-directive-names-rule-and-reason -- 理由\nvar a = 1;",
     ],
     ok: [

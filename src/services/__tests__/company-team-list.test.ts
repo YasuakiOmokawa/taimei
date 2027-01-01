@@ -216,9 +216,9 @@ it("書き直す値の形が違うと、DO に置かずに消して、1 回報�
 });
 
 const insert = (name: string) =>
-  Db.use((tx) =>
-    Effect.promise(() => tx.insert(teams).values({ companyId: COMPANY, name })),
-  ).pipe(Effect.as(name));
+  Db.use((db) => Effect.promise(() => db.insert(teams, [{ name }]))).pipe(
+    Effect.as(name),
+  );
 
 type Write = Effect.Effect<string, string, Db>;
 
@@ -278,7 +278,7 @@ it.each<[string, WriteScene, string, number]>([
   [
     "版を増やす文を DB が拒む",
     { arrange: renameBump },
-    "TeamServiceError |  | ",
+    "UnexpectedDbAnswer |  | ",
     0,
   ],
   [
@@ -322,13 +322,13 @@ it.each<[string, WriteScene, string, number]>([
     }),
 );
 
-it("版を上げずに teams を書いた本物の commit は DB が拒み、TeamServiceError を返して行を残さない", async () => {
+it("版を上げずに teams を書いた本物の commit は DB が拒み、UnexpectedDbAnswer を返して行を残さない", async () => {
   try {
     expect(
       await outcomeOf(
         writeInCompanyScope(ownerDb, COMPANY, insert("残らない")),
       ),
-    ).toBe("TeamServiceError");
+    ).toBe("UnexpectedDbAnswer");
     expect(
       await ownerDb.select().from(teams).where(eq(teams.companyId, COMPANY)),
     ).toEqual([]);

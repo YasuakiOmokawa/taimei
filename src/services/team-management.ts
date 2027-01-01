@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { NAME_MAX_LENGTH } from "@/db/column-values";
 import {
@@ -10,7 +10,6 @@ import {
   teamAssignments,
   teams,
 } from "@/db/drizzle/schema";
-import { companyFilter } from "@/db/scoped";
 import {
   DuplicateName,
   InvalidName,
@@ -22,7 +21,6 @@ import {
 import { Db } from "./db-service";
 import {
   AuthorizationContext,
-  CompanyContext,
   CompanyMembers,
   isManager,
 } from "./request-session";
@@ -30,8 +28,8 @@ import {
   decodeSkillId,
   decodeTeamId,
   findTeam,
+  orWhenNone,
   runQuery,
-  runWrite,
 } from "./team-queries";
 
 const decodeTeamOrSkillName = Schema.decodeUnknownEffect(
@@ -46,7 +44,6 @@ export const teamManagement = Effect.gen(function* () {
     return yield* new NotManager();
   }
   const db = yield* Db;
-  const { companyId } = yield* CompanyContext;
   const companyMembers = yield* CompanyMembers;
 
   return {
@@ -54,13 +51,9 @@ export const teamManagement = Effect.gen(function* () {
       name: string,
     ) {
       const validName = yield* decodeName(name);
-      const [team] = yield* runWrite(
-        db,
-        (tx) =>
-          tx
-            .insert(teams)
-            .values({ companyId, name: validName })
-            .returning({ id: teams.id }),
+      const [team] = yield* runQuery(
+        () =>
+          db.insert(teams, [{ name: validName }]).returning({ id: teams.id }),
         { [TEAMS_NAME_UNIQUE]: () => new DuplicateName() },
       );
       return team;
@@ -72,34 +65,22 @@ export const teamManagement = Effect.gen(function* () {
     ) {
       const validName = yield* decodeName(name);
       const id = yield* decodeTeamId(teamId);
-      const renamed = yield* runWrite(
-        db,
-        (tx) =>
-          tx
-            .update(teams)
-            .set({ name: validName })
-            .where(and(eq(teams.id, id), companyFilter(teams, companyId)))
+      yield* runQuery(
+        () =>
+          db
+            .update(teams, { name: validName }, eq(teams.id, id))
             .returning({ id: teams.id }),
         { [TEAMS_NAME_UNIQUE]: () => new DuplicateName() },
-      );
-      if (renamed.length === 0) {
-        return yield* new TeamNotFound({ teamId });
-      }
+      ).pipe(orWhenNone(() => new TeamNotFound({ teamId })));
     }),
 
     deleteTeam: Effect.fn("TeamManagement.deleteTeam")(function* (
       teamId: string,
     ) {
       const id = yield* decodeTeamId(teamId);
-      const deleted = yield* runQuery(() =>
-        db
-          .delete(teams)
-          .where(and(eq(teams.id, id), companyFilter(teams, companyId)))
-          .returning({ id: teams.id }),
-      );
-      if (deleted.length === 0) {
-        return yield* new TeamNotFound({ teamId });
-      }
+      yield* runQuery(() =>
+        db.delete(teams, eq(teams.id, id)).returning({ id: teams.id }),
+      ).pipe(orWhenNone(() => new TeamNotFound({ teamId })));
     }),
 
     addSkill: Effect.fn("TeamManagement.addSkill")(function* (
@@ -107,13 +88,9 @@ export const teamManagement = Effect.gen(function* () {
       name: string,
     ) {
       const validName = yield* decodeName(name);
-      const team = yield* findTeam(db, companyId, teamId);
-      yield* runWrite(
-        db,
-        (tx) =>
-          tx
-            .insert(skills)
-            .values({ companyId, teamId: team.id, name: validName }),
+      const team = yield* findTeam(db, teamId);
+      yield* runQuery(
+        () => db.insert(skills, [{ teamId: team.id, name: validName }]),
         {
           [SKILLS_TEAM_FK]: () => new TeamNotFound({ teamId }),
           [SKILLS_NAME_UNIQUE]: () => new DuplicateName(),
@@ -125,31 +102,23 @@ export const teamManagement = Effect.gen(function* () {
       skillId: string,
     ) {
       const id = yield* decodeSkillId(skillId);
-      const removed = yield* runQuery(() =>
-        db
-          .delete(skills)
-          .where(and(eq(skills.id, id), companyFilter(skills, companyId)))
-          .returning({ id: skills.id }),
-      );
-      if (removed.length === 0) {
-        return yield* new SkillNotFound();
-      }
+      yield* runQuery(() =>
+        db.delete(skills, eq(skills.id, id)).returning({ id: skills.id }),
+      ).pipe(orWhenNone(() => new SkillNotFound()));
     }),
 
     assign: Effect.fn("TeamManagement.assign")(function* (
       teamId: string,
       userId: string,
     ) {
-      const team = yield* findTeam(db, companyId, teamId);
+      const team = yield* findTeam(db, teamId);
       if (!companyMembers.some((member) => member.userId === userId)) {
         return yield* new NotCompanyMember({ userId });
       }
-      yield* runWrite(
-        db,
-        (tx) =>
-          tx
-            .insert(teamAssignments)
-            .values({ companyId, teamId: team.id, userId })
+      yield* runQuery(
+        () =>
+          db
+            .insert(teamAssignments, [{ teamId: team.id, userId }])
             .onConflictDoNothing(),
         { [TEAM_ASSIGNMENTS_TEAM_FK]: () => new TeamNotFound({ teamId }) },
       );
@@ -159,17 +128,13 @@ export const teamManagement = Effect.gen(function* () {
       teamId: string,
       userId: string,
     ) {
-      const team = yield* findTeam(db, companyId, teamId);
+      const team = yield* findTeam(db, teamId);
       yield* runQuery(() =>
-        db
-          .delete(teamAssignments)
-          .where(
-            and(
-              eq(teamAssignments.teamId, team.id),
-              eq(teamAssignments.userId, userId),
-              companyFilter(teamAssignments, companyId),
-            ),
-          ),
+        db.delete(
+          teamAssignments,
+          eq(teamAssignments.teamId, team.id),
+          eq(teamAssignments.userId, userId),
+        ),
       );
     }),
   };

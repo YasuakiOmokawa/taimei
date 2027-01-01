@@ -15,9 +15,9 @@ export const writeInCompanyScope = <A, E>(
 ): Effect.Effect<A, E | DbFailure> =>
   Effect.tryPromise({
     try: () =>
-      withCompanyScope(db, companyId, async (tx) => {
+      withCompanyScope(db, companyId, async (rows) => {
         const exit = await Effect.runPromiseExit(
-          Effect.provideService(write, Db, tx),
+          Effect.provideService(write, Db, rows),
         );
         if (Exit.isFailure(exit)) {
           throw new RolledBack(exit.cause);

@@ -2,7 +2,13 @@ import { type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 import { expect, it } from "vitest";
-import { COMPANIES, seedWorld, withNames } from "@/src/__tests__/world-lines";
+import {
+  COMPANIES,
+  changesBetween,
+  seedWorld,
+  withNames,
+  worldLinesOf,
+} from "@/src/__tests__/world-lines";
 import { TEST_DATABASE_URL } from "@/src/services/__tests__/db/global-setup";
 import {
   asAppRole,
@@ -15,7 +21,8 @@ import {
   withRollbackDb,
 } from "@/src/services/__tests__/db/test-db";
 import * as schema from "../drizzle/schema";
-import { companyFilter, withCompanyScope } from "../scoped";
+import { TeamId } from "../ids";
+import { type CompanyRows, withCompanyScope } from "../scoped";
 
 const SEED = `
   A/開発: 設計
@@ -348,17 +355,90 @@ it("違反の名前で引く schema の定数は、DB の名前付きの unique 
     );
   }));
 
-it("companyFilter は、RLS の掛からない接続でも渡した事業所の行だけに絞る", () =>
-  withRollback(async (tx) => {
-    await seedWorld(tx, SEED, new Map());
+const { teams } = schema;
+const shown = { name: teams.name };
+const NAMED_IN_EITHER_COMPANY = sql`${teams.name} = '開発' or ${teams.name} = '他社'`;
 
-    const rows = await tx
-      .select({ name: schema.teams.name })
-      .from(schema.teams)
-      .where(companyFilter(schema.teams, COMPANIES.A));
+it.each<
+  [
+    operation: string,
+    run: (
+      rows: CompanyRows,
+      teamIdOf: (name: string) => TeamId,
+    ) => PromiseLike<unknown>,
+    answer: object[],
+    changes: string[],
+  ]
+>([
+  ["select", (rows) => rows.select(teams, shown), [{ name: "開発" }], []],
+  [
+    "selectDistinct",
+    (rows) => rows.selectDistinct(teams, shown),
+    [{ name: "開発" }],
+    [],
+  ],
+  [
+    "insert",
+    (rows) => rows.insert(teams, [{ name: "新" }]).returning(shown),
+    [{ name: "新" }],
+    ["+ A/新:"],
+  ],
+  [
+    "upsert",
+    (rows, teamIdOf) =>
+      rows
+        .upsert(
+          teams,
+          ["開発", "他社"].map((name) => ({ id: teamIdOf(name), name: "改" })),
+          { target: [teams.id], set: { name: "改" } },
+        )
+        .returning(shown),
+    [{ name: "改" }],
+    [
+      "- A/開発: 設計",
+      "- A/開発/u_1: 設計=2",
+      "+ A/改: 設計",
+      "+ A/改/u_1: 設計=2",
+    ],
+  ],
+  [
+    "update",
+    (rows) =>
+      rows
+        .update(teams, { name: "改" }, NAMED_IN_EITHER_COMPANY)
+        .returning(shown),
+    [{ name: "改" }],
+    [
+      "- A/開発: 設計",
+      "- A/開発/u_1: 設計=2",
+      "+ A/改: 設計",
+      "+ A/改/u_1: 設計=2",
+    ],
+  ],
+  [
+    "delete",
+    (rows) => rows.delete(teams, NAMED_IN_EITHER_COMPANY).returning(shown),
+    [{ name: "開発" }],
+    ["- A/開発: 設計", "- A/開発/u_1: 設計=2"],
+  ],
+])(
+  "scope を開いた事業所の行の %s は、RLS の掛からない接続でも、他社の行を読まず、変えない",
+  (_, run, answer, changes) =>
+    withRollback(async (tx) => {
+      const ids = new Map<string, string>();
+      await seedWorld(tx, SEED, ids);
+      const before = await worldLinesOf(tx, ids);
 
-    expect(rows).toEqual([{ name: "開発" }]);
-  }));
+      const answered = await withCompanyScope(tx, COMPANIES.A, async (rows) =>
+        run(rows, (name) => TeamId.make(ids.get(name) ?? "")),
+      );
+
+      expect(answered).toEqual(answer);
+      expect(changesBetween(before, await worldLinesOf(tx, ids))).toEqual(
+        changes,
+      );
+    }),
+);
 
 it.each<[string, SQL?]>([
   ["withCompanyScope"],

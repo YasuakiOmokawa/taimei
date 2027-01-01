@@ -2,13 +2,13 @@ import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
 import { sql } from "drizzle-orm";
 import { Context, Effect, Option, Schema } from "effect";
 import { companyTeamListVersions, teams } from "@/db/drizzle/schema";
-import { companyFilter, type UnscopedDb } from "@/db/scoped";
+import type { UnscopedDb } from "@/db/scoped";
 import { reportError } from "@/src/lib/report-error";
 import { writeInCompanyScope } from "./company-scope";
 import { Db } from "./db-service";
 import { DbUnavailable } from "./failures";
 import { TeamListSnapshot, type TeamListStub } from "./team-list-store";
-import { functionResultOf, runQuery } from "./team-queries";
+import { runQuery } from "./team-queries";
 
 const CALL_TIMEOUT = "1 second";
 
@@ -77,21 +77,18 @@ export class CompanyTeamList extends Context.Service<
   static readonly from = teamListFrom;
 }
 
-const bumpTeamList = (companyId: CompanyId) =>
-  Db.use((tx) =>
-    functionResultOf(tx, sql`bump_company_team_list(${companyId})`),
-  );
+export type TeamListOf = (companyId: CompanyId) => CompanyTeamList["Service"];
 
-const deleteRowsOf = (
-  companyId: CompanyId,
+const bumpTeamList = Db.use((db) => runQuery(() => db.bumpTeamList()));
+
+const EVERY_ROW = sql`true`;
+
+const deleteEveryRowOf = (
   table: typeof teams | typeof companyTeamListVersions,
 ) =>
-  Db.use((tx) =>
+  Db.use((db) =>
     runQuery(() =>
-      tx
-        .delete(table)
-        .where(companyFilter(table, companyId))
-        .returning({ companyId: table.companyId }),
+      db.delete(table, EVERY_ROW).returning({ companyId: table.companyId }),
     ),
   );
 
@@ -115,10 +112,10 @@ export const deleteCompanyTeams = (
       db,
       companyId,
       Effect.gen(function* () {
-        const deletedTeams = yield* deleteRowsOf(companyId, teams);
+        const deletedTeams = yield* deleteEveryRowOf(teams);
         yield* deletedTeams.length > 0
-          ? bumpTeamList(companyId)
-          : deleteRowsOf(companyId, companyTeamListVersions);
+          ? bumpTeamList
+          : deleteEveryRowOf(companyTeamListVersions);
       }),
     ).pipe(Effect.ensuring(clear));
   }).pipe(Effect.uninterruptible);
@@ -131,7 +128,7 @@ export const writeTeamList = <A, E>(
   writeInCompanyScope(
     db,
     teamList.companyId,
-    Effect.all([write, bumpTeamList(teamList.companyId)]),
+    Effect.all([write, bumpTeamList]),
   ).pipe(
     Effect.tapError((failure) =>
       failure instanceof DbUnavailable ? teamList.clear : Effect.void,

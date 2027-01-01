@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { db } from "@/db/drizzle/client";
+import type { UnscopedDb } from "@/db/scoped";
 
-export const requireMarkedDatabase = async () => {
+export const requireMarkedDatabase = async (db: UnscopedDb) => {
   const { rows } = await db.execute<{ marked: boolean }>(
     sql`SELECT to_regclass('public.non_production_database') IS NOT NULL AS marked`,
   );

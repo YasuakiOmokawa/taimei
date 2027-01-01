@@ -5,7 +5,6 @@ import {
   buildMembersUrl,
 } from "@taimei-code/auth-client";
 import {
-  type CompanyId,
   ConsumerApi,
   MAX_CHECKED_USER_IDS,
   type SessionAnswer,
@@ -18,7 +17,6 @@ import {
   type CheckMemberships,
   MembershipCheck,
 } from "@/src/lib/membership-answer";
-import type { CompanyTeamList } from "@/src/services/company-team-list";
 import type { RequestSession } from "@/src/services/request-session";
 
 export type AuthEnv = {
@@ -94,10 +92,11 @@ export const checkMembershipsOf = (env: AuthEnv): CheckMemberships => {
     );
 };
 
-export const requestSessionOf = (
-  { user, currentCompany, members }: SessionAnswer,
-  companyTeamListOf: (companyId: CompanyId) => CompanyTeamList["Service"],
-): RequestSession | undefined =>
+export const requestSessionOf = ({
+  user,
+  currentCompany,
+  members,
+}: SessionAnswer): RequestSession | undefined =>
   currentCompany
     ? {
         companyId: currentCompany.companyId,
@@ -105,7 +104,6 @@ export const requestSessionOf = (
         userName: user.name,
         role: currentCompany.role,
         companyMembers: members,
-        companyTeamList: companyTeamListOf(currentCompany.companyId),
       }
     : undefined;
 
