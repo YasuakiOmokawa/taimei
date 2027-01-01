@@ -56,15 +56,11 @@ const summaryOf = (skill: Skill, column: readonly Cell[]): SkillSummary => {
   };
 };
 
-export const teamSkillMatrix = (
-  team: TeamDetail,
-  members: readonly Member[],
-  myUserId: string,
-): { readonly myCells: readonly Cell[]; readonly roster: Roster } => {
+const cellsIn = (team: TeamDetail) => {
   const recordedLevels = new Map(
     team.levels.map((record) => [`${record.userId}/${record.skillId}`, record]),
   );
-  const cellOf = (userId: string, skill: Skill): Cell => {
+  return (userId: string, skill: Skill): Cell => {
     const record = recordedLevels.get(`${userId}/${skill.id}`);
     return record === undefined
       ? { _tag: "Unrecorded", skill }
@@ -75,10 +71,24 @@ export const teamSkillMatrix = (
           wantsToLearn: record.wantsToLearn,
         };
   };
-  const cellsOf = (userId: string) =>
-    team.skills.map((skill) => cellOf(userId, skill));
+};
+
+export const myCellsOf = (
+  team: TeamDetail,
+  myUserId: string,
+): readonly Cell[] => {
+  const cellOf = cellsIn(team);
+  return team.assignedUserIds.includes(myUserId)
+    ? team.skills.map((skill) => cellOf(myUserId, skill))
+    : [];
+};
+
+export const rosterOf = (
+  team: TeamDetail,
+  members: readonly Member[],
+): Roster => {
+  const cellOf = cellsIn(team);
   const assignedIds = new Set(team.assignedUserIds);
-  const myCells = assignedIds.has(myUserId) ? cellsOf(myUserId) : [];
   const memberIds = new Set(members.map((m) => m.userId));
   const assigned = members.filter((m) => assignedIds.has(m.userId));
   const assignment: Assignment = {
@@ -87,24 +97,21 @@ export const teamSkillMatrix = (
     departedUserIds: team.assignedUserIds.filter((id) => !memberIds.has(id)),
   };
   if (team.skills.length === 0 || assigned.length === 0) {
-    return { myCells, roster: { _tag: "MatrixIncomplete", ...assignment } };
+    return { _tag: "MatrixIncomplete", ...assignment };
   }
   return {
-    myCells,
-    roster: {
-      _tag: "MatrixReady",
-      ...assignment,
-      rows: assigned.map((member) => ({
-        member,
-        cells: cellsOf(member.userId),
-      })),
-      summaries: team.skills.map((skill) =>
-        summaryOf(
-          skill,
-          assigned.map((member) => cellOf(member.userId, skill)),
-        ),
+    _tag: "MatrixReady",
+    ...assignment,
+    rows: assigned.map((member) => ({
+      member,
+      cells: team.skills.map((skill) => cellOf(member.userId, skill)),
+    })),
+    summaries: team.skills.map((skill) =>
+      summaryOf(
+        skill,
+        assigned.map((member) => cellOf(member.userId, skill)),
       ),
-    },
+    ),
   };
 };
 

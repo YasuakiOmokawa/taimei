@@ -143,7 +143,7 @@ export const DashboardApp = Html.component({
           mutations: withMutationAt(
             mutations,
             sent,
-            Mutation.settled(mutationAt(mutations, sent), outcome),
+            Mutation.settled(mutationAt(mutations, sent), sent, outcome),
           ),
         });
         return Mutation.Outcome.match(outcome, {

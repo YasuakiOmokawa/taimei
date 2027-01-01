@@ -65,6 +65,15 @@ it("更新の成功は、何を変えたかを省けず、二重に送らせな�
   ).toEqual([]);
 });
 
+it("削除の button が受けるのは、確認の文を持つ更新だけである", () => {
+  // @ts-expect-error 確認の文が無い更新は、1 回押しただけで実行する
+  const unconfirmed: Mutation.ConfirmedSent = Mutation.Sent.AddSkill({
+    teamId: "A",
+    name: "設計",
+  });
+  written(unconfirmed);
+});
+
 it("送信の button は、送信中か、止められているか、押した時に何が起きるかを省けない", () => {
   const save = { look: "primarySmall", label: "保存" } as const;
   const idle = { submission: { _tag: "Idle" }, isBlocked: false } as const;

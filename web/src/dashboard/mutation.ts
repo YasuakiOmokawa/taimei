@@ -7,7 +7,6 @@ import {
   type SpaClient,
 } from "../shared/api-result";
 import { SpaHttpClient } from "../shared/spa-http-client";
-import { Submission } from "../shared/submission";
 
 const ofTeam = { teamId: Schema.String };
 
@@ -28,6 +27,7 @@ export const Sent = UiSchema.TaggedEnum({
   DeleteTeam: { ...ofTeam, ...withConfirmation },
 });
 export type Sent = typeof Sent.Type;
+export type ConfirmedSent = Extract<Sent, { readonly confirmation: string }>;
 
 export const Changed = UiSchema.TaggedEnum({
   TeamCreated: { teamId: Schema.String },
@@ -48,16 +48,17 @@ export const Outcome = UiSchema.TaggedEnum({
 });
 export type Outcome = typeof Outcome.Type;
 
-export const Model = UiSchema.TaggedEnum({
+const settledStates = {
   Idle: {},
+  Rejected: { sent: Sent, message: Schema.String },
+};
+
+export const Model = UiSchema.TaggedEnum({
+  ...settledStates,
   Submitting: {
     sent: Sent,
-    restoredOnCancel: Schema.Union([
-      Submission.cases.Idle,
-      Submission.cases.Rejected,
-    ]),
+    restoredOnCancel: UiSchema.TaggedEnum(settledStates),
   },
-  Rejected: { message: Schema.String },
 });
 export type Model = typeof Model.Type;
 
@@ -159,25 +160,30 @@ export const submit = (model: Model, sent: Sent) =>
         command: SendMutation.make({ sent }),
       });
 
-export const settled = (model: Model, outcome: Outcome): Model =>
+export const settled = (model: Model, sent: Sent, outcome: Outcome): Model =>
   Outcome.match(outcome, {
     Succeeded: () => Model.Idle(),
-    Failed: ({ message }) => Model.Rejected({ message }),
+    Failed: ({ message }) => Model.Rejected({ sent, message }),
     Canceled: () =>
       Model.is("Submitting")(model) ? model.restoredOnCancel : model,
   });
 
+export const savedBetween = (previous: Model, next: Model): Model =>
+  Model.is("Submitting")(previous) && Model.is("Idle")(next)
+    ? previous
+    : Model.Idle();
+
 export const sentLevelsOf = (model: Model) =>
-  Model.is("Submitting")(model) && Sent.is("SaveMyLevels")(model.sent)
+  "sent" in model && Sent.is("SaveMyLevels")(model.sent)
     ? Option.some(model.sent.entries)
     : Option.none();
 
 export const sentNameOf = (model: Model) =>
-  Model.is("Submitting")(model) && "name" in model.sent
+  "sent" in model && "name" in model.sent
     ? Option.some(model.sent.name)
     : Option.none();
 
 export const sentUserIdOf = (model: Model) =>
-  Model.is("Submitting")(model) && "userId" in model.sent
+  "sent" in model && "userId" in model.sent
     ? Option.some(model.sent.userId)
     : Option.none();

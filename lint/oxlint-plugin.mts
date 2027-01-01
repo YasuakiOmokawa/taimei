@@ -69,7 +69,9 @@ export type Rule = {
   readonly message: string;
   readonly bad: readonly [Example, ...Example[]];
   readonly ok?: readonly Example[];
-} & ({ readonly imports: RegExp } | { readonly visit: Visit });
+  readonly imports?: RegExp;
+  readonly visit?: Visit;
+};
 
 const stringOf = (node: AstNode | null | undefined) => {
   const value =
@@ -246,8 +248,7 @@ const DIRECTIVE_RULE = "disable-directive-names-rule-and-reason";
 
 const liftedOnlyByExcept = (listed: string) => {
   const name = listed.slice(listed.lastIndexOf("/") + 1);
-  const rule = RULES[name];
-  return name === DIRECTIVE_RULE || (rule !== undefined && "imports" in rule);
+  return name === DIRECTIVE_RULE || RULES[name]?.imports !== undefined;
 };
 
 const malformedDirectives: Visit = (report, context) => ({
@@ -457,6 +458,33 @@ export const RULES: Readonly<Record<string, Rule>> = {
     ],
     ok: ['import { Schema } from "effect";'],
   },
+  "fields-only-in-forms": {
+    guards:
+      "起きた不具合の再発。page が下書きを持っていた時に、保存した後に届いた値を隠し (#708)、応答を待つ間に打った値を消した (#856)",
+    in: ["web/src/dashboard/pages/**"],
+    message:
+      "page は入力の欄を直に描かない。下書きを戻すことと片付けることは、下書きを持つ form (web/src/dashboard/*-form.ts) が行う。足りなければ form を足す (ADR-0014)",
+    imports:
+      /^web\/src\/(shared\/ui\/(input|select)-view|dashboard\/submit-form-view)(\.[jt]s)?$/,
+    visit: (report) => ({
+      MemberExpression: (node) => {
+        if (/(^|\.)h\.(input|select|textarea)$/.test(memberPathOf(node))) {
+          report(node);
+        }
+      },
+    }),
+    bad: [
+      'import { inputView } from "../../shared/ui/input-view";',
+      'import { selectView } from "../../shared/ui/select-view.js";',
+      'import { submitFormView } from "../submit-form-view";',
+      'export const field = h.input.class("border").value($.model.draft);',
+      "export const field = shown.h.select.children(options);",
+    ],
+    ok: [
+      'import { nameFormView } from "../name-form";',
+      'export const list = h.ul.class("divide-y");',
+    ],
+  },
   "no-persistence-in-web": {
     guards: "事業所のデータを端末に残さない",
     in: ["web/**"],
@@ -603,9 +631,10 @@ export default {
           }
           const report = (node: AstNode | Comment) =>
             context.report({ node, message: rule.message });
-          return "imports" in rule
-            ? importVisitors(rule.imports, report, file)
-            : rule.visit(report, context, file);
+          return {
+            ...(rule.imports && importVisitors(rule.imports, report, file)),
+            ...rule.visit?.(report, context, file),
+          };
         },
       },
     ]),
