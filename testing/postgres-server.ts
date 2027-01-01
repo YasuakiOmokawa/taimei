@@ -3,6 +3,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 
+export type AppRoleUrl = `postgres://taimei_app:${string}`;
+
 export const postgresServerAt = (address: string) => {
   const asOwner = (database: string) =>
     `postgres://postgres:password@${address}/${database}`;
@@ -27,7 +29,7 @@ export const postgresServerAt = (address: string) => {
 
   return {
     asOwner,
-    asApp: (database: string) =>
+    asApp: (database: string): AppRoleUrl =>
       `postgres://taimei_app:taimei_app@${address}/${database}`,
     create,
     createIfMissing: async (database: string) => {
@@ -49,3 +51,5 @@ export const postgresServerAt = (address: string) => {
       }),
   };
 };
+
+export type PostgresServer = ReturnType<typeof postgresServerAt>;

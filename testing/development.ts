@@ -8,13 +8,7 @@ import {
   WORKER_STATE,
 } from "./development-state";
 import { requireUnused } from "./ports";
-import {
-  allUnlessOneFails,
-  buildWeb,
-  DEVELOPMENT_ENVIRONMENT,
-  startApp,
-  startAuth,
-} from "./start";
+import { DEVELOPMENT_ENVIRONMENT, startTaimei } from "./start";
 import { runUntilStopped } from "./until-stopped";
 import { rebuildWebOnChange } from "./watched-web";
 
@@ -51,35 +45,21 @@ const startDevelopment = async (interrupted: AbortSignal) => {
   const web = mkdtempSync(path.join(tmpdir(), "taimei-served-"));
   started.defer(() => rmSync(web, { recursive: true, force: true }));
 
-  const urls = { appUrl, authUrl };
-  const startTaimeiAuth = (giveUp: AbortSignal) =>
-    startAuth(
-      started,
-      { ...urls, databaseUrl: postgres.asOwner(AUTH_DATABASE) },
-      giveUp,
-    );
-  const startTaimei = async (giveUp: AbortSignal) => {
-    await Promise.all([postgres.migrateApp(APP_DATABASE), buildWeb(web)]);
-    return startApp(
-      started,
-      {
-        ...urls,
-        databaseUrl: postgres.asApp(APP_DATABASE),
-        web,
-        workerState: WORKER_STATE,
-      },
-      giveUp,
-    );
-  };
-  const exits = await allUnlessOneFails(interrupted, [
-    startTaimei,
-    ...(usesTaimeiAuthDevelopment ? [] : [startTaimeiAuth]),
-  ]);
+  const exited = await startTaimei(started, interrupted, {
+    appUrl,
+    authUrl,
+    postgres,
+    appDatabase: APP_DATABASE,
+    authDatabase: AUTH_DATABASE,
+    authIsRunning: usesTaimeiAuthDevelopment,
+    web,
+    workerState: WORKER_STATE,
+  });
   await rebuildWebOnChange(started, web);
 
   const running = started.move();
   return {
-    exited: () => Promise.race(exits.map((exit) => exit())),
+    exited,
     stop: () => running.disposeAsync(),
   };
 };

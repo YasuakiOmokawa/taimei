@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv, promisify } from "node:util";
+import type { AppRoleUrl, PostgresServer } from "./postgres-server";
 import { startProcess } from "./processes";
 
 const run = promisify(execFile);
@@ -21,7 +22,7 @@ export const DEVELOPMENT_ENVIRONMENT = parseEnv(
 export const prerender = (directory: string) =>
   run("bun", ["web/prerender.ts", directory]);
 
-export const buildWeb = async (directory: string) => {
+const buildWeb = async (directory: string) => {
   await run("node_modules/.bin/vite", [
     "build",
     "--config=web/vite.config.ts",
@@ -31,7 +32,7 @@ export const buildWeb = async (directory: string) => {
   await prerender(directory);
 };
 
-export const allUnlessOneFails = async <T>(
+const allUnlessOneFails = async <T>(
   interrupted: AbortSignal,
   tasks: readonly ((giveUp: AbortSignal) => Promise<T>)[],
 ) => {
@@ -51,19 +52,23 @@ export const allUnlessOneFails = async <T>(
   );
 };
 
-type Server = {
+type Urls = {
   readonly appUrl: string;
   readonly authUrl: string;
-  readonly databaseUrl: string;
   readonly logDirectory?: string;
 };
 
 const logFileIn = (directory: string | undefined, name: string) =>
   directory === undefined ? {} : { logFile: path.join(directory, name) };
 
-export const startAuth = (
+const startAuth = (
   started: AsyncDisposableStack,
-  { appUrl, authUrl, databaseUrl, logDirectory }: Server,
+  {
+    appUrl,
+    authUrl,
+    databaseUrl,
+    logDirectory,
+  }: Urls & { readonly databaseUrl: string },
   giveUp: AbortSignal,
 ) => {
   const { port } = new URL(authUrl);
@@ -87,7 +92,7 @@ export const startAuth = (
   );
 };
 
-export const startApp = (
+const startApp = (
   started: AsyncDisposableStack,
   {
     appUrl,
@@ -96,7 +101,11 @@ export const startApp = (
     logDirectory,
     web,
     workerState,
-  }: Server & { readonly web: string; readonly workerState: string },
+  }: Urls & {
+    readonly databaseUrl: AppRoleUrl;
+    readonly web: string;
+    readonly workerState: string;
+  },
   giveUp: AbortSignal,
 ) => {
   const { host, port } = new URL(appUrl);
@@ -129,4 +138,48 @@ export const startApp = (
     },
     giveUp,
   );
+};
+
+export const startTaimei = async (
+  started: AsyncDisposableStack,
+  interrupted: AbortSignal,
+  {
+    postgres,
+    appDatabase,
+    authDatabase,
+    authIsRunning = false,
+    web,
+    workerState,
+    ...urls
+  }: Urls & {
+    readonly postgres: PostgresServer;
+    readonly appDatabase: string;
+    readonly authDatabase: string;
+    readonly authIsRunning?: boolean;
+    readonly web: string;
+    readonly workerState: string;
+  },
+) => {
+  const exits = await allUnlessOneFails(interrupted, [
+    async (giveUp: AbortSignal) => {
+      await Promise.all([postgres.migrateApp(appDatabase), buildWeb(web)]);
+      const databaseUrl = postgres.asApp(appDatabase);
+      return startApp(
+        started,
+        { ...urls, databaseUrl, web, workerState },
+        giveUp,
+      );
+    },
+    ...(authIsRunning
+      ? []
+      : [
+          (giveUp: AbortSignal) =>
+            startAuth(
+              started,
+              { ...urls, databaseUrl: postgres.asOwner(authDatabase) },
+              giveUp,
+            ),
+        ]),
+  ]);
+  return () => Promise.race(exits.map((exit) => exit()));
 };
