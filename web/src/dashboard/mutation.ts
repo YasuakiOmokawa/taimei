@@ -1,11 +1,11 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { SkillLevel } from "../../../src/spa-contract";
 import {
   type ApiFailure,
-  apiOutcomeOf,
+  apiResultOf,
   type SpaClient,
-} from "../shared/api-outcome";
+} from "../shared/api-result";
 import { SpaHttpClient } from "../shared/spa-http-client";
 import { Submission } from "../shared/submission";
 
@@ -45,8 +45,6 @@ export const Outcome = UiSchema.TaggedEnum({
   Succeeded: { changed: Changed },
   Failed: { message: Schema.String },
   Canceled: {},
-  RequiredSignIn: {},
-  ChangedSession: {},
 });
 export type Outcome = typeof Outcome.Type;
 
@@ -134,12 +132,15 @@ class SendMutation extends Command.Service<SendMutation>()(
       const { request, failedMessage } = sendOf(client, sent);
       return Effect.flatMap(isAccepted(sent), (accepted) =>
         accepted
-          ? apiOutcomeOf<Changed, Outcome>(request, failedMessage, {
-              succeeded: (changed) => Outcome.Succeeded({ changed }),
-              failed: (message) => Outcome.Failed({ message }),
-              requiredSignIn: () => Outcome.RequiredSignIn(),
-              changedSession: () => Outcome.ChangedSession(),
-            })
+          ? apiResultOf(request, failedMessage).pipe(
+              Effect.map(
+                Result.match({
+                  onSuccess: (changed): Outcome =>
+                    Outcome.Succeeded({ changed }),
+                  onFailure: (message): Outcome => Outcome.Failed({ message }),
+                }),
+              ),
+            )
           : Effect.succeed(Outcome.Canceled()),
       );
     }),
@@ -164,8 +165,6 @@ export const settled = (model: Model, outcome: Outcome): Model =>
     Failed: ({ message }) => Model.Rejected({ message }),
     Canceled: () =>
       Model.is("Submitting")(model) ? model.restoredOnCancel : model,
-    RequiredSignIn: () => model,
-    ChangedSession: () => model,
   });
 
 export const sentLevelsOf = (model: Model) =>

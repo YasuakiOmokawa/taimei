@@ -2,17 +2,13 @@ import { Cause, Option } from "effect";
 import { NAME_MAX_LENGTH } from "../../../db/column-values";
 import type {
   OperationFailure,
-  SessionChanged,
   SessionUnverified,
-  Unauthenticated,
 } from "../../../src/spa-contract";
 
-type MessagedFailure = OperationFailure | SessionUnverified;
-
-type ShownFailure = MessagedFailure | Unauthenticated | SessionChanged;
+type ShownFailure = OperationFailure | SessionUnverified;
 
 const FAILURE_MESSAGES: {
-  readonly [Tag in MessagedFailure["_tag"]]: string;
+  readonly [Tag in ShownFailure["_tag"]]: string;
 } = {
   NotManager: "管理者だけが操作できます",
   TeamNotFound: "チームが見つかりません",
@@ -29,11 +25,8 @@ const FAILURE_MESSAGES: {
 export const failureMessageOf = (
   cause: Cause.Cause<ShownFailure>,
   fallbackMessage: string,
-): string => {
-  const messagesByTag: { readonly [tag: string]: string | undefined } =
-    FAILURE_MESSAGES;
-  return Option.match(Cause.findErrorOption(cause), {
+): string =>
+  Option.match(Cause.findErrorOption(cause), {
     onNone: () => fallbackMessage,
-    onSome: (failure) => messagesByTag[failure._tag] ?? fallbackMessage,
+    onSome: (failure) => FAILURE_MESSAGES[failure._tag],
   });
-};

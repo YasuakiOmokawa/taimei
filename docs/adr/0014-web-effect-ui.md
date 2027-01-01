@@ -13,6 +13,7 @@
 
 - 取得と更新の Command は application (`DashboardApp`) が走らせる。effect/ui は、component が画面から消えると、その component が走らせている Command を止める。page に持たせると、送信の途中で別の画面へ移った更新が止まる
 - page は props で cache と更新の状態を受け、event で操作を返す。page の Model に置くのは、下書きのように page を離れたら捨てる状態だけにする
+- ログインが切れた時と session が変わった時は、API の呼び出し ([`api-result.ts`](../../web/src/shared/api-result.ts)) が document を離れ、呼び出しは完了しない。呼ぶ側が受けるのは成功と失敗だけである
 
 ### cache
 

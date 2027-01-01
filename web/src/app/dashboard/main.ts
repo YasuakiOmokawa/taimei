@@ -14,11 +14,7 @@ import { membersView } from "../../dashboard/pages/Members";
 import { TeamPage, TeamPageEvents } from "../../dashboard/pages/Team";
 import { TeamsPage, TeamsPageEvents } from "../../dashboard/pages/Teams";
 import { crashView } from "../../shared/crash-view";
-import {
-  LeaveToSignIn,
-  ReloadDocument,
-  ScrollToTop,
-} from "../../shared/document-navigation";
+import { ScrollToTop } from "../../shared/document-navigation";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import {
   type CacheStep,
@@ -32,13 +28,13 @@ import {
   teamCacheOf,
 } from "./caches";
 import { frameView, loadFailureView } from "./frame-view";
-import { Load, LoadOutcome } from "./load";
+import { Load, SettledLoad } from "./load";
 import { DashboardRoute } from "./route";
 
 const DashboardMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: DashboardRoute },
   HoveredLink: { route: DashboardRoute },
-  EndedLoad: { outcome: LoadOutcome },
+  EndedLoad: { load: SettledLoad },
   SubmittedMutation: { sent: Mutation.Sent },
   EndedMutation: { sent: Mutation.Sent, outcome: Mutation.Outcome },
 });
@@ -50,15 +46,11 @@ const DashboardModel = Schema.Struct({
 });
 
 const loadsOf = ({ loads }: CacheStep) =>
-  Array.map(loads, (load) =>
-    Command.map(Load.make(load), (outcome) =>
-      DashboardMessage.EndedLoad({ outcome }),
+  Array.map(loads, (started) =>
+    Command.map(Load.make(started), (load) =>
+      DashboardMessage.EndedLoad({ load }),
     ),
   );
-
-const leaveToSignIn = LeaveToSignIn.make().pipe(Command.asNoop);
-
-const reloadDocument = ReloadDocument.make().pipe(Command.asNoop);
 
 const goTo = (route: DashboardRoute) =>
   Router.push(DashboardRoute, route).pipe(Command.asNoop);
@@ -125,15 +117,10 @@ export const DashboardApp = Html.component({
         const step = prefetchRoute(route)($.model.caches);
         return $.evolve({ caches: step.caches }).run(...loadsOf(step));
       },
-      EndedLoad: ($, { outcome }) =>
-        LoadOutcome.match(outcome, {
-          Settled: ({ load }) => {
-            const step = settleLoad(load)($.model.caches);
-            return $.evolve({ caches: step.caches }).run(...loadsOf(step));
-          },
-          RequiredSignIn: () => $.run(leaveToSignIn),
-          ChangedSession: () => $.run(reloadDocument),
-        }),
+      EndedLoad: ($, { load }) => {
+        const step = settleLoad(load)($.model.caches);
+        return $.evolve({ caches: step.caches }).run(...loadsOf(step));
+      },
       SubmittedMutation: ($, { sent }) =>
         Option.match(
           Mutation.submit(mutationAt($.model.mutations, sent), sent),
@@ -173,8 +160,6 @@ export const DashboardApp = Html.component({
               .run(...loadsOf(step));
           },
           Canceled: () => settled,
-          RequiredSignIn: () => settled.run(leaveToSignIn),
-          ChangedSession: () => settled.run(reloadDocument),
         });
       },
     },
