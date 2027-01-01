@@ -12,6 +12,7 @@ import {
   SpaApi,
 } from "@/src/spa-contract";
 import { SessionVerdict } from "../auth";
+import { AUTH_PATHS } from "../auth-paths";
 import { sessionAnswerOf } from "./fake-auth-host";
 import { testEnv } from "./test-env";
 import { appFor, it, MEMBER, OWNER, signedInAs, type World } from "./world";
@@ -26,13 +27,7 @@ const SEED = `
   A/開発/u_1: 設計=2
 `;
 
-const PUBLIC_ROUTES = [
-  "GET /auth",
-  "GET /auth/after-signin",
-  "GET /auth/after-signup",
-  "GET /auth/account",
-  "GET /auth/account/members",
-];
+const PUBLIC_ROUTES = Object.values(AUTH_PATHS).map((path) => `GET ${path}`);
 const appRoutes = appFor(async () => OWNER).routes.map(
   ({ method, path }) => `${method} ${path}`,
 );
@@ -52,7 +47,7 @@ const request = (
   verdict: SessionVerdict = SessionVerdict.NotSignedIn(),
 ) => appFor(async () => verdict).request(`${ORIGIN}${path}`, init, testEnv());
 
-test("公開の口のほかの route は、契約の 12 本の endpoint だけである", () => {
+test("Worker は画面が link を張る /auth の path を全部受け、ほかの route は、契約の 12 本の endpoint だけである", () => {
   expect(appRoutes).toEqual(expect.arrayContaining(PUBLIC_ROUTES));
   expect(apiRoutes.toSorted()).toEqual([
     "DELETE /api/skills/:skillId",

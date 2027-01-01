@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { AUTH_PATHS } from "../../../../src/auth-paths";
 import type { MemberList } from "../../../../src/spa-contract";
 import { newTabButtonLinkView } from "../../shared/ui/button-view";
 import {
@@ -15,8 +16,6 @@ const ROLE_LABEL_OF_TAIMEI_AUTH: Record<Member["role"], string> = {
   ADMIN: "管理者",
   MEMBER: "メンバー",
 };
-
-const INVITE_PATH = "/auth/account/members";
 
 const memberRowView = <M>(h: Html.H<M>, { name, email, role }: Member) =>
   h.tr
@@ -57,21 +56,22 @@ export const membersView = <M>(
   memberList: Cache.CacheSlot<MemberList>,
 ) =>
   h.div.class("space-y-6").children(
-    h.div
-      .class("flex flex-wrap items-end justify-between gap-4")
-      .children(
-        h.div
-          .class("space-y-1")
-          .children(
-            h.h1.class("text-2xl font-semibold").children("メンバー"),
-            h.p
-              .class("text-sm text-muted-foreground")
-              .children(
-                "事業所に所属している人です。チームへの割り当てはチームの画面で行います",
-              ),
-          ),
-        newTabButtonLinkView(h, { label: "メンバーを招待", href: INVITE_PATH }),
-      ),
+    h.div.class("flex flex-wrap items-end justify-between gap-4").children(
+      h.div
+        .class("space-y-1")
+        .children(
+          h.h1.class("text-2xl font-semibold").children("メンバー"),
+          h.p
+            .class("text-sm text-muted-foreground")
+            .children(
+              "事業所に所属している人です。チームへの割り当てはチームの画面で行います",
+            ),
+        ),
+      newTabButtonLinkView(h, {
+        label: "メンバーを招待",
+        href: AUTH_PATHS.members,
+      }),
+    ),
     cardView(
       h,
       Cache.match(memberList, {

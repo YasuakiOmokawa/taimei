@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { Command } from "effect/ui";
-import { SIGN_IN_PATH } from "./sign-in-path";
+import { AUTH_PATHS } from "../../../src/auth-paths";
 
 const documentsBeingLeft = new WeakSet<Location>();
 
@@ -16,7 +16,7 @@ const leavingOnce = (leave: (location: Location) => void) =>
 export const LeaveToSignIn = Command.make("LeaveToSignIn", {}, () =>
   leavingOnce((location) =>
     location.assign(
-      `${SIGN_IN_PATH}?callbackUrl=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
+      `${AUTH_PATHS.signIn}?callbackUrl=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
     ),
   ),
 );

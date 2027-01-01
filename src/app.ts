@@ -30,6 +30,7 @@ import {
   type SessionVerdict,
   sameOriginCallbackPath,
 } from "./auth";
+import { AUTH_PATHS } from "./auth-paths";
 import type { FeatureFlagsEnv } from "./feature-flags";
 
 export type Env = AuthEnv &
@@ -115,7 +116,7 @@ export const createApp = (sessionOf: SessionOf) => {
       return c.text("Internal Server Error", 500);
     })
     .use(csrf())
-    .get("/auth", callbackPathValidator, (c) =>
+    .get(AUTH_PATHS.signIn, callbackPathValidator, (c) =>
       c.redirect(
         loginLocation(
           c.env.AUTH_URL,
@@ -124,7 +125,7 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/after-signin", callbackPathValidator, async (c) =>
+    .get(AUTH_PATHS.afterSignIn, callbackPathValidator, async (c) =>
       c.redirect(
         afterSignInLocation(
           await sessionOfRequest(c),
@@ -134,7 +135,7 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/after-signup", async (c) =>
+    .get(AUTH_PATHS.afterSignUp, async (c) =>
       c.redirect(
         afterSignUpLocation(
           await sessionOfRequest(c),
@@ -143,10 +144,10 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/account", (c) =>
+    .get(AUTH_PATHS.account, (c) =>
       c.redirect(buildAccountUrl({ authBaseUrl: c.env.AUTH_URL })),
     )
-    .get("/auth/account/members", (c) =>
+    .get(AUTH_PATHS.members, (c) =>
       c.redirect(inviteMembersLocation(c.env.AUTH_URL, originOf(c.req.url))),
     );
 

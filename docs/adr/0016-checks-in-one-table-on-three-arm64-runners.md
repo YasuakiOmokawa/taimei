@@ -33,6 +33,6 @@ p99 が 61.2 秒以下なら合格とし、合格した中から、準備を自�
 
 ## Consequences
 
-- runner の image が変わると、PostgreSQL の版が変わる。手元の `test_db` の major は手で合わせる
+- CI の PostgreSQL の major は `docker-compose.yml` から読む。runner の image にその major が無くなると、CI は PostgreSQL の起動で止まる
 - 検査を足すと、CI のどの job で流れるかを必ず選ぶ。job を足す時は、workflow の matrix と branch 保護にも足す (matrix との一致は `infra/__tests__/deploy-workflow.test.ts` が見る)
 - 待ち時間は `bun scripts/ci-wait.ts <owner/repo> <run の id>…` で測る。1 つの run を流し直せるのは 50 回までで、超えると最後の記録が消える

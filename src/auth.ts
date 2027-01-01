@@ -18,6 +18,7 @@ import {
   MembershipCheck,
 } from "@/src/lib/membership-answer";
 import type { RequestSession } from "@/src/services/request-session";
+import { AUTH_PATHS } from "./auth-paths";
 
 export type AuthEnv = {
   readonly AUTH: { fetch: typeof fetch };
@@ -133,7 +134,7 @@ export const loginLocation = (
   origin: string,
   callbackPath: string | undefined,
 ) => {
-  const afterSignIn = new URL("/auth/after-signin", origin);
+  const afterSignIn = new URL(AUTH_PATHS.afterSignIn, origin);
   if (callbackPath) {
     afterSignIn.searchParams.set("callbackUrl", callbackPath);
   }
@@ -141,7 +142,7 @@ export const loginLocation = (
     authBaseUrl: authUrl,
     service: SERVICE_NAME,
     returnTo: afterSignIn.toString(),
-    signUpUrl: new URL("/auth/after-signup", origin).toString(),
+    signUpUrl: new URL(AUTH_PATHS.afterSignUp, origin).toString(),
   });
 };
 
