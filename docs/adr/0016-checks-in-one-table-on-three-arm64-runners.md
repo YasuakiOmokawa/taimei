@@ -13,7 +13,7 @@ PR の検査の待ち時間は、115 commit で p50 226 秒、p99 306 秒だっ�
 
 - 検査は `scripts/checks.ts` の表に書く。検査には CI の job (`lint`・`test`・`e2e`) を必ず付ける。`bun run check` は表の全部を、CI は `--job` で 1 つの job の検査を流す
 - CI は 1 つの workflow (`ci.yml`) の matrix で、job ごとに arm64 の runner 1 台を使う。job の名前は branch 保護の必須の検査と同じにする
-- runner の label は版まで固定する (`ubuntu-26.04-arm`)。PostgreSQL と Node.js は runner の image に入っているものを使う。Node.js の major が `engines.node` と違えば止まる
+- runner の label は版まで固定する (`ubuntu-26.04-arm`)。`deploy.yml` と `iac-drift.yml` も同じ版の OS を使う (`infra/__tests__/deploy-workflow.test.ts` が見る)。PostgreSQL と Node.js は runner の image に入っているものを使う。Node.js の major が `engines.node` と違えば止まる
 - bun の版は `package.json` の `packageManager` だけに書く
 - 止まった通信は待たずに切り、install と browser の取得は 1 回だけやり直す
 - main への push でも流す

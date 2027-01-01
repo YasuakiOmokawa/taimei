@@ -430,12 +430,7 @@ export const RULES: Readonly<Record<string, Rule>> = {
   "no-non-production-auth-client": {
     guards: "本番の Worker に、試験用の口 (誰の session でも作れる) を入れない",
     in: ["**"],
-    except: [
-      "web/**",
-      "e2e/tests/utils/testing-auth.ts",
-      "testing/__tests__/worker.test.ts",
-      "testing/worker.ts",
-    ],
+    except: ["web/**", "e2e/tests/utils/testing-auth.ts", "testing/worker.ts"],
     message:
       "本番以外の道具は本番の Worker (src/) に入れない。使えるのは本番以外の入口 (testing/) と e2e の試験 API の helper だけ",
     imports: /^@taimei-code\/auth-client-non-production$/,

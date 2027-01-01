@@ -94,14 +94,14 @@ const outcomeOf = async (
 };
 
 const SCRIPT = `
-company_id を持つ表は、どれも company_isolation の policy を持つ
+company_id を持つ表は、どれも RLS が有効で、company_isolation の policy を持つ (policy は、RLS が無効でも残る)
 owner
-select c.table_name, p.policyname from information_schema.columns c left join pg_policies p on p.schemaname = c.table_schema and p.tablename = c.table_name where c.table_schema = 'public' and c.column_name = 'company_id' order by 1
-=> company_team_list_versions company_isolation
-=> member_skills company_isolation
-=> skills company_isolation
-=> team_assignments company_isolation
-=> teams company_isolation
+select c.table_name, t.relrowsecurity, p.policyname from information_schema.columns c join pg_class t on t.oid = c.table_name::regclass left join pg_policies p on p.schemaname = c.table_schema and p.tablename = c.table_name where c.table_schema = 'public' and c.column_name = 'company_id' order by 1
+=> company_team_list_versions true company_isolation
+=> member_skills true company_isolation
+=> skills true company_isolation
+=> team_assignments true company_isolation
+=> teams true company_isolation
 
 company_id の列は、どの表も長さの上限を持たない text
 owner
