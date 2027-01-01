@@ -195,10 +195,10 @@ app team_matrix team_visible_to
 select team_matrix({A}, {他社}, 'u_1', true) is null as other, team_matrix({A}, {開発}, 'u_1', true) is null as own
 => true false
 
-team_list は、明示の絞り込みが無くても自社のチームだけを返す
-app team_list team_visible_to
-select json_array_elements(team_list({A}, 'u_1', true)) ->> 'name'
-=> 開発
+team_matrix と company_team_list は、RLS の掛からない接続でも、他社のチームを返さない
+owner
+select team_matrix({A}, {他社}, 'u_1', true) is null as other, (select string_agg(t ->> 'name', ' ') from json_array_elements(company_team_list({A}) -> 'teams') as t) as listed
+=> true 開発
 
 company_team_list と bump_company_team_list は、明示の絞り込みが無くても自社のチームだけを返す
 app company_team_list
@@ -234,7 +234,6 @@ select proname, prosecdef, position('set_config(''app.company_id'', p_company_id
 => company_team_list false true
 => mark_team_list_unbumped false false
 => require_team_list_bumped false false
-=> team_list false true
 => team_matrix false true
 => team_visible_to false false
 
@@ -246,7 +245,6 @@ select proname, proconfig::text from pg_proc where pronamespace = 'public'::regn
 管理者の印を受ける関数は、チームが見える範囲を team_visible_to だけで決める
 owner
 select proname, pg_get_functiondef(oid) like '%team_visible_to(%' as calls, pg_get_functiondef(oid) ~* 'p_is_manager\\s+OR\\y|\\yOR\\s+p_is_manager\\y' as ors from pg_proc where pronamespace = 'public'::regnamespace and proname <> 'team_visible_to' and pg_get_function_arguments(oid) like '%p_is_manager%' order by 1
-=> team_list true false
 => team_matrix true false
 
 teams を INSERT して bump しないと commit できない
@@ -446,7 +444,6 @@ it.each<[string, SQL?]>([
     "team_matrix",
     sql`select team_matrix(${COMPANIES.A}, ${crypto.randomUUID()}, 'u', true)`,
   ],
-  ["team_list", sql`select team_list(${COMPANIES.A}, 'u', true)`],
   ["company_team_list", sql`select company_team_list(${COMPANIES.A})`],
 ])("%s が設定した事業所は、同じ接続の次の文に残らない", async (_, call) => {
   const client = new Client({ connectionString: TEST_DATABASE_URL });
