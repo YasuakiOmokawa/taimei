@@ -2,7 +2,13 @@ import { type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 import { expect, it } from "vitest";
-import { COMPANIES, seedWorld, withNames } from "@/src/__tests__/world-lines";
+import {
+  COMPANIES,
+  changesBetween,
+  seedWorld,
+  withNames,
+  worldLinesOf,
+} from "@/src/__tests__/world-lines";
 import { TEST_DATABASE_URL } from "@/src/services/__tests__/db/global-setup";
 import {
   asAppRole,
@@ -15,7 +21,8 @@ import {
   withRollbackDb,
 } from "@/src/services/__tests__/db/test-db";
 import * as schema from "../drizzle/schema";
-import { companyFilter, withCompanyScope } from "../scoped";
+import { TeamId } from "../ids";
+import { type CompanyRows, withCompanyScope } from "../scoped";
 
 const SEED = `
   A/開発: 設計
@@ -87,14 +94,14 @@ const outcomeOf = async (
 };
 
 const SCRIPT = `
-company_id を持つ表は、どれも company_isolation の policy を持つ
+company_id を持つ表は、どれも RLS が有効で、company_isolation の policy を持つ (policy は、RLS が無効でも残る)
 owner
-select c.table_name, p.policyname from information_schema.columns c left join pg_policies p on p.schemaname = c.table_schema and p.tablename = c.table_name where c.table_schema = 'public' and c.column_name = 'company_id' order by 1
-=> company_team_list_versions company_isolation
-=> member_skills company_isolation
-=> skills company_isolation
-=> team_assignments company_isolation
-=> teams company_isolation
+select c.table_name, t.relrowsecurity, p.policyname from information_schema.columns c join pg_class t on t.oid = c.table_name::regclass left join pg_policies p on p.schemaname = c.table_schema and p.tablename = c.table_name where c.table_schema = 'public' and c.column_name = 'company_id' order by 1
+=> company_team_list_versions true company_isolation
+=> member_skills true company_isolation
+=> skills true company_isolation
+=> team_assignments true company_isolation
+=> teams true company_isolation
 
 company_id の列は、どの表も長さの上限を持たない text
 owner
@@ -188,10 +195,10 @@ app team_matrix team_visible_to
 select team_matrix({A}, {他社}, 'u_1', true) is null as other, team_matrix({A}, {開発}, 'u_1', true) is null as own
 => true false
 
-team_list は、明示の絞り込みが無くても自社のチームだけを返す
-app team_list team_visible_to
-select json_array_elements(team_list({A}, 'u_1', true)) ->> 'name'
-=> 開発
+team_matrix と company_team_list は、RLS の掛からない接続でも、他社のチームを返さない
+owner
+select team_matrix({A}, {他社}, 'u_1', true) is null as other, (select string_agg(t ->> 'name', ' ') from json_array_elements(company_team_list({A}) -> 'teams') as t) as listed
+=> true 開発
 
 company_team_list と bump_company_team_list は、明示の絞り込みが無くても自社のチームだけを返す
 app company_team_list
@@ -227,7 +234,6 @@ select proname, prosecdef, position('set_config(''app.company_id'', p_company_id
 => company_team_list false true
 => mark_team_list_unbumped false false
 => require_team_list_bumped false false
-=> team_list false true
 => team_matrix false true
 => team_visible_to false false
 
@@ -239,7 +245,6 @@ select proname, proconfig::text from pg_proc where pronamespace = 'public'::regn
 管理者の印を受ける関数は、チームが見える範囲を team_visible_to だけで決める
 owner
 select proname, pg_get_functiondef(oid) like '%team_visible_to(%' as calls, pg_get_functiondef(oid) ~* 'p_is_manager\\s+OR\\y|\\yOR\\s+p_is_manager\\y' as ors from pg_proc where pronamespace = 'public'::regnamespace and proname <> 'team_visible_to' and pg_get_function_arguments(oid) like '%p_is_manager%' order by 1
-=> team_list true false
 => team_matrix true false
 
 teams を INSERT して bump しないと commit できない
@@ -348,17 +353,90 @@ it("違反の名前で引く schema の定数は、DB の名前付きの unique 
     );
   }));
 
-it("companyFilter は、RLS の掛からない接続でも渡した事業所の行だけに絞る", () =>
-  withRollback(async (tx) => {
-    await seedWorld(tx, SEED, new Map());
+const { teams } = schema;
+const shown = { name: teams.name };
+const NAMED_IN_EITHER_COMPANY = sql`${teams.name} = '開発' or ${teams.name} = '他社'`;
 
-    const rows = await tx
-      .select({ name: schema.teams.name })
-      .from(schema.teams)
-      .where(companyFilter(schema.teams, COMPANIES.A));
+it.each<
+  [
+    operation: string,
+    run: (
+      rows: CompanyRows,
+      teamIdOf: (name: string) => TeamId,
+    ) => PromiseLike<unknown>,
+    answer: object[],
+    changes: string[],
+  ]
+>([
+  ["select", (rows) => rows.select(teams, shown), [{ name: "開発" }], []],
+  [
+    "selectDistinct",
+    (rows) => rows.selectDistinct(teams, shown),
+    [{ name: "開発" }],
+    [],
+  ],
+  [
+    "insert",
+    (rows) => rows.insert(teams, [{ name: "新" }]).returning(shown),
+    [{ name: "新" }],
+    ["+ A/新:"],
+  ],
+  [
+    "upsert",
+    (rows, teamIdOf) =>
+      rows
+        .upsert(
+          teams,
+          ["開発", "他社"].map((name) => ({ id: teamIdOf(name), name: "改" })),
+          { target: [teams.id], set: { name: "改" } },
+        )
+        .returning(shown),
+    [{ name: "改" }],
+    [
+      "- A/開発: 設計",
+      "- A/開発/u_1: 設計=2",
+      "+ A/改: 設計",
+      "+ A/改/u_1: 設計=2",
+    ],
+  ],
+  [
+    "update",
+    (rows) =>
+      rows
+        .update(teams, { name: "改" }, NAMED_IN_EITHER_COMPANY)
+        .returning(shown),
+    [{ name: "改" }],
+    [
+      "- A/開発: 設計",
+      "- A/開発/u_1: 設計=2",
+      "+ A/改: 設計",
+      "+ A/改/u_1: 設計=2",
+    ],
+  ],
+  [
+    "delete",
+    (rows) => rows.delete(teams, NAMED_IN_EITHER_COMPANY).returning(shown),
+    [{ name: "開発" }],
+    ["- A/開発: 設計", "- A/開発/u_1: 設計=2"],
+  ],
+])(
+  "scope を開いた事業所の行の %s は、RLS の掛からない接続でも、他社の行を読まず、変えない",
+  (_, run, answer, changes) =>
+    withRollback(async (tx) => {
+      const ids = new Map<string, string>();
+      await seedWorld(tx, SEED, ids);
+      const before = await worldLinesOf(tx, ids);
 
-    expect(rows).toEqual([{ name: "開発" }]);
-  }));
+      const answered = await withCompanyScope(tx, COMPANIES.A, async (rows) =>
+        run(rows, (name) => TeamId.make(ids.get(name) ?? "")),
+      );
+
+      expect(answered).toEqual(answer);
+      expect(changesBetween(before, await worldLinesOf(tx, ids))).toEqual(
+        changes,
+      );
+    }),
+);
 
 it.each<[string, SQL?]>([
   ["withCompanyScope"],
@@ -366,7 +444,6 @@ it.each<[string, SQL?]>([
     "team_matrix",
     sql`select team_matrix(${COMPANIES.A}, ${crypto.randomUUID()}, 'u', true)`,
   ],
-  ["team_list", sql`select team_list(${COMPANIES.A}, 'u', true)`],
   ["company_team_list", sql`select company_team_list(${COMPANIES.A})`],
 ])("%s が設定した事業所は、同じ接続の次の文に残らない", async (_, call) => {
   const client = new Client({ connectionString: TEST_DATABASE_URL });

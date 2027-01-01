@@ -12,6 +12,7 @@ import {
   SpaApi,
 } from "@/src/spa-contract";
 import { SessionVerdict } from "../auth";
+import { AUTH_PATHS } from "../auth-paths";
 import { sessionAnswerOf } from "./fake-auth-host";
 import { testEnv } from "./test-env";
 import { appFor, it, MEMBER, OWNER, signedInAs, type World } from "./world";
@@ -26,13 +27,7 @@ const SEED = `
   A/開発/u_1: 設計=2
 `;
 
-const PUBLIC_ROUTES = [
-  "GET /auth",
-  "GET /auth/after-signin",
-  "GET /auth/after-signup",
-  "GET /auth/account",
-  "GET /auth/account/members",
-];
+const PUBLIC_ROUTES = Object.values(AUTH_PATHS).map((path) => `GET ${path}`);
 const appRoutes = appFor(async () => OWNER).routes.map(
   ({ method, path }) => `${method} ${path}`,
 );
@@ -52,7 +47,7 @@ const request = (
   verdict: SessionVerdict = SessionVerdict.NotSignedIn(),
 ) => appFor(async () => verdict).request(`${ORIGIN}${path}`, init, testEnv());
 
-test("公開の口のほかの route は、契約の 12 本の endpoint だけである", () => {
+test("Worker は画面が link を張る /auth の path を全部受け、ほかの route は、契約の 12 本の endpoint だけである", () => {
   expect(appRoutes).toEqual(expect.arrayContaining(PUBLIC_ROUTES));
   expect(apiRoutes.toSorted()).toEqual([
     "DELETE /api/skills/:skillId",
@@ -390,6 +385,60 @@ it(
       ["他社", "新"],
       ["開発", "新"],
       ["他社", "新"],
+    ]);
+  },
+);
+
+it(
+  "一覧に出るチームは、どの role とどの割り当てでも、開けるチームとちょうど同じ",
+  `
+    A/開発:
+    A/営業:
+    A/営業/u_2:
+  `,
+  async (w) => {
+    const shown: string[] = [];
+    for (const assigned of [[], ["開発"], ["営業"], ["開発", "営業"]]) {
+      await w.runSql("delete from team_assignments where user_id = 'u_1'");
+      for (const name of assigned) {
+        await w.runSql(
+          `insert into team_assignments (company_id, team_id, user_id) select company_id, id, 'u_1' from teams where name = '${name}'`,
+        );
+      }
+      for (const role of ["OWNER", "ADMIN", "MEMBER"] as const) {
+        const session = signedInAs(role);
+        await w.env.COMPANY_TEAM_LIST.getByName(COMPANIES.A).clear();
+        const listed = await (
+          await w.respond(session, "GET /api/teams")
+        ).json();
+        const opened = [];
+        for (const name of ["開発", "営業"]) {
+          const { status } = await w.respond(
+            session,
+            `GET /api/teams/{${name}}`,
+          );
+          opened.push(...(status === 200 ? [name] : []));
+        }
+
+        expect(listed.teams.map(({ name }: { name: string }) => name)).toEqual(
+          opened,
+        );
+        shown.push(`${role} [${assigned}] ${opened}`);
+      }
+    }
+    expect(shown).toEqual([
+      "OWNER [] 開発,営業",
+      "ADMIN [] 開発,営業",
+      "MEMBER [] ",
+      "OWNER [開発] 開発,営業",
+      "ADMIN [開発] 開発,営業",
+      "MEMBER [開発] 開発",
+      "OWNER [営業] 開発,営業",
+      "ADMIN [営業] 開発,営業",
+      "MEMBER [営業] 営業",
+      "OWNER [開発,営業] 開発,営業",
+      "ADMIN [開発,営業] 開発,営業",
+      "MEMBER [開発,営業] 開発,営業",
     ]);
   },
 );

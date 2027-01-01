@@ -2,8 +2,8 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ArrowRight, Menu, X } from "lucide";
+import { AUTH_PATHS } from "../../../../src/auth-paths";
 import { ScrollToTop } from "../../shared/document-navigation";
-import { SIGN_IN_PATH } from "../../shared/sign-in-path";
 import { SERVICE_NAME, serviceLogoView } from "../../shared/ui/brand-view";
 import {
   externalLinkView,
@@ -28,7 +28,7 @@ const menuView = (h: Html.H<LandingMessage>) =>
     h.nav.class("container flex flex-col py-4").children(
       externalLinkView(h, {
         label: "ログイン",
-        href: SIGN_IN_PATH,
+        href: AUTH_PATHS.signIn,
         look: "menuNav",
         onClick: LandingMessage.ClickedMenuSignInLink(),
       }),
@@ -62,7 +62,7 @@ const headerView = (
           h.nav.class("hidden md:flex gap-8").children(
             externalLinkView(h, {
               label: "ログイン",
-              href: SIGN_IN_PATH,
+              href: AUTH_PATHS.signIn,
               look: "headerNav",
             }),
           ),
@@ -92,7 +92,7 @@ const heroCopyView = (h: Html.H<LandingMessage>) =>
     h.div.class("flex flex-col gap-2 min-[400px]:flex-row").children(
       externalLinkView(h, {
         label: `${SERVICE_NAME} を試す`,
-        href: SIGN_IN_PATH,
+        href: AUTH_PATHS.signIn,
         look: "primaryHero",
         trailingIcon: ArrowRight,
       }),

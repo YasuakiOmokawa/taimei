@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
+import { leaveToSignIn, reloadDocument } from "./document-navigation";
 import { failureMessageOf } from "./failure-message";
 import type { SpaHttpClient } from "./spa-http-client";
 
@@ -16,25 +17,19 @@ export type ApiFailure = {
   [Name in keyof SpaClient]: FailureOfGroup<SpaClient[Name]>;
 }[keyof SpaClient];
 
-export const apiOutcomeOf = <Value, Outcome>(
+export const apiResultOf = <Value>(
   request: Effect.Effect<Value, ApiFailure>,
   failedMessage: string,
-  outcomes: Readonly<{
-    succeeded: (value: Value) => Outcome;
-    failed: (message: string) => Outcome;
-    requiredSignIn: () => Outcome;
-    changedSession: () => Outcome;
-  }>,
-): Effect.Effect<Outcome> =>
+): Effect.Effect<Result.Result<Value, string>> =>
   request.pipe(
-    Effect.map(outcomes.succeeded),
+    Effect.map((value) => Result.succeed(value)),
     Effect.catchTags({
-      Unauthenticated: () => Effect.sync(outcomes.requiredSignIn),
-      SessionChanged: () => Effect.sync(outcomes.changedSession),
+      Unauthenticated: () => leaveToSignIn,
+      SessionChanged: () => reloadDocument,
       HttpClientError: Effect.die,
       SchemaError: Effect.die,
     }),
     Effect.catchCause((cause) =>
-      Effect.succeed(outcomes.failed(failureMessageOf(cause, failedMessage))),
+      Effect.succeed(Result.fail(failureMessageOf(cause, failedMessage))),
     ),
   );

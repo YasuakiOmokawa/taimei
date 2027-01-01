@@ -57,7 +57,7 @@ const namedBy = (list: TeamListSnapshot | undefined) =>
 it.each([
   [4, "w1", "w1:4 届いた", "w1:5 置いた", "w1:4 届いた"],
   [4, "w2", "w2:4 届いた", "w1:5 置いた", "w2:4 届いた"],
-  [5, "w1", "w1:5 届いた", "w1:5 置いた", "w1:5 置いた"],
+  [5, "w1", "w1:5 届いた", "w1:5 置いた", "w1:5 届いた"],
   [5, "w2", "w2:5 届いた", "w2:5 届いた", "w2:5 届いた"],
   [6, "w1", "w1:6 届いた", "w1:6 届いた", "w1:6 届いた"],
 ])(
@@ -101,16 +101,37 @@ it("DO の一覧は、置いた Worker だけが同じ並びで 3,599,999 ms ま
   expect(list.read("w1")).toBeUndefined();
 });
 
-it("置いてある一覧が壊れて読めない時は、表を消して何も返さず、次は同じ版でも置ける", () => {
+it.each([
+  ["JSON でない値", "壊れた値"],
+  ["項目の足りない、前の形の一覧", '[{"id":"x","name":"開発"}]'],
+])(
+  "置いてある一覧が%sで読めない時は、消して何も返さず、次は同じ版でも置ける",
+  (_, teams) => {
+    const storage = sqliteStorage();
+    const list = durableObject(storage);
+    list.replace("w1", snapshotOf(5));
+    storage.exec("UPDATE team_list_snapshot SET teams = ?", teams);
+
+    expect(list.read("w1")).toBeUndefined();
+    list.replace("w1", snapshotOf(5, "置き直した"));
+
+    expect(list.read("w1")).toEqual(snapshotOf(5, "置き直した"));
+  },
+);
+
+it("チームごとの行で一覧を持っていた DO は、起きた時に古い表を名前と user id ごと消し、新しい一覧を置ける", () => {
   const storage = sqliteStorage();
+  storage.exec("CREATE TABLE team_list (name TEXT, assigned_user_ids TEXT)");
+  storage.exec("INSERT INTO team_list VALUES ('開発', '[\"u_1\"]')");
+  storage.exec("CREATE TABLE team_list_meta (version INTEGER)");
+
   const list = durableObject(storage);
   list.replace("w1", snapshotOf(5));
-  storage.exec("UPDATE team_list SET assigned_user_ids = ?", "壊れた値");
 
-  expect(list.read("w1")).toBeUndefined();
-  list.replace("w1", snapshotOf(5, "置き直した"));
-
-  expect(list.read("w1")).toEqual(snapshotOf(5, "置き直した"));
+  expect(list.read("w1")).toEqual(snapshotOf(5));
+  expect(
+    storage.exec("SELECT name FROM sqlite_master ORDER BY name").toArray(),
+  ).toEqual([{ name: "team_list_snapshot" }]);
 });
 
 type Script = {
@@ -216,9 +237,9 @@ it("書き直す値の形が違うと、DO に置かずに消して、1 回報�
 });
 
 const insert = (name: string) =>
-  Db.use((tx) =>
-    Effect.promise(() => tx.insert(teams).values({ companyId: COMPANY, name })),
-  ).pipe(Effect.as(name));
+  Db.use((db) => Effect.promise(() => db.insert(teams, [{ name }]))).pipe(
+    Effect.as(name),
+  );
 
 type Write = Effect.Effect<string, string, Db>;
 
@@ -278,7 +299,7 @@ it.each<[string, WriteScene, string, number]>([
   [
     "版を増やす文を DB が拒む",
     { arrange: renameBump },
-    "TeamServiceError |  | ",
+    "UnexpectedDbAnswer |  | ",
     0,
   ],
   [
@@ -322,13 +343,13 @@ it.each<[string, WriteScene, string, number]>([
     }),
 );
 
-it("版を上げずに teams を書いた本物の commit は DB が拒み、TeamServiceError を返して行を残さない", async () => {
+it("版を上げずに teams を書いた本物の commit は DB が拒み、UnexpectedDbAnswer を返して行を残さない", async () => {
   try {
     expect(
       await outcomeOf(
         writeInCompanyScope(ownerDb, COMPANY, insert("残らない")),
       ),
-    ).toBe("TeamServiceError");
+    ).toBe("UnexpectedDbAnswer");
     expect(
       await ownerDb.select().from(teams).where(eq(teams.companyId, COMPANY)),
     ).toEqual([]);

@@ -55,6 +55,18 @@ const expectationsOf = ([name, rule]: [string, Rule]) => {
   ];
 };
 
+it("規則の例外は、どれも今ある file を指す (無い file を残すと、後でその名前で作った file が、理由なく規則から外れる)", () => {
+  const files = repoFiles(".");
+
+  expect(
+    Object.entries(RULES).flatMap(([name, { except = [] }]) =>
+      except
+        .filter((glob) => !files.some((file) => path.matchesGlob(file, glob)))
+        .map((glob) => `${name}: ${glob}`),
+    ),
+  ).toEqual([]);
+});
+
 const taimeiCodesOf = (files: Readonly<Record<string, string>>) => {
   const root = mkdtempSync(path.join(tmpdir(), "taimei-oxlint-"));
   try {

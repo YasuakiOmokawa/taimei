@@ -1,11 +1,11 @@
 import { CompanyId } from "@taimei-code/auth-client/consumer-api";
-import { and, inArray, lte, sql } from "drizzle-orm";
+import { inArray, lte, sql } from "drizzle-orm";
 import { Effect, Match } from "effect";
 import { teamAssignments } from "@/db/drizzle/schema";
-import { companyFilter, type UnscopedDb, withCompanyScope } from "@/db/scoped";
+import { type UnscopedDb, withCompanyScope } from "@/db/scoped";
 import {
-  type CompanyTeamList,
   deleteCompanyTeams,
+  type TeamListOf,
   writeTeamList,
 } from "@/src/services/company-team-list";
 import { Db } from "@/src/services/db-service";
@@ -26,7 +26,7 @@ export const purgeDeparted = async ({
 }: {
   db: UnscopedDb;
   checkMemberships: CheckMemberships;
-  teamListOf: (companyId: CompanyId) => CompanyTeamList["Service"];
+  teamListOf: TeamListOf;
   startedAt: Date;
 }): Promise<PurgeReport> => {
   const report: PurgeReport = {
@@ -37,25 +37,23 @@ export const purgeDeparted = async ({
 
   const writeList = <A>(
     companyId: CompanyId,
-    write: (tx: Db["Service"]) => Promise<A>,
+    write: (rows: Db["Service"]) => Promise<A>,
   ) =>
     Effect.runPromise(
       writeTeamList(
         db,
         teamListOf(companyId),
-        Db.use((tx) => Effect.promise(() => write(tx))),
+        Db.use((rows) => Effect.promise(() => write(rows))),
       ),
     );
 
   const purgeCompany = async (companyId: CompanyId) => {
-    const userIds = await withCompanyScope(db, companyId, async (tx) =>
-      (
-        await tx
-          .selectDistinct({ userId: teamAssignments.userId })
-          .from(teamAssignments)
-          .where(companyFilter(teamAssignments, companyId))
-      ).map((row) => row.userId),
-    );
+    const userIds = await withCompanyScope(db, companyId, async (rows) => {
+      const assigned = await rows.selectDistinct(teamAssignments, {
+        userId: teamAssignments.userId,
+      });
+      return assigned.map(({ userId }) => userId);
+    });
     const answer = await checkMemberships({ companyId, userIds });
     const skip = (cause: unknown) => {
       reportError(
@@ -76,15 +74,12 @@ export const purgeDeparted = async ({
         if (departed.length === 0) {
           return;
         }
-        const removed = await writeList(companyId, (tx) =>
-          tx
-            .delete(teamAssignments)
-            .where(
-              and(
-                companyFilter(teamAssignments, companyId),
-                inArray(teamAssignments.userId, departed),
-                lte(teamAssignments.createdAt, startedAt),
-              ),
+        const removed = await writeList(companyId, (rows) =>
+          rows
+            .delete(
+              teamAssignments,
+              inArray(teamAssignments.userId, departed),
+              lte(teamAssignments.createdAt, startedAt),
             )
             .returning({ userId: teamAssignments.userId }),
         );

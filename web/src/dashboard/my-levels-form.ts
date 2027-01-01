@@ -1,6 +1,8 @@
-import { Array, Schema } from "effect";
-import type { Html } from "effect/ui/html";
-import { Level, type SkillLevel } from "../../../src/spa-contract";
+import { Array, Option, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Level, SkillLevel, TeamPage } from "../../../src/spa-contract";
+import { crashView } from "../shared/crash-view";
 import { rejectionAlertView } from "../shared/ui/alert-text-view";
 import { submittingButtonView } from "../shared/ui/button-view";
 import { checkboxView } from "../shared/ui/input-view";
@@ -11,19 +13,25 @@ import {
   symbolOrBlank,
   UNRECORDED_MARK,
 } from "./level";
-import type * as Mutation from "./mutation";
+import * as Mutation from "./mutation";
 import { sectionView } from "./section-view";
-import { type Cell, isRecorded } from "./skill-matrix";
+import {
+  type Cell,
+  isRecorded,
+  myCellsOf,
+  type TeamDetail,
+  withMyLevels,
+} from "./skill-matrix";
 
-export const LevelDraft = Schema.Struct({
+const LevelDraft = Schema.Struct({
   level: Schema.optionalKey(Schema.String),
   wantsToLearn: Schema.optionalKey(Schema.Boolean),
 });
 
-export const MyLevelsDraft = Schema.Record(Schema.String, LevelDraft);
-export type MyLevelsDraft = typeof MyLevelsDraft.Type;
+const MyLevelsDraft = Schema.Record(Schema.String, LevelDraft);
+type MyLevelsDraft = typeof MyLevelsDraft.Type;
 
-export const draftedWith = (
+const draftedWith = (
   draft: MyLevelsDraft,
   skillId: string,
   edited: typeof LevelDraft.Type,
@@ -83,7 +91,7 @@ const draftApartFrom = (
     }),
   );
 
-export const draftLeftAfterSaving = (
+const draftLeftAfterSaving = (
   draft: MyLevelsDraft,
   savedCells: ReadonlyArray<Cell>,
 ) => draftApartFrom(savedCells, ({ skill }) => draft[skill.id]);
@@ -91,7 +99,7 @@ export const draftLeftAfterSaving = (
 const isLevelLeftUnchosen = (cell: Cell, { level, wantsToLearn }: SkillLevel) =>
   !isRecorded(cell) && level === LEVEL_SENT_WHEN_UNCHOSEN && wantsToLearn;
 
-export const draftOfSentLevels = (
+const draftOfSentLevels = (
   entries: ReadonlyArray<SkillLevel>,
   savedCells: ReadonlyArray<Cell>,
 ) =>
@@ -105,7 +113,7 @@ export const draftOfSentLevels = (
     );
   });
 
-export const shownEntriesOf = (
+const shownEntriesOf = (
   draft: MyLevelsDraft,
   cells: ReadonlyArray<Cell>,
 ): ReadonlyArray<SkillLevel> =>
@@ -120,20 +128,50 @@ export const shownEntriesOf = (
       : [{ skillId: cell.skill.id, level, wantsToLearn }];
   });
 
-type MyLevelsForm<M> = Readonly<{
-  cells: ReadonlyArray<Cell>;
-  draft: MyLevelsDraft;
-  saving: Mutation.Model;
-  onEdit: (skillId: string, edited: typeof LevelDraft.Type) => M;
-  onSubmit: M;
-}>;
+export const teamShownWhileSaving = (
+  team: TeamDetail,
+  myUserId: string,
+  submission: Mutation.Model,
+) =>
+  Mutation.Model.is("Submitting")(submission)
+    ? Option.match(Mutation.sentLevelsOf(submission), {
+        onNone: () => team,
+        onSome: (entries) => withMyLevels(team, myUserId, entries),
+      })
+    : team;
 
-const myLevelRowView = <M>(
-  h: Html.H<M>,
-  { draft, onEdit }: MyLevelsForm<M>,
+const MyLevelsFormProps = Schema.Struct({
+  saved: TeamPage.fields.team,
+  myUserId: Schema.String,
+  submission: Mutation.Model,
+});
+type MyLevelsFormProps = typeof MyLevelsFormProps.Type;
+
+const savedCellsOf = ({ saved, myUserId }: MyLevelsFormProps) =>
+  myCellsOf(saved, myUserId);
+
+const shownCellsOf = ({ saved, myUserId, submission }: MyLevelsFormProps) =>
+  myCellsOf(teamShownWhileSaving(saved, myUserId, submission), myUserId);
+
+const MyLevelsFormMessage = UiSchema.TaggedEnum({
+  Edited: { skillId: Schema.String, edited: LevelDraft },
+  Submitted: {},
+  Saved: {},
+});
+type MyLevelsFormMessage = typeof MyLevelsFormMessage.Type;
+
+const MyLevelsFormEvents = UiSchema.TaggedEnum({
+  Submitted: { entries: Schema.Array(SkillLevel) },
+});
+
+const myLevelRowView = (
+  h: Html.H<MyLevelsFormMessage>,
+  draft: MyLevelsDraft,
   cell: Cell,
 ) => {
   const { id, name } = cell.skill;
+  const edit = (edited: typeof LevelDraft.Type) =>
+    MyLevelsFormMessage.Edited({ skillId: id, edited });
   return h.li
     .key(id)
     .class("flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 py-2 text-sm")
@@ -144,7 +182,7 @@ const myLevelRowView = <M>(
         label: `${name} のレベル`,
         value: shownLevelOf(draft, cell),
         options: levelOptionsOf(cell),
-        onChange: (level) => onEdit(id, { level }),
+        onChange: (level) => edit({ level }),
         look: "levelSymbol",
       }),
       checkboxView(h, {
@@ -152,36 +190,92 @@ const myLevelRowView = <M>(
         label: "学びたい",
         accessibleName: `${name} を学びたい`,
         isChecked: shownWantsToLearnOf(draft, cell),
-        onToggle: (wantsToLearn) => onEdit(id, { wantsToLearn }),
+        onToggle: (wantsToLearn) => edit({ wantsToLearn }),
       }),
     );
 };
 
-export const myLevelsFormView = <M>(h: Html.H<M>, form: MyLevelsForm<M>) =>
-  sectionView(
-    h,
-    {
-      title: "自分のレベル",
-      description: "記入すると星取表の自分の行に出ます",
-    },
-    h.form
-      .class("space-y-4 px-6 pb-6")
-      .on("submit", form.onSubmit)
-      .children(
-        h.ul
-          .class("divide-y border-y")
-          .children(
-            Array.map(form.cells, (cell) => myLevelRowView(h, form, cell)),
-          ),
-        h.div.class("flex flex-wrap items-center gap-x-4 gap-y-2").children(
-          submittingButtonView(h, {
-            look: "primarySmall",
-            type: "submit",
-            label: "保存",
-            submission: form.saving,
-            isBlocked: false,
-          }),
-          rejectionAlertView(h, form.saving),
-        ),
+const MyLevelsForm = Html.component({
+  name: "MyLevelsForm",
+  props: MyLevelsFormProps,
+  model: Schema.Struct({ draft: MyLevelsDraft }),
+  message: MyLevelsFormMessage,
+  events: MyLevelsFormEvents,
+}).make({
+  init: ({ props }) => ({
+    draft: Option.match(Mutation.sentLevelsOf(props.submission), {
+      onNone: () => NOTHING_DRAFTED,
+      onSome: (entries) => draftOfSentLevels(entries, savedCellsOf(props)),
+    }),
+  }),
+  onPropsChange: (props, previous) =>
+    Option.isSome(
+      Mutation.sentLevelsOf(
+        Mutation.savedBetween(previous.submission, props.submission),
       ),
-  );
+    )
+      ? MyLevelsFormMessage.Saved()
+      : undefined,
+  update: {
+    Edited: ($, { skillId, edited }) =>
+      $.evolve({ draft: (draft) => draftedWith(draft, skillId, edited) }),
+    Submitted: ($) =>
+      $.emit(
+        MyLevelsFormEvents.Submitted({
+          entries: shownEntriesOf($.model.draft, shownCellsOf($.props)),
+        }),
+      ),
+    Saved: ($) =>
+      $.evolve({
+        draft: (draft) => draftLeftAfterSaving(draft, savedCellsOf($.props)),
+      }),
+  },
+  view: (h, { draft }) => {
+    const cells = shownCellsOf(h.props);
+    if (cells.length === 0) {
+      return h.text("");
+    }
+    return sectionView(
+      h,
+      {
+        title: "自分のレベル",
+        description: "記入すると星取表の自分の行に出ます",
+      },
+      h.form
+        .class("space-y-4 px-6 pb-6")
+        .on("submit", MyLevelsFormMessage.Submitted())
+        .children(
+          h.ul
+            .class("divide-y border-y")
+            .children(
+              Array.map(cells, (cell) => myLevelRowView(h, draft, cell)),
+            ),
+          h.div.class("flex flex-wrap items-center gap-x-4 gap-y-2").children(
+            submittingButtonView(h, {
+              look: "primarySmall",
+              type: "submit",
+              label: "保存",
+              submission: h.props.submission,
+              isBlocked: false,
+            }),
+            rejectionAlertView(h, h.props.submission),
+          ),
+        ),
+    );
+  },
+});
+
+export const myLevelsFormView = <M>(
+  h: Html.H<M>,
+  {
+    onSubmit,
+    ...props
+  }: MyLevelsFormProps & {
+    onSubmit: (entries: ReadonlyArray<SkillLevel>) => M;
+  },
+) =>
+  MyLevelsForm(h, {
+    props,
+    onEmit: ({ entries }) => onSubmit(entries),
+    fallback: (failure) => crashView(failure, h),
+  });

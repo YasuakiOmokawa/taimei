@@ -1,13 +1,12 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { SkillLevel } from "../../../src/spa-contract";
 import {
   type ApiFailure,
-  apiOutcomeOf,
+  apiResultOf,
   type SpaClient,
-} from "../shared/api-outcome";
+} from "../shared/api-result";
 import { SpaHttpClient } from "../shared/spa-http-client";
-import { Submission } from "../shared/submission";
 
 const ofTeam = { teamId: Schema.String };
 
@@ -28,6 +27,7 @@ export const Sent = UiSchema.TaggedEnum({
   DeleteTeam: { ...ofTeam, ...withConfirmation },
 });
 export type Sent = typeof Sent.Type;
+export type ConfirmedSent = Extract<Sent, { readonly confirmation: string }>;
 
 export const Changed = UiSchema.TaggedEnum({
   TeamCreated: { teamId: Schema.String },
@@ -45,21 +45,20 @@ export const Outcome = UiSchema.TaggedEnum({
   Succeeded: { changed: Changed },
   Failed: { message: Schema.String },
   Canceled: {},
-  RequiredSignIn: {},
-  ChangedSession: {},
 });
 export type Outcome = typeof Outcome.Type;
 
-export const Model = UiSchema.TaggedEnum({
+const settledStates = {
   Idle: {},
+  Rejected: { sent: Sent, message: Schema.String },
+};
+
+export const Model = UiSchema.TaggedEnum({
+  ...settledStates,
   Submitting: {
     sent: Sent,
-    restoredOnCancel: Schema.Union([
-      Submission.cases.Idle,
-      Submission.cases.Rejected,
-    ]),
+    restoredOnCancel: UiSchema.TaggedEnum(settledStates),
   },
-  Rejected: { message: Schema.String },
 });
 export type Model = typeof Model.Type;
 
@@ -134,12 +133,15 @@ class SendMutation extends Command.Service<SendMutation>()(
       const { request, failedMessage } = sendOf(client, sent);
       return Effect.flatMap(isAccepted(sent), (accepted) =>
         accepted
-          ? apiOutcomeOf<Changed, Outcome>(request, failedMessage, {
-              succeeded: (changed) => Outcome.Succeeded({ changed }),
-              failed: (message) => Outcome.Failed({ message }),
-              requiredSignIn: () => Outcome.RequiredSignIn(),
-              changedSession: () => Outcome.ChangedSession(),
-            })
+          ? apiResultOf(request, failedMessage).pipe(
+              Effect.map(
+                Result.match({
+                  onSuccess: (changed): Outcome =>
+                    Outcome.Succeeded({ changed }),
+                  onFailure: (message): Outcome => Outcome.Failed({ message }),
+                }),
+              ),
+            )
           : Effect.succeed(Outcome.Canceled()),
       );
     }),
@@ -158,27 +160,30 @@ export const submit = (model: Model, sent: Sent) =>
         command: SendMutation.make({ sent }),
       });
 
-export const settled = (model: Model, outcome: Outcome): Model =>
+export const settled = (model: Model, sent: Sent, outcome: Outcome): Model =>
   Outcome.match(outcome, {
     Succeeded: () => Model.Idle(),
-    Failed: ({ message }) => Model.Rejected({ message }),
+    Failed: ({ message }) => Model.Rejected({ sent, message }),
     Canceled: () =>
       Model.is("Submitting")(model) ? model.restoredOnCancel : model,
-    RequiredSignIn: () => model,
-    ChangedSession: () => model,
   });
 
+export const savedBetween = (previous: Model, next: Model): Model =>
+  Model.is("Submitting")(previous) && Model.is("Idle")(next)
+    ? previous
+    : Model.Idle();
+
 export const sentLevelsOf = (model: Model) =>
-  Model.is("Submitting")(model) && Sent.is("SaveMyLevels")(model.sent)
+  "sent" in model && Sent.is("SaveMyLevels")(model.sent)
     ? Option.some(model.sent.entries)
     : Option.none();
 
 export const sentNameOf = (model: Model) =>
-  Model.is("Submitting")(model) && "name" in model.sent
+  "sent" in model && "name" in model.sent
     ? Option.some(model.sent.name)
     : Option.none();
 
 export const sentUserIdOf = (model: Model) =>
-  Model.is("Submitting")(model) && "userId" in model.sent
+  "sent" in model && "userId" in model.sent
     ? Option.some(model.sent.userId)
     : Option.none();

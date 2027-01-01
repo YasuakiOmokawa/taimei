@@ -13,7 +13,7 @@ PR の検査の待ち時間は、115 commit で p50 226 秒、p99 306 秒だっ�
 
 - 検査は `scripts/checks.ts` の表に書く。検査には CI の job (`lint`・`test`・`e2e`) を必ず付ける。`bun run check` は表の全部を、CI は `--job` で 1 つの job の検査を流す
 - CI は 1 つの workflow (`ci.yml`) の matrix で、job ごとに arm64 の runner 1 台を使う。job の名前は branch 保護の必須の検査と同じにする
-- runner の label は版まで固定する (`ubuntu-26.04-arm`)。PostgreSQL と Node.js は runner の image に入っているものを使う。Node.js の major が `engines.node` と違えば止まる
+- runner の label は版まで固定する (`ubuntu-26.04-arm`)。`deploy.yml` と `iac-drift.yml` も同じ版の OS を使う (`infra/__tests__/deploy-workflow.test.ts` が見る)。PostgreSQL と Node.js は runner の image に入っているものを使う。Node.js の major が `engines.node` と違えば止まる
 - bun の版は `package.json` の `packageManager` だけに書く
 - 止まった通信は待たずに切り、install と browser の取得は 1 回だけやり直す
 - main への push でも流す
@@ -33,6 +33,6 @@ p99 が 61.2 秒以下なら合格とし、合格した中から、準備を自�
 
 ## Consequences
 
-- runner の image が変わると、PostgreSQL の版が変わる。手元の `test_db` の major は手で合わせる
+- CI の PostgreSQL の major は `docker-compose.yml` から読む。runner の image にその major が無くなると、CI は PostgreSQL の起動で止まる
 - 検査を足すと、CI のどの job で流れるかを必ず選ぶ。job を足す時は、workflow の matrix と branch 保護にも足す (matrix との一致は `infra/__tests__/deploy-workflow.test.ts` が見る)
 - 待ち時間は `bun scripts/ci-wait.ts <owner/repo> <run の id>…` で測る。1 つの run を流し直せるのは 50 回までで、超えると最後の記録が消える

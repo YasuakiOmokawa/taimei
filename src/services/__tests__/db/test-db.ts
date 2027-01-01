@@ -9,13 +9,16 @@ import {
   COMPANY_ID_SETTING,
   TEAM_LIST_UNBUMPED_SETTING,
 } from "@/db/drizzle/schema";
-import { withCompanyScope } from "@/db/scoped";
+import { type UnscopedDb, withCompanyScope } from "@/db/scoped";
 import { TEST_DATABASE_URL } from "./global-setup";
 
 export const ownerDb = drizzle(
   new Pool({ connectionString: TEST_DATABASE_URL }),
   { schema },
 );
+
+export const poolOf = (db: UnscopedDb) =>
+  (db as unknown as { readonly $client: Pool }).$client;
 
 type Schema = typeof schema;
 export type TestDb = PgTransaction<
@@ -67,8 +70,8 @@ export const asAppRole = <T>(tx: TestDb, fn: (app: TestDb) => Promise<T>) =>
 export const asAppRoleInCompany = <T>(
   tx: TestDb,
   companyId: CompanyId,
-  fn: Parameters<typeof withCompanyScope<T>>[2],
-) => asAppRole(tx, (app) => withCompanyScope(app, companyId, fn));
+  fn: (app: TestDb) => Promise<T>,
+) => asAppRole(tx, (app) => withCompanyScope(app, companyId, () => fn(app)));
 
 const inCurrentRollbackAsApp = <T>(fn: (app: TestDb) => Promise<T>) => {
   const tx = currentRollbackTx();

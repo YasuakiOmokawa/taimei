@@ -35,10 +35,10 @@
 
 - 型検査 (`scripts/typecheck.sh`) が、`web/src/` の dir ごとの project を `scripts/web-domain-projects.ts` で作り、`tsc -b` で build する。domain の dir を足すだけで境界がかかり、参照していない project の file を import すると TS6307 で落ちる
 - `app` は domain (`landing`・`privacy`・`dashboard`) を、domain は `shared` を、`shared` は core を参照できる。逆向きの参照と、domain どうしの参照は落ちる。domain の page を参照できるのは `app` だけである。参照の一覧は `scripts/web-domain-projects.ts` が持つ
-- core (`web/domain-projects/core.json`) の `files` には、契約 (`src/spa-contract.ts`) と、契約が使う値の file だけを並べる
+- core (`web/domain-projects/core.json`) の `files` には、契約 (`src/spa-contract.ts`)、契約が使う値の file、画面と Worker の両方が使う path (`src/auth-paths.ts`) だけを並べる
 
 ## Consequences
 
 - TS6307 が出たら、意図しない依存 (別の domain や、`shared` から domain) なら import を直す。file を project の `include` や `files` に足して通さない。新しい依存を意図するなら `scripts/web-domain-projects.ts` で参照を足す
-- 契約が server の module を import しても TS6307 で落ちる。契約が使う値の file を足した時だけ、core の `files` に足す
+- 契約が server の module を import しても TS6307 で落ちる。契約が使う値の file か、画面と Worker の両方が使う値の file を足した時だけ、core の `files` に足す
 - 参照される project は declaration を出す。export する推論の型を declaration に書けない時 (TS2742 など)、`-p web` は通り `tsc -b` だけが落ちる。export の型を書いて直す

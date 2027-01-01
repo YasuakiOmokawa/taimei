@@ -1,4 +1,4 @@
-import { Array, Option, Schema } from "effect";
+import { Array, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Me, type Team, TeamList } from "../../../../src/spa-contract";
@@ -7,11 +7,10 @@ import {
   cardMessageView,
   cardView,
 } from "../../shared/ui/card-view";
-import { inputView } from "../../shared/ui/input-view";
 import { whenHovered } from "../../shared/when-hovered";
 import * as Cache from "../cache-slot";
 import * as Mutation from "../mutation";
-import { submitFormView } from "../submit-form-view";
+import { nameFormView } from "../name-form";
 
 const NO_TEAMS_FOR_MANAGER =
   "まだチームがありません。チームを作ると、スキルを足してメンバーを割り当てられます";
@@ -28,40 +27,31 @@ const TeamsPageProps = Schema.Struct({
 });
 type TeamsPageProps = typeof TeamsPageProps.Type;
 
-const TeamsPageMessage = UiSchema.TaggedEnum({
-  UpdatedTeamName: { value: Schema.String },
-  SubmittedCreateTeamForm: {},
-  HoveredTeamLink: { teamId: Schema.String },
-});
-type TeamsPageMessage = typeof TeamsPageMessage.Type;
-
 export const TeamsPageEvents = UiSchema.TaggedEnum({
   Submitted: { sent: Mutation.Sent },
   HoveredTeamLink: { teamId: Schema.String },
 });
+type TeamsPageEvents = typeof TeamsPageEvents.Type;
 
 const createTeamFormView = (
-  h: Html.H<TeamsPageMessage>,
-  nameDraft: string,
+  h: Html.H<TeamsPageEvents>,
   creation: Mutation.Model,
 ) =>
   h.div.class("border-b p-6").children(
-    submitFormView(h, {
-      control: inputView(h, {
-        id: "create-team-name",
-        label: "チーム名",
-        value: nameDraft,
-        onInput: (value) => TeamsPageMessage.UpdatedTeamName({ value }),
-      }),
+    nameFormView(h, {
+      id: "create-team-name",
+      label: "チーム名",
       submitLabel: "チームを作る",
+      saved: null,
       submission: creation,
       isBlocked: false,
-      onSubmit: TeamsPageMessage.SubmittedCreateTeamForm(),
+      onSubmit: (name) =>
+        TeamsPageEvents.Submitted({ sent: Mutation.Sent.CreateTeam({ name }) }),
     }),
   );
 
 const teamListView = (
-  h: Html.H<TeamsPageMessage>,
+  h: Html.H<TeamsPageEvents>,
   teams: ReadonlyArray<typeof Team.Type>,
   { canManage, teamHref }: TeamsPageProps,
 ) =>
@@ -80,7 +70,7 @@ const teamListView = (
               .class("block px-6 py-4 text-sm font-medium hover:bg-muted/50")
               .on(
                 "pointerenter",
-                whenHovered(TeamsPageMessage.HoveredTeamLink({ teamId: id })),
+                whenHovered(TeamsPageEvents.HoveredTeamLink({ teamId: id })),
               )
               .children(name),
           ),
@@ -91,28 +81,13 @@ const teamListView = (
 export const TeamsPage = Html.component({
   name: "TeamsPage",
   props: TeamsPageProps,
-  model: Schema.Struct({ nameDraft: Schema.String }),
-  message: TeamsPageMessage,
+  model: Schema.Null,
+  message: TeamsPageEvents,
   events: TeamsPageEvents,
 }).make({
-  init: ($) => ({
-    nameDraft: Option.getOrElse(
-      Mutation.sentNameOf($.props.creation),
-      () => "",
-    ),
-  }),
-  update: {
-    UpdatedTeamName: ($, { value }) => $.evolve({ nameDraft: value }),
-    SubmittedCreateTeamForm: ($) =>
-      $.emit(
-        TeamsPageEvents.Submitted({
-          sent: Mutation.Sent.CreateTeam({ name: $.model.nameDraft }),
-        }),
-      ),
-    HoveredTeamLink: ($, { teamId }) =>
-      $.emit(TeamsPageEvents.HoveredTeamLink({ teamId })),
-  },
-  view: (h, { nameDraft }) =>
+  init: () => null,
+  update: ($, event) => $.emit(event),
+  view: (h) =>
     h.div.class("space-y-6").children(
       h.div
         .class("space-y-1")
@@ -128,8 +103,7 @@ export const TeamsPage = Html.component({
           onEmpty: () => [cardLoadingView(h)],
           onFailure: (failureMessage) => [cardMessageView(h, failureMessage)],
           onData: ({ teams }) => [
-            h.props.canManage &&
-              createTeamFormView(h, nameDraft, h.props.creation),
+            h.props.canManage && createTeamFormView(h, h.props.creation),
             teamListView(h, teams, h.props),
           ],
         }),

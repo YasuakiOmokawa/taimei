@@ -1,5 +1,5 @@
 import type { ExecutionContext } from "hono";
-import { runWithRequestPool } from "@/db/drizzle/pool";
+import { withRequestDb } from "@/db/request-db";
 import type { Env } from "@/src/app";
 import { requireMarkedDatabase } from "./non-production-database";
 import nonProduction from "./worker";
@@ -14,7 +14,7 @@ const requireMarkedDatabaseOnce = async (env: Env, ctx: ExecutionContext) => {
   if (databaseMarked) {
     return;
   }
-  await runWithRequestPool(
+  await withRequestDb(
     env.HYPERDRIVE.connectionString,
     (promise) => ctx.waitUntil(promise),
     requireMarkedDatabase,

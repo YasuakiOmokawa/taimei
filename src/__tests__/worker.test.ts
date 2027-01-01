@@ -1,13 +1,11 @@
 import { DrizzleQueryError } from "drizzle-orm";
 import { Effect } from "effect";
-import type { Pool } from "pg";
 import { afterEach, expect, it, vi } from "vitest";
-import { db } from "@/db/drizzle/client";
-import { currentPool } from "@/db/drizzle/pool";
 import { collectingContext, testEnv } from "@/src/__tests__/test-env";
 import { bindingAnswering } from "@/src/__tests__/test-feature-flag-registry";
 import { purgeDeparted } from "@/src/lib/purge-departed";
 import { COMPANY_A } from "@/src/services/__tests__/db/seed";
+import { poolOf } from "@/src/services/__tests__/db/test-db";
 import { emptyTeamListStore } from "@/src/services/__tests__/request";
 import type { Env } from "../app";
 import worker from "../worker";
@@ -51,12 +49,8 @@ afterEach(() => {
   sentry.captureException.mockClear();
 });
 
-it("定期処理は、要求ごとの Pool の中で、db・始めた時刻・binding への照合・事業所の DO を purgeDeparted に渡し、結果を出して Pool を閉じる", async () => {
-  let pool: Pool | undefined;
-  vi.mocked(purgeDeparted).mockImplementation(async () => {
-    pool = currentPool();
-    return PURGE_REPORT;
-  });
+it("定期処理は、起動ごとの接続・始めた時刻・binding への照合・事業所の DO を purgeDeparted に渡し、結果を出して接続を閉じる", async () => {
+  vi.mocked(purgeDeparted).mockResolvedValue(PURGE_REPORT);
   const info = vi.spyOn(console, "info").mockImplementation(() => {});
   const binding = failingWith(500);
   const store = emptyTeamListStore();
@@ -72,9 +66,8 @@ it("定期処理は、要求ごとの Pool の中で、db・始めた時刻・bi
   await Promise.all(waited);
 
   expect(purgeDeparted).toHaveBeenCalledOnce();
-  const [{ db: passed, startedAt, checkMemberships, teamListOf }] =
+  const [{ db, startedAt, checkMemberships, teamListOf }] =
     vi.mocked(purgeDeparted).mock.calls[0];
-  expect(passed).toBe(db);
   expect(startedAt.getTime()).toBeGreaterThanOrEqual(before);
   expect(startedAt.getTime()).toBeLessThanOrEqual(Date.now());
   await checkMemberships({ companyId: COMPANY_A, userIds: ["u_1"] });
@@ -85,20 +78,17 @@ it("定期処理は、要求ごとの Pool の中で、db・始めた時刻・bi
   expect(getByName).toHaveBeenCalledExactlyOnceWith(COMPANY_A);
   expect(store.read("v1")).toEqual({ version: 2, teams: [] });
   expect(info).toHaveBeenCalledExactlyOnceWith("purge-departed", PURGE_REPORT);
-  expect([pool?.options.connectionString, waited.length, pool?.ended]).toEqual([
+  const { options, ended } = poolOf(db);
+  expect([options.connectionString, waited.length, ended]).toEqual([
     CONNECTION_STRING,
     1,
     true,
   ]);
 });
 
-it("purgeDeparted が失敗すると、定期処理も同じ error で失敗し、Pool は閉じる", async () => {
+it("purgeDeparted が失敗すると、定期処理も同じ error で失敗し、接続は閉じる", async () => {
   const failure = new Error("db down");
-  let pool: Pool | undefined;
-  vi.mocked(purgeDeparted).mockImplementation(async () => {
-    pool = currentPool();
-    throw failure;
-  });
+  vi.mocked(purgeDeparted).mockRejectedValue(failure);
   const { ctx, waited } = collectingContext();
 
   await expect(
@@ -106,7 +96,8 @@ it("purgeDeparted が失敗すると、定期処理も同じ error で失敗し�
   ).rejects.toBe(failure);
   await Promise.all(waited);
 
-  expect([waited.length, pool?.ended]).toEqual([1, true]);
+  const [{ db }] = vi.mocked(purgeDeparted).mock.calls[0];
+  expect([waited.length, poolOf(db).ended]).toEqual([1, true]);
 });
 
 const fetching = async (path: string, env: Env, headers = {}) => {

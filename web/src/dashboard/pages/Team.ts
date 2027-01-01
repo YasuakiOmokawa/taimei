@@ -1,4 +1,4 @@
-import { Option, Schema, Struct } from "effect";
+import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChevronLeft } from "lucide";
@@ -11,31 +11,15 @@ import {
   cardView,
 } from "../../shared/ui/card-view";
 import { iconView } from "../../shared/ui/icon-view";
-import { inputView } from "../../shared/ui/input-view";
-import { selectView } from "../../shared/ui/select-view";
+import { assignFormView } from "../assign-form";
 import * as Cache from "../cache-slot";
 import * as Mutation from "../mutation";
 import { Mutations, mutationAt, type TeamMutation } from "../mutations";
-import {
-  draftedWith,
-  draftLeftAfterSaving,
-  draftOfSentLevels,
-  LevelDraft,
-  MyLevelsDraft,
-  myLevelsFormView,
-  shownEntriesOf,
-} from "../my-levels-form";
-import { sectionView } from "../section-view";
-import {
-  type Cell,
-  type Member,
-  type Roster,
-  type TeamDetail,
-  teamSkillMatrix,
-  withMyLevels,
-} from "../skill-matrix";
+import { myLevelsFormView, teamShownWhileSaving } from "../my-levels-form";
+import { nameFormView } from "../name-form";
+import { sectionFooterView, sectionView } from "../section-view";
+import { type Roster, rosterOf, type TeamDetail } from "../skill-matrix";
 import { skillMatrixSectionView } from "../skill-matrix-view";
-import { submitFormView } from "../submit-form-view";
 
 const TeamPageProps = Schema.Struct({
   teamId: Schema.String,
@@ -47,92 +31,21 @@ const TeamPageProps = Schema.Struct({
 });
 type TeamPageProps = typeof TeamPageProps.Type;
 
-const mutationOf = ({ mutations, teamId }: TeamPageProps, _tag: TeamMutation) =>
-  mutationAt(mutations, { _tag, teamId });
-
-const SENT_FROM_FORM = {
-  SaveMyLevels: ({ teamId, myUserId }, { myLevelsDraft }, { myCells }) =>
-    Mutation.Sent.SaveMyLevels({
-      teamId,
-      myUserId,
-      entries: shownEntriesOf(myLevelsDraft, myCells),
-    }),
-  RenameTeam: ({ teamId }, model, { team }) =>
-    Mutation.Sent.RenameTeam({ teamId, name: shownTeamNameOf(model, team) }),
-  AddSkill: ({ teamId }, { skillNameDraft }) =>
-    Mutation.Sent.AddSkill({ teamId, name: skillNameDraft }),
-  AssignMember: ({ teamId }, model, { roster }) => {
-    const assignee = assigneeOf(model, roster);
-    return (
-      assignee &&
-      Mutation.Sent.AssignMember({ teamId, userId: assignee.userId })
-    );
-  },
-} satisfies {
-  readonly [Form in TeamMutation]?: (
-    props: TeamPageProps,
-    model: TeamPageModel,
-    loaded: LoadedTeam,
-  ) => Extract<Mutation.Sent, { _tag: Form }> | undefined;
-};
-
-const Form = Schema.Literals(Struct.keys(SENT_FROM_FORM));
-type Form = typeof Form.Type;
-
-const DRAFT_ONCE_SAVED = {
-  SaveMyLevels: ({ myLevelsDraft }, props) => ({
-    myLevelsDraft: draftLeftAfterSaving(myLevelsDraft, savedCellsOf(props)),
-  }),
-  RenameTeam: () => ({ renameDraft: null }),
-  AddSkill: ({ skillNameDraft }, _, sent) =>
-    Option.contains(Mutation.sentNameOf(sent), skillNameDraft)
-      ? { skillNameDraft: "" }
-      : {},
-  AssignMember: ({ assigneeDraft }, _, sent) =>
-    Option.contains(Mutation.sentUserIdOf(sent), assigneeDraft)
-      ? { assigneeDraft: null }
-      : {},
-} satisfies Readonly<
-  Record<
-    Form,
-    (
-      model: TeamPageModel,
-      props: TeamPageProps,
-      sent: Mutation.Model,
-    ) => Partial<TeamPageModel>
-  >
->;
-
-const TeamPageMessage = UiSchema.TaggedEnum({
-  EditedMyLevel: { skillId: Schema.String, edited: LevelDraft },
-  EditedTeamName: { value: Schema.String },
-  EditedSkillName: { value: Schema.String },
-  SelectedAssignee: { userId: Schema.String },
-  SubmittedForm: { form: Form },
-  ClickedRemoval: { sent: Mutation.Sent },
-  SavedForms: {
-    forms: Schema.Array(Schema.Struct({ form: Form, sent: Mutation.Model })),
-  },
-});
-type TeamPageMessage = typeof TeamPageMessage.Type;
-
 export const TeamPageEvents = UiSchema.TaggedEnum({
   Submitted: { sent: Mutation.Sent },
 });
+type TeamPageEvents = typeof TeamPageEvents.Type;
 
-const TeamPageModel = Schema.Struct({
-  myLevelsDraft: MyLevelsDraft,
-  renameDraft: Schema.NullOr(Schema.String),
-  skillNameDraft: Schema.String,
-  assigneeDraft: Schema.NullOr(Schema.String),
-});
-type TeamPageModel = typeof TeamPageModel.Type;
+const submitted = (sent: Mutation.Sent) => TeamPageEvents.Submitted({ sent });
+
+const mutationOf = ({ mutations, teamId }: TeamPageProps, _tag: TeamMutation) =>
+  mutationAt(mutations, { _tag, teamId });
 
 const teamFrameView = (
-  h: Html.H<TeamPageMessage>,
+  h: Html.H<TeamPageEvents>,
   teamsHref: string,
   title: string | undefined,
-  ...children: ReadonlyArray<View.Input<TeamPageMessage>>
+  ...children: ReadonlyArray<View.Input<TeamPageEvents>>
 ) =>
   h.div.class("space-y-6").children(
     h.div.class("space-y-2").children(
@@ -148,50 +61,8 @@ const teamFrameView = (
     ...children,
   );
 
-type LoadedTeam = Readonly<{
-  team: TeamDetail;
-  myCells: ReadonlyArray<Cell>;
-  roster: Roster;
-}>;
-
-const loadedTeamFrom = (
-  { team: saved, members }: Team,
-  props: TeamPageProps,
-): LoadedTeam => {
-  const team = Option.match(
-    Mutation.sentLevelsOf(mutationOf(props, "SaveMyLevels")),
-    {
-      onNone: () => saved,
-      onSome: (entries) => withMyLevels(saved, props.myUserId, entries),
-    },
-  );
-  return { team, ...teamSkillMatrix(team, members, props.myUserId) };
-};
-
-const savedCellsOf = ({ team, myUserId }: TeamPageProps) =>
-  Option.match(Cache.valueOf(team), {
-    onNone: () => [],
-    onSome: ({ team: saved, members }) =>
-      teamSkillMatrix(saved, members, myUserId).myCells,
-  });
-
-const myLevelsDraftBeingSent = (props: TeamPageProps): MyLevelsDraft =>
-  Option.match(Mutation.sentLevelsOf(mutationOf(props, "SaveMyLevels")), {
-    onNone: () => ({}),
-    onSome: (entries) => draftOfSentLevels(entries, savedCellsOf(props)),
-  });
-
-const shownTeamNameOf = (
-  { renameDraft }: TeamPageModel,
-  { name }: TeamDetail,
-) => renameDraft ?? name;
-
-const assigneeOf = ({ assigneeDraft }: TeamPageModel, { candidates }: Roster) =>
-  candidates.find(({ userId }) => userId === assigneeDraft) ?? candidates[0];
-
 type Shown = Readonly<{
-  h: Html.H<TeamPageMessage>;
-  model: TeamPageModel;
+  h: Html.H<TeamPageEvents>;
   props: TeamPageProps;
   isBlocked: boolean;
 }>;
@@ -199,7 +70,7 @@ type Shown = Readonly<{
 type NamedItem = Readonly<{
   key: string;
   name: string;
-  removal: View.Input<TeamPageMessage>;
+  removal: View.Input<TeamPageEvents>;
 }>;
 
 const namedItemsView = ({ h }: Shown, items: ReadonlyArray<NamedItem>) =>
@@ -231,10 +102,7 @@ const namedItemsOrMessageView = (
 const removalButtonView = (
   { h, props, isBlocked }: Shown,
   config: Readonly<{ label: string; accessibleName?: string }>,
-  sent: Extract<
-    Mutation.Sent,
-    { _tag: "RemoveSkill" | "UnassignMember" | "DeleteTeam" }
-  >,
+  sent: Mutation.ConfirmedSent,
 ) =>
   submittingButtonView(h, {
     ...config,
@@ -242,33 +110,24 @@ const removalButtonView = (
     type: "button",
     submission: mutationOf(props, sent._tag),
     isBlocked,
-    onClick: TeamPageMessage.ClickedRemoval({ sent }),
+    onClick: submitted(sent),
   });
 
-const managementFooterView = (
-  { h }: Shown,
-  ...children: ReadonlyArray<View.Input<TeamPageMessage>>
-) => h.div.class("space-y-2 border-t px-6 py-4").children(...children);
-
-const addSkillFooterView = (shown: Shown) => {
-  const { h, model, props, isBlocked } = shown;
-  return managementFooterView(
-    shown,
+const addSkillFooterView = ({ h, props, isBlocked }: Shown) =>
+  sectionFooterView(
+    h,
     rejectionAlertView(h, mutationOf(props, "RemoveSkill")),
-    submitFormView(h, {
-      control: inputView(h, {
-        id: "add-skill-name",
-        label: "スキル名",
-        value: model.skillNameDraft,
-        onInput: (value) => TeamPageMessage.EditedSkillName({ value }),
-      }),
+    nameFormView(h, {
+      id: "add-skill-name",
+      label: "スキル名",
       submitLabel: "スキルを足す",
+      saved: null,
       submission: mutationOf(props, "AddSkill"),
       isBlocked,
-      onSubmit: TeamPageMessage.SubmittedForm({ form: "AddSkill" }),
+      onSubmit: (name) =>
+        submitted(Mutation.Sent.AddSkill({ teamId: props.teamId, name })),
     }),
   );
-};
 
 const skillsSectionView = (shown: Shown, skills: TeamDetail["skills"]) => {
   const { h, props } = shown;
@@ -331,43 +190,8 @@ const departedAssignmentsView = (
   ),
 ];
 
-const assignFormView = (
-  { h, props, isBlocked }: Shown,
-  roster: Roster,
-  assignee: Member,
-) =>
-  submitFormView(h, {
-    control: selectView(h, {
-      id: "assignee",
-      label: "割り当てるメンバー",
-      value: assignee.userId,
-      options: roster.candidates.map(({ userId, name }) => ({
-        value: userId,
-        label: name,
-      })),
-      onChange: (userId) => TeamPageMessage.SelectedAssignee({ userId }),
-      look: "field",
-    }),
-    submitLabel: "割り当てる",
-    submission: mutationOf(props, "AssignMember"),
-    isBlocked,
-    onSubmit: TeamPageMessage.SubmittedForm({ form: "AssignMember" }),
-  });
-
-const assignmentFooterView = (shown: Shown, roster: Roster) => {
-  const { h, model, props } = shown;
-  const rejection = rejectionAlertView(h, mutationOf(props, "UnassignMember"));
-  const assignee = assigneeOf(model, roster);
-  const form =
-    assignee !== undefined && assignFormView(shown, roster, assignee);
-  return (
-    (rejection !== undefined || form !== false) &&
-    managementFooterView(shown, rejection, form)
-  );
-};
-
 const assignmentsSectionView = (shown: Shown, roster: Roster) => {
-  const { h, props } = shown;
+  const { h, props, isBlocked } = shown;
   return sectionView(
     h,
     { title: "割り当てたメンバー", description: "星取表の行になります" },
@@ -381,7 +205,17 @@ const assignmentsSectionView = (shown: Shown, roster: Roster) => {
     props.canManage &&
       roster.departedUserIds.length > 0 &&
       departedAssignmentsView(shown, roster.departedUserIds),
-    props.canManage && assignmentFooterView(shown, roster),
+    props.canManage &&
+      assignFormView(h, {
+        candidates: roster.candidates,
+        submission: mutationOf(props, "AssignMember"),
+        unassignment: mutationOf(props, "UnassignMember"),
+        isBlocked,
+        onSubmit: (userId) =>
+          submitted(
+            Mutation.Sent.AssignMember({ teamId: props.teamId, userId }),
+          ),
+      }),
   );
 };
 
@@ -412,47 +246,46 @@ const teamDeletionView = (shown: Shown, teamName: string) => {
 };
 
 const teamNameSectionView = (shown: Shown, team: TeamDetail) => {
-  const { h, model, props, isBlocked } = shown;
+  const { h, props, isBlocked } = shown;
   return sectionView(
     h,
     { title: "チーム名" },
     h.div.class("px-6 pb-6").children(
-      submitFormView(h, {
-        control: inputView(h, {
-          id: "rename-team-name",
-          label: "チーム名",
-          value: shownTeamNameOf(model, team),
-          onInput: (value) => TeamPageMessage.EditedTeamName({ value }),
-        }),
+      nameFormView(h, {
+        id: "rename-team-name",
+        label: "チーム名",
         submitLabel: "名前を変える",
+        saved: team.name,
         submission: mutationOf(props, "RenameTeam"),
         isBlocked,
-        onSubmit: TeamPageMessage.SubmittedForm({ form: "RenameTeam" }),
+        onSubmit: (name) =>
+          submitted(Mutation.Sent.RenameTeam({ teamId: props.teamId, name })),
       }),
     ),
     teamDeletionView(shown, team.name),
   );
 };
 
-const loadedTeamView = (
-  shown: Shown,
-  { team, myCells, roster }: LoadedTeam,
-) => {
-  const { h, model, props } = shown;
+const loadedTeamView = (shown: Shown, { team, members }: Team) => {
+  const { h, props } = shown;
+  const { teamId, myUserId } = props;
+  const saving = mutationOf(props, "SaveMyLevels");
+  const roster = rosterOf(
+    teamShownWhileSaving(team, myUserId, saving),
+    members,
+  );
   return teamFrameView(
     h,
     props.teamsHref,
     team.name,
     skillMatrixSectionView(h, roster),
-    myCells.length > 0 &&
-      myLevelsFormView(h, {
-        cells: myCells,
-        draft: model.myLevelsDraft,
-        saving: mutationOf(props, "SaveMyLevels"),
-        onEdit: (skillId, edited) =>
-          TeamPageMessage.EditedMyLevel({ skillId, edited }),
-        onSubmit: TeamPageMessage.SubmittedForm({ form: "SaveMyLevels" }),
-      }),
+    myLevelsFormView(h, {
+      saved: team,
+      myUserId,
+      submission: saving,
+      onSubmit: (entries) =>
+        submitted(Mutation.Sent.SaveMyLevels({ teamId, myUserId, entries })),
+    }),
     h.div
       .key("skills-and-assignments")
       .class("grid items-start gap-6 lg:grid-cols-2")
@@ -464,88 +297,18 @@ const loadedTeamView = (
   );
 };
 
-const savedNameOf = ({ team }: TeamPageProps) =>
-  Option.getOrUndefined(Cache.valueOf(team))?.team.name;
-
-const formsSavedBetween = (previous: TeamPageProps, props: TeamPageProps) =>
-  Form.literals.filter((form) =>
-    form === "RenameTeam"
-      ? savedNameOf(previous) !== savedNameOf(props)
-      : Mutation.Model.is("Submitting")(mutationOf(previous, form)) &&
-        Mutation.Model.is("Idle")(mutationOf(props, form)),
-  );
-
 export const TeamPage = Html.component({
   name: "TeamPage",
   props: TeamPageProps,
-  model: TeamPageModel,
-  message: TeamPageMessage,
+  model: Schema.Null,
+  message: TeamPageEvents,
   events: TeamPageEvents,
 }).make({
-  init: ({ props }) => {
-    const sentName = (_tag: "AddSkill" | "RenameTeam") =>
-      Mutation.sentNameOf(mutationOf(props, _tag));
-    return {
-      myLevelsDraft: myLevelsDraftBeingSent(props),
-      renameDraft: Option.getOrNull(sentName("RenameTeam")),
-      skillNameDraft: Option.getOrElse(sentName("AddSkill"), () => ""),
-      assigneeDraft: Option.getOrNull(
-        Mutation.sentUserIdOf(mutationOf(props, "AssignMember")),
-      ),
-    };
-  },
-  onPropsChange: (props, previous) => {
-    const forms = formsSavedBetween(previous, props);
-    return forms.length > 0
-      ? TeamPageMessage.SavedForms({
-          forms: forms.map((form) => ({
-            form,
-            sent: mutationOf(previous, form),
-          })),
-        })
-      : undefined;
-  },
-  update: {
-    EditedMyLevel: ($, { skillId, edited }) =>
-      $.evolve({
-        myLevelsDraft: (draft) => draftedWith(draft, skillId, edited),
-      }),
-    EditedTeamName: ($, { value }) => $.evolve({ renameDraft: value }),
-    EditedSkillName: ($, { value }) => $.evolve({ skillNameDraft: value }),
-    SelectedAssignee: ($, { userId }) => $.evolve({ assigneeDraft: userId }),
-    SubmittedForm: ($, { form }) =>
-      Option.match(
-        Option.flatMapNullishOr(Cache.valueOf($.props.team), (saved) =>
-          SENT_FROM_FORM[form](
-            $.props,
-            $.model,
-            loadedTeamFrom(saved, $.props),
-          ),
-        ),
-        {
-          onNone: () => $,
-          onSome: (sent) =>
-            $.evolve({
-              assigneeDraft: (draft) =>
-                sent._tag === "AssignMember" ? sent.userId : draft,
-            }).emit(TeamPageEvents.Submitted({ sent })),
-        },
-      ),
-    ClickedRemoval: ($, { sent }) => $.emit(TeamPageEvents.Submitted({ sent })),
-    SavedForms: ($, { forms }) =>
-      $.set(
-        forms.reduce<TeamPageModel>(
-          (model, { form, sent }) => ({
-            ...model,
-            ...DRAFT_ONCE_SAVED[form](model, $.props, sent),
-          }),
-          $.model,
-        ),
-      ),
-  },
-  view: (h, model) => {
+  init: () => null,
+  update: ($, event) => $.emit(event),
+  view: (h) => {
     const { props } = h;
-    const untitled = (content: View.Input<TeamPageMessage>) =>
+    const untitled = (content: View.Input<TeamPageEvents>) =>
       teamFrameView(h, props.teamsHref, undefined, cardView(h, content));
     return Cache.match(props.team, {
       onEmpty: () => untitled(cardLoadingView(h)),
@@ -553,8 +316,8 @@ export const TeamPage = Html.component({
         untitled(cardMessageView(h, failureMessage)),
       onData: (loaded) =>
         loadedTeamView(
-          { h, model, props, isBlocked: Cache.isPending(props.team) },
-          loadedTeamFrom(loaded, props),
+          { h, props, isBlocked: Cache.isPending(props.team) },
+          loaded,
         ),
     });
   },

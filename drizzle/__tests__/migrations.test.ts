@@ -48,6 +48,11 @@ const STATEMENTS_ALLOWED_WITH_REASON: Readonly<
       "呼ぶ Worker は、company_ids_with_data() に替えた #873 の deploy で staging と本番から無くなった",
     statements: ['DROP FUNCTION "company_ids_with_teams"()'],
   },
+  "0020_drop_team_list.sql": {
+    reason:
+      "呼ぶ Worker は、一覧を company_team_list() で読む #609 の deploy (2026-10-12) で無くなった",
+    statements: ['DROP FUNCTION "team_list"(varchar, text, boolean)'],
+  },
 };
 
 const DELETES_ROWS_OR_COLUMNS =

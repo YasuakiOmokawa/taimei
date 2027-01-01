@@ -18,15 +18,16 @@ taimei は全ての事業所のデータを 1 つの DB に置く。事業所の
 ### 事業所 id の出どころ
 
 - 要求ごとに確かめた session の `currentCompany` から取る (`src/auth.ts`)。handler と画面は渡さない
-- Service の実行口 (`src/services/index.ts`) が `CompanyContext` を provide する。`CompanyContext` を要求する処理は実行口を通さないと型エラーになる
+- Service の実行口 (`src/services/index.ts`) は、行の操作と DB の関数を session の事業所に結び付けて渡す。Service は事業所 id を受け取らないので、取り違えようがない
 - 事業所 id か、id を持つ一覧を引数で受ける `withCompanyScope`・`writeInCompanyScope`・`writeTeamList`・`deleteCompanyTeams` を使うのは、実行口の側と定期処理 (`src/lib/purge-departed.ts`) だけにする。定期処理は session を持たないので、DB の関数 `company_ids_with_data()` で事業所を読む
-- 事業所 id を session と DB の外で作る書き方は lint (`lint/oxlint-plugin.mts`) が止める。DB の接続 (`db/drizzle/client`) を import できる file も lint が限る
+- 事業所 id を session と DB の外で作る書き方は lint (`lint/oxlint-plugin.mts`) が止める。DB の接続を作る `db/request-db` を import できる file も lint が限る
 
 ### 絞り込みと応答
 
-- TypeScript の query は `companyFilter` (`db/scoped.ts`) で絞る。DB の関数は引数の事業所 id で絞る。どちらも RLS と二重に守る (ADR-0005)
+- TypeScript の query は、`withCompanyScope` (`db/scoped.ts`) が渡す行の操作だけで書く。絞り込みと事業所 id は、操作が中で付ける。Service にも handler にも、事業所に結び付いていない接続は渡さない
+- DB の関数は引数の事業所 id で絞る。TypeScript の query も DB の関数も、RLS と二重に守る (ADR-0005)
 - 他社の資源は 403 でなく 404 にする。資源があることを知らせないためである
-- 認可 (role) は事業所の絞り込みと別の層にする。`CompanyContext` は事業所 id だけを持ち、利用者と role は `AuthorizationContext` が持つ
+- 認可 (role) は事業所の絞り込みと別の層にする。行の操作に結び付けるのは事業所だけで、利用者と role は `AuthorizationContext` が持つ
 
 ## Considered Options
 
@@ -38,5 +39,5 @@ taimei は全ての事業所のデータを 1 つの DB に置く。事業所の
 
 ## Consequences
 
-- `companyFilter` の付け忘れは型で防げない。RLS と、事業所を分けて見る試験で止める
+- 絞り込みの付け忘れと書き直しは型エラーになる。行の操作と DB の関数が本当に絞るかは、RLS の掛からない接続の試験で見る。RLS の掛かる接続では、付け忘れても結果が変わらず、気づけない
 - auth ホストで事業所を消しても taimei の行は残るので、定期処理が消す

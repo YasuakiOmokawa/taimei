@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { DatabaseError } from "pg";
 
-export class TeamServiceError extends Schema.TaggedError<
-  TeamServiceError,
+export class UnexpectedDbAnswer extends Schema.TaggedError<
+  UnexpectedDbAnswer,
   { readonly brand: unique symbol }
->()("TeamServiceError", {
+>()("UnexpectedDbAnswer", {
   cause: Schema.Defect(),
 }) {}
 
@@ -15,10 +15,10 @@ export class DbUnavailable extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
-export type DbFailure = TeamServiceError | DbUnavailable;
+export type DbFailure = UnexpectedDbAnswer | DbUnavailable;
 
 export const isDbFailure = (failure: unknown): failure is DbFailure =>
-  failure instanceof TeamServiceError || failure instanceof DbUnavailable;
+  failure instanceof UnexpectedDbAnswer || failure instanceof DbUnavailable;
 
 export const pgErrorOf = (cause: unknown) =>
   cause instanceof Error && cause.cause instanceof DatabaseError
@@ -27,5 +27,5 @@ export const pgErrorOf = (cause: unknown) =>
 
 export const failureOfDbError = (cause: unknown): DbFailure =>
   pgErrorOf(cause)
-    ? new TeamServiceError({ cause })
+    ? new UnexpectedDbAnswer({ cause })
     : new DbUnavailable({ cause });

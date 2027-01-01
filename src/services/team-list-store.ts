@@ -12,41 +12,50 @@ export type DurableObjectContext = {
   readonly storage: { readonly sql: SqlStorage };
 };
 
+const Teams = Schema.Array(
+  Schema.Struct({
+    id: TeamId,
+    name: Schema.String,
+    assignedUserIds: Schema.Array(Schema.String),
+  }),
+);
+
 export const TeamListSnapshot = Schema.Struct({
   version: Schema.Finite,
-  teams: Schema.Array(
-    Schema.Struct({
-      id: TeamId,
-      name: Schema.String,
-      assignedUserIds: Schema.Array(Schema.String),
-    }),
-  ),
+  teams: Teams,
 });
 export type TeamListSnapshot = typeof TeamListSnapshot.Type;
 
 const LIFETIME_MS = 3_600_000;
 
-const decodeSnapshot = Schema.decodeUnknownSync(TeamListSnapshot);
+const TeamsAsText = Schema.fromJsonString(Teams);
+const decodeTeams = Schema.decodeUnknownSync(TeamsAsText);
+const encodeTeams = Schema.encodeSync(TeamsAsText);
+
+const TABLES_BEFORE_SNAPSHOT = ["team_list", "team_list_meta"];
 
 export class TeamListStore {
   constructor(private readonly sql: SqlStorage) {
+    for (const table of TABLES_BEFORE_SNAPSHOT) {
+      sql.exec(`DROP TABLE IF EXISTS ${table}`);
+    }
     sql.exec(
-      "CREATE TABLE IF NOT EXISTS team_list (position INTEGER PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, assigned_user_ids TEXT NOT NULL)",
-    );
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS team_list_meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, worker_version TEXT NOT NULL, stored_at INTEGER NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS team_list_snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, worker_version TEXT NOT NULL, stored_at INTEGER NOT NULL, teams TEXT NOT NULL)",
     );
   }
 
   #placed() {
-    const [meta] = this.sql
-      .exec("SELECT version, worker_version, stored_at FROM team_list_meta")
+    const [placed] = this.sql
+      .exec(
+        "SELECT version, worker_version, stored_at, teams FROM team_list_snapshot",
+      )
       .toArray();
     return (
-      meta && {
-        version: Number(meta.version),
-        workerVersion: String(meta.worker_version),
-        isFresh: Number(meta.stored_at) > Date.now() - LIFETIME_MS,
+      placed && {
+        version: Number(placed.version),
+        workerVersion: String(placed.worker_version),
+        isFresh: Number(placed.stored_at) > Date.now() - LIFETIME_MS,
+        teams: placed.teams,
       }
     );
   }
@@ -57,17 +66,7 @@ export class TeamListStore {
       return undefined;
     }
     try {
-      const teams = this.sql
-        .exec(
-          "SELECT team_id, name, assigned_user_ids FROM team_list ORDER BY position",
-        )
-        .toArray()
-        .map((row) => ({
-          id: row.team_id,
-          name: row.name,
-          assignedUserIds: JSON.parse(String(row.assigned_user_ids)),
-        }));
-      return decodeSnapshot({ version: placed.version, teams });
+      return { version: placed.version, teams: decodeTeams(placed.teams) };
     } catch {
       this.clear();
       return undefined;
@@ -76,37 +75,25 @@ export class TeamListStore {
 
   replace(workerVersion: string, snapshot: TeamListSnapshot) {
     const placed = this.#placed();
-    const isSameList =
-      placed?.version === snapshot.version &&
-      placed.workerVersion === workerVersion;
-    if (placed?.isFresh && (isSameList || snapshot.version < placed.version)) {
+    if (
+      placed?.isFresh &&
+      (snapshot.version < placed.version ||
+        (snapshot.version === placed.version &&
+          workerVersion === placed.workerVersion))
+    ) {
       return;
     }
-    if (isSameList) {
-      this.sql.exec("UPDATE team_list_meta SET stored_at = ?", Date.now());
-      return;
-    }
-    this.clear();
-    snapshot.teams.forEach((team, position) =>
-      this.sql.exec(
-        "INSERT INTO team_list (position, team_id, name, assigned_user_ids) VALUES (?, ?, ?, ?)",
-        position,
-        team.id,
-        team.name,
-        JSON.stringify(team.assignedUserIds),
-      ),
-    );
     this.sql.exec(
-      "INSERT INTO team_list_meta (id, version, worker_version, stored_at) VALUES (1, ?, ?, ?)",
+      "INSERT OR REPLACE INTO team_list_snapshot (id, version, worker_version, stored_at, teams) VALUES (1, ?, ?, ?, ?)",
       snapshot.version,
       workerVersion,
       Date.now(),
+      encodeTeams(snapshot.teams),
     );
   }
 
   clear() {
-    this.sql.exec("DELETE FROM team_list");
-    this.sql.exec("DELETE FROM team_list_meta");
+    this.sql.exec("DELETE FROM team_list_snapshot");
   }
 }
 

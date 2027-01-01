@@ -4,7 +4,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { postgresServerAt } from "./postgres-server";
-import { allUnlessOneFails, buildWeb, startApp, startAuth } from "./start";
+import { startTaimei } from "./start";
 
 const postgres = postgresServerAt("127.0.0.1:5436");
 
@@ -41,29 +41,16 @@ export const startServers = async ({
 
   const appUrl = `http://app.taimei-code.localhost:${await freePort()}`;
   const authUrl = `http://auth.taimei-code.localhost:${await freePort()}`;
-  const urls = { appUrl, authUrl, logDirectory };
-  const web = path.join(files, "web");
-  const exits = await allUnlessOneFails(interrupted, [
-    (giveUp) =>
-      startAuth(
-        started,
-        { ...urls, databaseUrl: postgres.asOwner(authDatabase) },
-        giveUp,
-      ),
-    async (giveUp) => {
-      await Promise.all([postgres.migrateApp(appDatabase), buildWeb(web)]);
-      return startApp(
-        started,
-        {
-          ...urls,
-          databaseUrl: postgres.asApp(appDatabase),
-          web,
-          workerState: path.join(files, "worker"),
-        },
-        giveUp,
-      );
-    },
-  ]);
+  const exited = await startTaimei(started, interrupted, {
+    appUrl,
+    authUrl,
+    logDirectory,
+    postgres,
+    appDatabase,
+    authDatabase,
+    web: path.join(files, "web"),
+    workerState: path.join(files, "worker"),
+  });
 
   const running = started.move();
   return {
@@ -74,7 +61,7 @@ export const startServers = async ({
       AUTH_BASE_URL: authUrl,
       APP_DATABASE_URL: postgres.asOwner(appDatabase),
     },
-    exited: () => Promise.race(exits.map((exit) => exit())),
+    exited,
     stop: () => running.disposeAsync(),
   };
 };

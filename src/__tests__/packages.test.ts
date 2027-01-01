@@ -3,6 +3,7 @@ import path from "node:path";
 import { SemVer, SemVerRange } from "effect";
 import { expect, it } from "vitest";
 import manifest from "../../package.json";
+import { repoFiles } from "./repo-files";
 
 type Ranges = Readonly<Record<string, string>>;
 
@@ -80,14 +81,46 @@ it("本番以外の package は SDK と同じ版に固定する (試験の環境
   expect(declared["@taimei-code/auth-client-non-production"]).toBe(sdk);
 });
 
-it("minimumReleaseAge の例外は、taimei-auth が内部で publish する SDK と本番以外の package だけである", () => {
+it("install するのは公開から 7 日たった版だけで、例外は taimei-auth が内部で publish する SDK と本番以外の package だけである", () => {
   expect(
     repoFile("bunfig.toml")
       .split("\n")
-      .filter((line) => line.startsWith("minimumReleaseAgeExcludes")),
+      .filter((line) => line.startsWith("minimumReleaseAge")),
   ).toEqual([
+    `minimumReleaseAge = ${7 * 24 * 60 * 60}`,
     'minimumReleaseAgeExcludes = ["@taimei-code/auth-client", "@taimei-code/auth-client-non-production"]',
   ]);
+});
+
+const githubLines = repoFiles(".github/*.yml").flatMap((file) =>
+  repoFile(file)
+    .split("\n")
+    .map((line) => ({ file, line: line.trim() })),
+);
+
+it("依存を入れるのは setup の action だけで、lockfile を変えず、package の script を実行しない", () => {
+  const install = "bun install --frozen-lockfile --ignore-scripts";
+
+  expect(manifest.trustedDependencies).toEqual([]);
+  expect(
+    githubLines.filter(({ line }) =>
+      /\b(bun|npm|pnpm|yarn) (add|ci|i|install)\b/.test(line),
+    ),
+  ).toEqual([
+    {
+      file: ".github/actions/setup/action.yml",
+      line: `run: timeout 20 ${install} || ${install}`,
+    },
+  ]);
+});
+
+it("GitHub Actions の action は、repo の中のもののほかは commit SHA で固定する (tag は後から別の code を指せる)", () => {
+  const used = githubLines.filter(({ line }) => /^(- )?uses:/.test(line));
+
+  expect(used.length).toBeGreaterThan(5);
+  expect(
+    used.filter(({ line }) => !/uses: (\.\/|\S+@[0-9a-f]{40} )/.test(line)),
+  ).toEqual([]);
 });
 
 const OUTSIDE_RANGE_EXCEPTIONS = {

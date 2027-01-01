@@ -12,7 +12,9 @@
 ### 状態の持ち主
 
 - 取得と更新の Command は application (`DashboardApp`) が走らせる。effect/ui は、component が画面から消えると、その component が走らせている Command を止める。page に持たせると、送信の途中で別の画面へ移った更新が止まる
-- page は props で cache と更新の状態を受け、event で操作を返す。page の Model に置くのは、下書きのように page を離れたら捨てる状態だけにする
+- page は props で cache と更新の状態を受け、event で操作を返す
+- 下書きは form の component (`web/src/dashboard/*-form.ts`) が持つ。form を開き直した時に、送ったがまだ保存できていない値を戻すことと、保存した後に要らなくなった下書きを消すことは、form の中だけで行う。page は入力の欄を直に描かない (lint の `fields-only-in-forms` が止める)
+- ログインが切れた時と session が変わった時は、API の呼び出し ([`api-result.ts`](../../web/src/shared/api-result.ts)) が document を離れ、呼び出しは完了しない。呼ぶ側が受けるのは成功と失敗だけである
 
 ### cache
 
@@ -35,7 +37,7 @@
 
 ### lint で守る範囲
 
-Foldkit の lint の 37 件が止めていた誤りを effect/ui の code で 1 件ずつ書いて測ると (#777)、型か構造が 12 件を止める。残りに lint の規則を足すのは、security の境界を守る時か、実際に起きた不具合の再発を止める時だけにする。これに当たるのは、`onclick` などの属性と `innerHTML` に文字列を書くと、利用者の入力が script になる 1 件である。残りの 24 件は止めない。
+Foldkit の lint の 37 件が止めていた誤りを effect/ui の code で 1 件ずつ書いて測ると (#777)、型か構造が 12 件を止める。残りに lint の規則を足すのは、security の境界を守る時か、実際に起きた不具合の再発を止める時だけにする。37 件のうちこれに当たるのは、`onclick` などの属性と `innerHTML` に文字列を書くと、利用者の入力が script になる 1 件である。残りの 24 件は止めない。37 件のほかに足した規則と、足した理由 (守る境界か、再発を止める不具合) は `lint/oxlint-plugin.mts` の `guards` にある。
 
 ## Considered Options
 

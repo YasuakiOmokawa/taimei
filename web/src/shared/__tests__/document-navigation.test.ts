@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  LeaveToSignIn,
-  ReloadDocument,
+  leaveToSignIn,
+  reloadDocument,
   reloadIfRestoredWhileLeaving,
 } from "../document-navigation";
 
@@ -11,8 +11,8 @@ afterEach(() => {
 });
 
 const ways = {
-  ログイン: () => Effect.runSync(LeaveToSignIn.make().effect),
-  読み直し: () => Effect.runSync(ReloadDocument.make().effect),
+  ログイン: () => Effect.runFork(leaveToSignIn),
+  読み直し: () => Effect.runFork(reloadDocument),
   復元: reloadIfRestoredWhileLeaving,
 };
 

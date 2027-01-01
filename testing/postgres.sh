@@ -8,7 +8,8 @@ if [ -z "${CI:-}" ] || [ ! -d "$runner_postgres" ]; then
   exit
 fi
 
-bin=$(dirname "$(find "$runner_postgres" -name initdb | sort -V | tail -1)")
+major=$(sed -n 's/^ *image: postgres:\([0-9]*\).*/\1/p' docker-compose.yml | sort -u)
+bin="$runner_postgres/$major/bin"
 data=/dev/shm/taimei-postgres
 "$bin/pg_isready" -q -h 127.0.0.1 -p 5436 && exit
 "$bin/initdb" -D "$data" -U postgres -A trust -E UTF8 --locale=C.UTF-8 --no-sync >/dev/null

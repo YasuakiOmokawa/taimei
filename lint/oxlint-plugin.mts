@@ -69,7 +69,9 @@ export type Rule = {
   readonly message: string;
   readonly bad: readonly [Example, ...Example[]];
   readonly ok?: readonly Example[];
-} & ({ readonly imports: RegExp } | { readonly visit: Visit });
+  readonly imports?: RegExp;
+  readonly visit?: Visit;
+};
 
 const stringOf = (node: AstNode | null | undefined) => {
   const value =
@@ -246,8 +248,7 @@ const DIRECTIVE_RULE = "disable-directive-names-rule-and-reason";
 
 const liftedOnlyByExcept = (listed: string) => {
   const name = listed.slice(listed.lastIndexOf("/") + 1);
-  const rule = RULES[name];
-  return name === DIRECTIVE_RULE || (rule !== undefined && "imports" in rule);
+  return name === DIRECTIVE_RULE || RULES[name]?.imports !== undefined;
 };
 
 const malformedDirectives: Visit = (report, context) => ({
@@ -372,39 +373,34 @@ export const RULES: Readonly<Record<string, Rule>> = {
     ],
     ok: ["export const withOther = pair(CompanyId, 1);"],
   },
-  "db-client-only-in-run-points": {
+  "request-db-only-in-entries": {
     guards:
-      "事業所の分離。接続を直に持つと、任意の事業所 id で読み取りの関数を呼べる",
+      "事業所の分離。接続を作れると、任意の事業所 id で読み取りの関数を呼べる",
     in: ["**"],
     except: [
       "web/**",
-      "db/__tests__/client.test.ts",
-      "db/drizzle/client.ts",
-      "src/__tests__/worker.test.ts",
-      "src/services/index.ts",
+      "db/__tests__/request-db.test.ts",
       "src/worker.ts",
       "testing/check-staging-database.ts",
-      "testing/non-production-database.ts",
       "testing/staging-worker.ts",
     ],
     message:
-      "接続を持つ db/drizzle/client と db/drizzle/pool は、Service の実行口 (src/services/index.ts)・Worker の入口 (src/worker.ts)・本番以外の入口 (testing/) だけが使う。query は Service の中で Db・ReadDb から書く",
-    imports: /^db\/drizzle\/(client|pool)(\.[jt]s)?$/,
+      "接続を作る db/request-db は、Worker の入口 (src/worker.ts) と本番以外の入口 (testing/) だけが使う。query は Service の中で Db・ReadDb から書く",
+    imports: /^db\/request-db(\.[jt]s)?$/,
     bad: [
-      'import { db } from "@/db/drizzle/client";',
-      'import { currentPool } from "@/db/drizzle/pool";',
-      'import type { Client } from "./db/drizzle/client";',
-      'export { db } from "./db/drizzle/client.js";',
+      'import { withRequestDb } from "@/db/request-db";',
+      'import type { withRequestDb } from "./db/request-db";',
+      'export { withRequestDb } from "./db/request-db.js";',
       {
         at: "db/__tests__/probe.ts",
-        code: 'export const lazy = () => import("../drizzle/client");',
+        code: 'export const lazy = () => import("../request-db");',
       },
       {
-        at: "db/drizzle/probe.ts",
-        code: 'export { currentPool } from "./pool";',
+        at: "db/probe.ts",
+        code: 'export { withRequestDb } from "./request-db";',
       },
     ],
-    ok: ['import { nearClient } from "./client";'],
+    ok: ['import { nearby } from "./request-db";'],
   },
   "effect-http-only-in-contract-adapters": {
     guards:
@@ -434,12 +430,7 @@ export const RULES: Readonly<Record<string, Rule>> = {
   "no-non-production-auth-client": {
     guards: "本番の Worker に、試験用の口 (誰の session でも作れる) を入れない",
     in: ["**"],
-    except: [
-      "web/**",
-      "e2e/tests/utils/testing-auth.ts",
-      "testing/__tests__/worker.test.ts",
-      "testing/worker.ts",
-    ],
+    except: ["web/**", "e2e/tests/utils/testing-auth.ts", "testing/worker.ts"],
     message:
       "本番以外の道具は本番の Worker (src/) に入れない。使えるのは本番以外の入口 (testing/) と e2e の試験 API の helper だけ",
     imports: /^@taimei-code\/auth-client-non-production$/,
@@ -461,6 +452,33 @@ export const RULES: Readonly<Record<string, Rule>> = {
       'import { testingAuth } from "@taimei-code/auth-client-non-production";',
     ],
     ok: ['import { Schema } from "effect";'],
+  },
+  "fields-only-in-forms": {
+    guards:
+      "起きた不具合の再発。page が下書きを持っていた時に、保存した後に届いた値を隠し (#708)、応答を待つ間に打った値を消した (#856)",
+    in: ["web/src/dashboard/pages/**"],
+    message:
+      "page は入力の欄を直に描かない。下書きを戻すことと片付けることは、下書きを持つ form (web/src/dashboard/*-form.ts) が行う。足りなければ form を足す (ADR-0014)",
+    imports:
+      /^web\/src\/(shared\/ui\/(input|select)-view|dashboard\/submit-form-view)(\.[jt]s)?$/,
+    visit: (report) => ({
+      MemberExpression: (node) => {
+        if (/(^|\.)h\.(input|select|textarea)$/.test(memberPathOf(node))) {
+          report(node);
+        }
+      },
+    }),
+    bad: [
+      'import { inputView } from "../../shared/ui/input-view";',
+      'import { selectView } from "../../shared/ui/select-view.js";',
+      'import { submitFormView } from "../submit-form-view";',
+      'export const field = h.input.class("border").value($.model.draft);',
+      "export const field = shown.h.select.children(options);",
+    ],
+    ok: [
+      'import { nameFormView } from "../name-form";',
+      'export const list = h.ul.class("divide-y");',
+    ],
   },
   "no-persistence-in-web": {
     guards: "事業所のデータを端末に残さない",
@@ -549,7 +567,7 @@ export const RULES: Readonly<Record<string, Rule>> = {
       "// eslint-disable-next-line no-var -- 理由\nvar a = 1;",
       "// oxlint-disable-next-line no-var, -- -- 理由\nvar a = 1;",
       "// oxlint-disable-next-line no-var, taimei/no-persistence-in-web -- 理由\nvar a = 1;",
-      "// oxlint-disable-next-line db-client-only-in-run-points -- 理由\nvar a = 1;",
+      "// oxlint-disable-next-line request-db-only-in-entries -- 理由\nvar a = 1;",
       "// oxlint-disable-next-line taimei/disable-directive-names-rule-and-reason -- 理由\nvar a = 1;",
     ],
     ok: [
@@ -608,9 +626,10 @@ export default {
           }
           const report = (node: AstNode | Comment) =>
             context.report({ node, message: rule.message });
-          return "imports" in rule
-            ? importVisitors(rule.imports, report, file)
-            : rule.visit(report, context, file);
+          return {
+            ...(rule.imports && importVisitors(rule.imports, report, file)),
+            ...rule.visit?.(report, context, file),
+          };
         },
       },
     ]),

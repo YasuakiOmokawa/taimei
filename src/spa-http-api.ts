@@ -18,16 +18,12 @@ import {
 import { FEATURE_FLAG_REGISTRY } from "@/src/feature-flag-registry";
 import { type FeatureFlagsEnv, releasedFeatures } from "@/src/feature-flags";
 import { reportError } from "@/src/lib/report-error";
-import {
-  runTeamManagement,
-  runTeamReads,
-  runTeamService,
-} from "@/src/services";
+import type { RunPoints, RunPointsFor } from "@/src/services";
 import { type DbFailure, isDbFailure } from "@/src/services/failures";
+import type { MyLevels } from "@/src/services/my-levels";
 import { isManager, type RequestSession } from "@/src/services/request-session";
 import type { TeamManagement } from "@/src/services/team-management";
 import type { TeamReads } from "@/src/services/team-reads";
-import type { TeamService } from "@/src/services/team-service";
 import {
   Authenticated,
   CurrentSession,
@@ -46,6 +42,7 @@ export type SessionCheck = Result.Result<RequestSession, SessionFailure>;
 
 type SignedInRequest = {
   readonly session: RequestSession;
+  readonly run: RunPoints;
   readonly env: FeatureFlagsEnv;
 };
 
@@ -97,22 +94,22 @@ const signedInRequest = CurrentSession.use(() => PerRequestSessionCheck).pipe(
   Effect.orDie,
 );
 
-const forSession = <A, E>(
-  run: (session: RequestSession) => Effect.Effect<A, E | DbFailure>,
+const running = <A, E>(
+  start: (run: RunPoints) => Effect.Effect<A, E | DbFailure>,
 ) =>
   signedInRequest.pipe(
-    Effect.flatMap(({ session }) => run(session)),
+    Effect.flatMap(({ run }) => start(run)),
     Effect.catchIf(isDbFailure, ({ cause }) => Effect.die(cause)),
   );
 
 const reading = <A, E>(use: (reads: TeamReads) => Effect.Effect<A, E>) =>
-  forSession((session) => runTeamReads(session, use));
+  running((run) => run.reads(use));
 
-const recording = <A, E>(use: (teams: TeamService) => Effect.Effect<A, E>) =>
-  forSession((session) => runTeamService(session, use));
+const recording = <A, E>(use: (levels: MyLevels) => Effect.Effect<A, E>) =>
+  running((run) => run.myLevels(use));
 
 const managing = <A, E>(use: (teams: TeamManagement) => Effect.Effect<A, E>) =>
-  forSession((session) => runTeamManagement(session, use));
+  running((run) => run.teamManagement(use));
 
 const companyMembersAs = <A>(shown: (member: Member) => A) =>
   Effect.map(signedInRequest, ({ session }) =>
@@ -171,9 +168,7 @@ const handlers: DecodedHandlers = {
   },
   myLevels: {
     saveMyLevels: ({ params: { teamId }, payload: { levels } }) =>
-      recording((teams) => teams.saveMyLevels(teamId, levels)).pipe(
-        Effect.as({}),
-      ),
+      recording((mine) => mine.save(teamId, levels)).pipe(Effect.as({})),
   },
   teamManagement: {
     create: ({ payload: { name } }) =>
@@ -231,10 +226,14 @@ let builtOnFirstRequest: ReturnType<typeof buildWebHandler> | undefined;
 export const respondSpaApi = (
   request: Request,
   check: SessionCheck,
-  env: FeatureFlagsEnv,
+  env: FeatureFlagsEnv & { readonly runPointsFor: RunPointsFor },
 ) => {
   builtOnFirstRequest ??= buildWebHandler();
-  const signedIn = Result.map(check, (session) => ({ session, env }));
+  const signedIn = Result.map(check, (session) => ({
+    session,
+    run: env.runPointsFor(session),
+    env,
+  }));
   return builtOnFirstRequest(
     request,
     Context.make(PerRequestSessionCheck, signedIn),

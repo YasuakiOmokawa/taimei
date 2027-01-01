@@ -123,7 +123,10 @@ export const memberSkills = pgTable(
   (table) => [
     primaryKey({ columns: [table.skillId, table.userId] }),
     index("member_skills_team_id_user_id_idx").on(table.teamId, table.userId),
-    check("member_skills_level_range", sql`${table.level} BETWEEN 0 AND 3`),
+    check(
+      "member_skills_level_range",
+      sql`${table.level} BETWEEN ${sql.raw(String(Math.min(...LEVELS)))} AND ${sql.raw(String(Math.max(...LEVELS)))}`,
+    ),
     companyIsolation(table),
     foreignKey({
       name: MEMBER_SKILLS_ASSIGNMENT_FK,

@@ -1,12 +1,11 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import { AUTH_PATHS } from "../../../../src/auth-paths";
 import type { Me } from "../../../../src/spa-contract";
 import { SERVICE_NAME } from "../../shared/ui/brand-view";
 import { whenHovered } from "../../shared/when-hovered";
 import { PublicRoute } from "../public/route";
 import { DashboardRoute } from "./route";
-
-const ACCOUNT_SETTINGS_PATH = "/auth/account";
 
 type LinkEvents<M> = Readonly<{ onHover: (route: DashboardRoute) => M }>;
 
@@ -61,7 +60,7 @@ const headerView = <M>(
         h.span.class("truncate").children(me.name),
         h.a
           .attrs({
-            href: ACCOUNT_SETTINGS_PATH,
+            href: AUTH_PATHS.account,
             target: "_blank",
             rel: "noopener noreferrer",
           })

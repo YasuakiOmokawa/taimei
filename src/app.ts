@@ -7,6 +7,7 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { reportError } from "@/src/lib/report-error";
+import type { RunPointsFor } from "@/src/services";
 import {
   CompanyTeamList,
   type TeamListNamespace,
@@ -29,6 +30,7 @@ import {
   type SessionVerdict,
   sameOriginCallbackPath,
 } from "./auth";
+import { AUTH_PATHS } from "./auth-paths";
 import type { FeatureFlagsEnv } from "./feature-flags";
 
 export type Env = AuthEnv &
@@ -38,9 +40,10 @@ export type Env = AuthEnv &
     readonly CF_VERSION_METADATA: { readonly id: string };
     readonly SENTRY_DSN?: string;
   };
-type AppEnv = { Bindings: Env };
+export type RequestEnv = Env & { readonly runPointsFor: RunPointsFor };
+type AppEnv = { Bindings: RequestEnv };
 
-export const companyTeamListOf = (env: Env, companyId: CompanyId) =>
+export const teamListsOf = (env: Env) => (companyId: CompanyId) =>
   CompanyTeamList.from(
     env.COMPANY_TEAM_LIST,
     companyId,
@@ -72,13 +75,12 @@ const sessionCheckOf = (
   verdict: SessionVerdict,
   markOfPage: string | undefined,
   versionId: string,
-  teamListOf: (companyId: CompanyId) => CompanyTeamList["Service"],
 ): { readonly check: SessionCheck; readonly mark: string | undefined } =>
   Match.valueTags(verdict, {
     Unverified: () => rejected(new SessionUnverified()),
     NotSignedIn: () => rejected(new Unauthenticated()),
     SignedIn: ({ answer }) => {
-      const session = requestSessionOf(answer, teamListOf);
+      const session = requestSessionOf(answer);
       if (!session) {
         return rejected(new Unauthenticated());
       }
@@ -114,7 +116,7 @@ export const createApp = (sessionOf: SessionOf) => {
       return c.text("Internal Server Error", 500);
     })
     .use(csrf())
-    .get("/auth", callbackPathValidator, (c) =>
+    .get(AUTH_PATHS.signIn, callbackPathValidator, (c) =>
       c.redirect(
         loginLocation(
           c.env.AUTH_URL,
@@ -123,7 +125,7 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/after-signin", callbackPathValidator, async (c) =>
+    .get(AUTH_PATHS.afterSignIn, callbackPathValidator, async (c) =>
       c.redirect(
         afterSignInLocation(
           await sessionOfRequest(c),
@@ -133,7 +135,7 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/after-signup", async (c) =>
+    .get(AUTH_PATHS.afterSignUp, async (c) =>
       c.redirect(
         afterSignUpLocation(
           await sessionOfRequest(c),
@@ -142,10 +144,10 @@ export const createApp = (sessionOf: SessionOf) => {
         ),
       ),
     )
-    .get("/auth/account", (c) =>
+    .get(AUTH_PATHS.account, (c) =>
       c.redirect(buildAccountUrl({ authBaseUrl: c.env.AUTH_URL })),
     )
-    .get("/auth/account/members", (c) =>
+    .get(AUTH_PATHS.members, (c) =>
       c.redirect(inviteMembersLocation(c.env.AUTH_URL, originOf(c.req.url))),
     );
 
@@ -157,7 +159,6 @@ export const createApp = (sessionOf: SessionOf) => {
           await sessionOfRequest(c),
           c.req.header(SESSION_HEADER),
           c.env.CF_VERSION_METADATA.id,
-          (companyId) => companyTeamListOf(c.env, companyId),
         );
         const response = await respondSpaApi(c.req.raw, check, c.env);
         if (mark !== undefined) {

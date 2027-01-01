@@ -1,6 +1,5 @@
-import type { CompanyId } from "@taimei-code/auth-client/consumer-api";
-import { and, eq, type SQL, sql } from "drizzle-orm";
-import { Effect, Schema } from "effect";
+import { eq, type SQL } from "drizzle-orm";
+import { Array, Effect, Schema } from "effect";
 import {
   type MEMBER_SKILLS_ASSIGNMENT_FK,
   type MEMBER_SKILLS_SKILL_FK,
@@ -11,7 +10,6 @@ import {
   teams,
 } from "@/db/drizzle/schema";
 import { SkillId, TeamId } from "@/db/ids";
-import { companyFilter, inSavepoint } from "@/db/scoped";
 import { SkillNotFound, TeamNotFound } from "@/src/spa-contract";
 import type { Db } from "./db-service";
 import { failureOfDbError, pgErrorOf } from "./failures";
@@ -27,17 +25,6 @@ export const decodeSkillId = (skillId: string) =>
   decodeUnknownSkillId(skillId).pipe(
     Effect.mapError(() => new SkillNotFound()),
   );
-
-export const runQuery = <A>(run: () => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: failureOfDbError });
-
-export const functionResultOf = (
-  db: Pick<Db["Service"], "execute">,
-  call: SQL,
-) =>
-  runQuery(() =>
-    db.execute<{ result: unknown }>(sql`select ${call} as result`),
-  ).pipe(Effect.map(({ rows }) => rows[0]?.result));
 
 export const RLS_POLICY_VIOLATION = Symbol("rls_policy_violation");
 const INSUFFICIENT_PRIVILEGE = "42501";
@@ -60,42 +47,41 @@ const violationOf = (cause: unknown) => {
     : error?.constraint;
 };
 
-export const runWrite = <A, Failures>(
-  db: Db["Service"],
-  run: (tx: Db["Service"]) => Promise<A>,
-  failureOf: {
-    readonly [Expected in keyof Failures]: Expected extends Violation
-      ? () => Failures[Expected]
-      : never;
-  },
+type FailureByViolation<Failures> = {
+  readonly [Expected in keyof Failures]: Expected extends Violation
+    ? () => Failures[Expected]
+    : never;
+};
+
+export const runQuery = <A, Failures = {}>(
+  query: () => PromiseLike<A>,
+  failureOf?: FailureByViolation<Failures>,
 ) =>
   Effect.tryPromise({
-    try: () => inSavepoint(db, run),
+    try: async () => query(),
     catch: (cause) => {
       const expected: {
         readonly [violation: PropertyKey]:
           | (() => Failures[keyof Failures])
           | undefined;
-      } = failureOf;
+      } = failureOf ?? {};
       return expected[violationOf(cause) ?? ""]?.() ?? failureOfDbError(cause);
     },
   });
 
+export const orWhenNone =
+  <Missing>(failure: () => Missing) =>
+  <Row, E, R>(rows: Effect.Effect<readonly Row[], E, R>) =>
+    Effect.filterOrFail(rows, Array.isReadonlyArrayNonEmpty, failure);
+
 export const findTeam = Effect.fnUntraced(function* (
   db: Db["Service"],
-  companyId: CompanyId,
   teamId: string,
   narrowing?: SQL,
 ) {
   const id = yield* decodeTeamId(teamId);
   const [team] = yield* runQuery(() =>
-    db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.id, id), companyFilter(teams, companyId), narrowing)),
-  );
-  if (!team) {
-    return yield* new TeamNotFound({ teamId });
-  }
+    db.select(teams, { id: teams.id }, eq(teams.id, id), narrowing),
+  ).pipe(orWhenNone(() => new TeamNotFound({ teamId })));
   return team;
 });

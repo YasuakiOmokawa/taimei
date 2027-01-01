@@ -1,4 +1,5 @@
 import { describe, expect } from "vitest";
+import type { Sent } from "../../dashboard/mutation";
 import {
   BROKEN,
   type Dashboard,
@@ -15,6 +16,7 @@ import {
 } from "./dashboard";
 
 type Operation = {
+  readonly name: string;
   readonly at: string;
   readonly fill?: (d: Dashboard) => Steps;
   readonly button: string;
@@ -26,8 +28,9 @@ type Operation = {
   readonly refusals: Readonly<Record<string, string>>;
 };
 
-const OPERATIONS: Readonly<Record<string, Operation>> = {
-  チームの作成: {
+const OPERATIONS: Readonly<Record<Sent["_tag"], Operation>> = {
+  CreateTeam: {
+    name: "チームの作成",
     at: TEAMS,
     *fill(d) {
       yield* d.type("チーム名", "新");
@@ -46,7 +49,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
       NotManager: "管理者だけが操作できます",
     },
   },
-  自分のレベルの保存: {
+  SaveMyLevels: {
+    name: "自分のレベルの保存",
     at: TEAM_A,
     button: "保存",
     request: "PUT /api/teams/A/my-levels",
@@ -61,7 +65,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
       InvalidLevel: "レベルの値が正しくありません",
     },
   },
-  名前の変更: {
+  RenameTeam: {
+    name: "名前の変更",
     at: TEAM_A,
     *fill(d) {
       yield* d.type("チーム名", "新");
@@ -76,7 +81,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     failed: "名前を変えられませんでした",
     refusals: { TeamNotFound: "チームが見つかりません" },
   },
-  スキルの追加: {
+  AddSkill: {
+    name: "スキルの追加",
     at: TEAM_A,
     *fill(d) {
       yield* d.type("スキル名", "テスト");
@@ -91,7 +97,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     failed: "スキルを足せませんでした",
     refusals: { DuplicateName: "同じ名前がすでにあります" },
   },
-  割り当て: {
+  AssignMember: {
+    name: "割り当て",
     at: TEAM_A,
     button: "割り当てる",
     request: "PUT /api/teams/A/assignments/u_4",
@@ -102,7 +109,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     failed: "割り当てられませんでした",
     refusals: { NotCompanyMember: "事業所のメンバーではありません" },
   },
-  スキルの削除: {
+  RemoveSkill: {
+    name: "スキルの削除",
     at: TEAM_A,
     button: "設計 を削除",
     request: "DELETE /api/skills/設計",
@@ -117,7 +125,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     failed: "スキルを削除できませんでした",
     refusals: { SkillNotFound: "スキルが見つかりません" },
   },
-  割り当てを外すこと: {
+  UnassignMember: {
+    name: "割り当てを外すこと",
     at: TEAM_A,
     button: "鈴木 を外す",
     request: "DELETE /api/teams/A/assignments/u_3",
@@ -132,7 +141,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
     failed: "外せませんでした",
     refusals: { TeamNotFound: "チームが見つかりません" },
   },
-  チームの削除: {
+  DeleteTeam: {
+    name: "チームの削除",
     at: TEAM_A,
     button: "チームを削除",
     request: "DELETE /api/teams/A",
@@ -147,8 +157,8 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
   },
 };
 
-for (const [name, operation] of Object.entries(OPERATIONS)) {
-  const { at, fill, button, request, body = "", question } = operation;
+for (const operation of Object.values(OPERATIONS)) {
+  const { name, at, fill, button, request, body = "", question } = operation;
   const { sending, failed, refusals } = operation;
   const asked = question === undefined ? "" : `→ 確認「${question}」OK\n`;
   const sends = `${asked}→ ${request}${body}`;

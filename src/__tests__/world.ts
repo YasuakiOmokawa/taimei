@@ -25,10 +25,6 @@ import {
   worldLinesOf,
 } from "./world-lines";
 
-vi.mock("@/db/drizzle/client", async () => ({
-  db: (await import("@/src/services/__tests__/db/test-db")).dbInRollback,
-}));
-
 export const appFor = createApp;
 
 const ORIGIN = "http://app.example";

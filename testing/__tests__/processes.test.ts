@@ -83,9 +83,8 @@ it.each([
   {
     name: "答えない (wrangler dev は build に失敗しても終わらず、答えもしない)",
     script: () => 'console.error("build failed"); setInterval(() => {}, 1000)',
-    options: { readyWithinMs: 500 },
-    reason:
-      /見本 を起動できない \(0\.5 秒待っても .* が答えない\)\nbuild failed/,
+    options: { readyWithinMs: 2_000 },
+    reason: /見本 を起動できない \(2 秒待っても .* が答えない\)\nbuild failed/,
   },
   {
     name: "すぐ終わる",
