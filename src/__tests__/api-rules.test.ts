@@ -395,6 +395,60 @@ it(
 );
 
 it(
+  "一覧に出るチームは、どの role とどの割り当てでも、開けるチームとちょうど同じ",
+  `
+    A/開発:
+    A/営業:
+    A/営業/u_2:
+  `,
+  async (w) => {
+    const shown: string[] = [];
+    for (const assigned of [[], ["開発"], ["営業"], ["開発", "営業"]]) {
+      await w.runSql("delete from team_assignments where user_id = 'u_1'");
+      for (const name of assigned) {
+        await w.runSql(
+          `insert into team_assignments (company_id, team_id, user_id) select company_id, id, 'u_1' from teams where name = '${name}'`,
+        );
+      }
+      for (const role of ["OWNER", "ADMIN", "MEMBER"] as const) {
+        const session = signedInAs(role);
+        await w.env.COMPANY_TEAM_LIST.getByName(COMPANIES.A).clear();
+        const listed = await (
+          await w.respond(session, "GET /api/teams")
+        ).json();
+        const opened = [];
+        for (const name of ["開発", "営業"]) {
+          const { status } = await w.respond(
+            session,
+            `GET /api/teams/{${name}}`,
+          );
+          opened.push(...(status === 200 ? [name] : []));
+        }
+
+        expect(listed.teams.map(({ name }: { name: string }) => name)).toEqual(
+          opened,
+        );
+        shown.push(`${role} [${assigned}] ${opened}`);
+      }
+    }
+    expect(shown).toEqual([
+      "OWNER [] 開発,営業",
+      "ADMIN [] 開発,営業",
+      "MEMBER [] ",
+      "OWNER [開発] 開発,営業",
+      "ADMIN [開発] 開発,営業",
+      "MEMBER [開発] 開発",
+      "OWNER [営業] 開発,営業",
+      "ADMIN [営業] 開発,営業",
+      "MEMBER [営業] 営業",
+      "OWNER [開発,営業] 開発,営業",
+      "ADMIN [開発,営業] 開発,営業",
+      "MEMBER [開発,営業] 開発,営業",
+    ]);
+  },
+);
+
+it(
   "一覧の DO は session の事業所の名前のものだけを呼び、星取表・自分の情報・メンバーの一覧は呼ばない",
   SEED,
   async (w) => {

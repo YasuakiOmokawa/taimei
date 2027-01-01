@@ -7,6 +7,7 @@ import {
   MEMBER,
   MEMBERS,
   refused,
+  TEAM_A,
   TEAMS,
   teams,
 } from "./dashboard";
@@ -200,5 +201,28 @@ it(
     d.on("GET /api/teams", teams({ NEW: "新しいチーム" }));
     yield* d.go(TEAMS);
     expect(d.screen()).toContain("- [新しいチーム](/dashboard/teams/NEW)");
+  },
+);
+
+it(
+  "作成の応答を待つ間に別のチームの名前を変えて戻り、一覧の取り直しより先に作成が失敗しても、送った名前を残す",
+  [TEAMS, { "POST /api/teams": HELD, "PATCH /api/teams/A": {} }],
+  function* (d) {
+    yield* d.type("チーム名", "新しいチーム");
+    yield* d.press("チームを作る");
+    yield* d.go(TEAM_A);
+    yield* d.press("名前を変える");
+    d.on("GET /api/teams", HELD);
+    yield* d.go(TEAMS);
+    yield* d.answer("POST /api/teams", refused("DuplicateName"));
+    yield* d.answer("GET /api/teams", teams({ A: "開発" }));
+    d.look();
+    d.shows(`
+      # チーム
+      チームを開くと、星取表を見て自分のレベルを記入できます
+      チーム名*=「新しいチーム」 ‹チームを作る›
+      ⚠ 同じ名前がすでにあります
+      - [開発](/dashboard/teams/A)
+    `);
   },
 );
